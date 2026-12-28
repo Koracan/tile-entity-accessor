@@ -16,6 +16,9 @@ import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fluids.FluidStack;
 
 import com.koracan.bea.BeaConfig;
 import com.koracan.bea.BeaMod;
@@ -30,9 +33,11 @@ import gregtech.api.enums.ItemList;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.metatileentity.implementations.MTEBasicTank;
 import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.common.tileentities.machines.multi.MTECokeOven;
+import gregtech.common.tileentities.storage.MTEDigitalTankBase;
 
 /**
  * Debug/test world setup command registered by the lead under name {@code bea}. Only active when
@@ -40,12 +45,15 @@ import gregtech.common.tileentities.machines.multi.MTECokeOven;
  *
  * <pre>
  * /bea debug cokeoven &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;facing&gt;
- * /bea debug chest &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;item registry name&gt; &lt;count&gt;
- * /bea debug fill &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;item registry name&gt; &lt;count&gt;
+ * /bea debug chest &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;item[@meta]&gt; &lt;count&gt;
+ * /bea debug fill &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;item[@meta]&gt; &lt;count&gt;
+ * /bea debug tank &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;fluid&gt; &lt;amount&gt;
  * /bea debug dump &lt;x&gt; &lt;y&gt; &lt;z&gt;
  * /bea debug clear &lt;x&gt; &lt;y&gt; &lt;z&gt;
  * /bea debug finish &lt;x&gt; &lt;y&gt; &lt;z&gt;
  * </pre>
+ * 
+ * Item arguments accept an optional {@code @meta} suffix (for example {@code minecraft:wool@14}).
  */
 public class BeaDebugCommand extends CommandBase {
 
@@ -57,8 +65,9 @@ public class BeaDebugCommand extends CommandBase {
     @Override
     public String getCommandUsage(ICommandSender sender) {
         return "/bea debug cokeoven <x> <y> <z> <north|south|east|west> | "
-            + "/bea debug chest <x> <y> <z> <item> <count> | "
-            + "/bea debug fill <x> <y> <z> <item> <count> | "
+            + "/bea debug chest <x> <y> <z> <item[@meta]> <count> | "
+            + "/bea debug fill <x> <y> <z> <item[@meta]> <count> | "
+            + "/bea debug tank <x> <y> <z> <fluid> <amount> | "
             + "/bea debug dump <x> <y> <z> | "
             + "/bea debug clear <x> <y> <z> | "
             + "/bea debug finish <x> <y> <z>";
@@ -81,7 +90,7 @@ public class BeaDebugCommand extends CommandBase {
             return Arrays.asList("debug");
         }
         if (args.length == 2 && "debug".equalsIgnoreCase(args[0])) {
-            return Arrays.asList("cokeoven", "chest", "fill", "dump", "clear", "finish");
+            return Arrays.asList("cokeoven", "chest", "fill", "tank", "dump", "clear", "finish");
         }
         if (args.length == 6 && "debug".equalsIgnoreCase(args[0]) && "cokeoven".equalsIgnoreCase(args[1])) {
             return Arrays.asList("north", "south", "east", "west");
@@ -112,6 +121,8 @@ public class BeaDebugCommand extends CommandBase {
                 commandChest(sender, args);
             } else if ("fill".equals(sub)) {
                 commandFill(sender, args);
+            } else if ("tank".equals(sub)) {
+                commandTank(sender, args);
             } else if ("dump".equals(sub)) {
                 commandDump(sender, args);
             } else if ("clear".equals(sub)) {
@@ -222,7 +233,8 @@ public class BeaDebugCommand extends CommandBase {
         sendInfo(sender, msg);
     }
 
-    private static IGregTechTileEntity placeMetaTile(World world, int x, int y, int z, ItemStack stack,
+    /** Shared helper for debug/test commands that place a top-level GregTech meta tile entity programmatically. */
+    public static IGregTechTileEntity placeMetaTile(World world, int x, int y, int z, ItemStack stack,
         ForgeDirection facing, String what) {
         if (stack == null || stack.getItem() == null) {
             throw new IllegalStateException(what + ": item stack unavailable (is GregTech initialized?)");
@@ -297,7 +309,7 @@ public class BeaDebugCommand extends CommandBase {
 
     private void commandChest(ICommandSender sender, String[] args) {
         if (args.length != 7) {
-            throw new IllegalArgumentException("Usage: /bea debug chest <x> <y> <z> <item> <count>");
+            throw new IllegalArgumentException("Usage: /bea debug chest <x> <y> <z> <item[@meta]> <count>");
         }
         World world = requireServerWorld(sender);
         int x = parseInt(args[2], "x");
@@ -366,7 +378,7 @@ public class BeaDebugCommand extends CommandBase {
 
     private void commandFill(ICommandSender sender, String[] args) {
         if (args.length != 7) {
-            throw new IllegalArgumentException("Usage: /bea debug fill <x> <y> <z> <item> <count>");
+            throw new IllegalArgumentException("Usage: /bea debug fill <x> <y> <z> <item[@meta]> <count>");
         }
         World world = requireServerWorld(sender);
         int x = parseInt(args[2], "x");
@@ -422,18 +434,180 @@ public class BeaDebugCommand extends CommandBase {
         sendInfo(sender, msg);
     }
 
-    private static ItemStack resolveItem(String itemName, int count) {
+    // ---------------------------------------------------------------------
+    // debug tank
+    // ---------------------------------------------------------------------
+
+    /**
+     * Places a GregTech Super Tank (LV, 4,000,000 mB) at x/y/z and fills it with the requested Forge fluid amount.
+     * Example: {@code /bea debug tank 100 64 100 water 1000}.
+     */
+    private void commandTank(ICommandSender sender, String[] args) {
+        if (args.length != 7) {
+            throw new IllegalArgumentException("Usage: /bea debug tank <x> <y> <z> <fluid> <amount>");
+        }
+        World world = requireServerWorld(sender);
+        int x = parseInt(args[2], "x");
+        int y = parseInt(args[3], "y");
+        int z = parseInt(args[4], "z");
+        if (y < 0 || y > 255) {
+            throw new IllegalArgumentException("y must be between 0 and 255 (got " + y + ")");
+        }
+        String fluidName = args[5];
+        int amount = parseInt(args[6], "amount");
+        if (amount <= 0) {
+            throw new IllegalArgumentException("amount must be > 0 mB (got " + amount + ")");
+        }
+        Fluid fluid = FluidRegistry.getFluid(fluidName);
+        if (fluid == null) {
+            fluid = FluidRegistry.getFluid(fluidName.toLowerCase(Locale.ROOT));
+        }
+        if (fluid == null) {
+            throw new IllegalArgumentException(
+                "Unknown fluid '" + fluidName + "' (use Forge fluid names like water, lava or steam)");
+        }
+        ensureChunksLoaded(world, x, z, x, z);
+        ItemStack tankStack;
+        try {
+            tankStack = ItemList.Super_Tank_LV.get(1);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Could not create Super_Tank_LV item stack: " + e, e);
+        }
+        if (tankStack == null || tankStack.getItem() == null) {
+            throw new IllegalStateException("Super_Tank_LV item stack is unavailable (is GregTech initialized?)");
+        }
+        IGregTechTileEntity gt = placeMetaTile(world, x, y, z, tankStack, ForgeDirection.SOUTH, "fluid tank");
+        IMetaTileEntity mte = gt.getMetaTileEntity();
+        if (!(mte instanceof MTEBasicTank)) {
+            throw new IllegalStateException(
+                "Placed tank at " + x
+                    + ","
+                    + y
+                    + ","
+                    + z
+                    + " is "
+                    + (mte == null ? "null"
+                        : mte.getClass()
+                            .getName())
+                    + " (expected MTEBasicTank)");
+        }
+        MTEBasicTank tank = (MTEBasicTank) mte;
+        if (tank instanceof MTEDigitalTankBase) {
+            // Let AE storage buses / fluid ports fill the tank from any face (including its front/output face).
+            MTEDigitalTankBase digitalTank = (MTEDigitalTankBase) tank;
+            digitalTank.setAllowInputFromOutputSide(true);
+            digitalTank.setOutputFluid(false);
+        }
+        int capacity = tank.getRealCapacity();
+        int filled = tank.fill(new FluidStack(fluid, amount), true);
+        if (filled <= 0) {
+            throw new IllegalStateException(
+                "Tank at " + x
+                    + ","
+                    + y
+                    + ","
+                    + z
+                    + " accepted 0/"
+                    + amount
+                    + " mB of "
+                    + fluid.getName()
+                    + " (capacity "
+                    + capacity
+                    + ")");
+        }
+        tank.markDirty();
+        world.markBlockForUpdate(x, y, z);
+        FluidStack stored = tank.getDrainableStack();
+        String storedText = stored == null ? "empty"
+            : stored.getFluid()
+                .getName() + ":"
+                + stored.amount
+                + "mB";
+        String msg = "Placed fluid tank at " + x
+            + ","
+            + y
+            + ","
+            + z
+            + ": item=Super_Tank_LV class="
+            + mte.getClass()
+                .getName()
+            + " capacity="
+            + capacity
+            + " requested="
+            + fluid.getName()
+                .toLowerCase(Locale.ROOT)
+            + ":"
+            + amount
+            + "mB filled="
+            + filled
+            + "mB stored="
+            + storedText
+            + (filled < amount ? " (capacity limited)" : "");
+        BeaMod.LOG.info(msg);
+        sendInfo(sender, msg);
+    }
+
+    private static ItemStack resolveItem(String itemSpec, int count) {
+        ItemSpec spec = parseItemSpec(itemSpec);
         Object obj;
         try {
-            obj = Item.itemRegistry.getObject(itemName);
+            obj = Item.itemRegistry.getObject(spec.registryName);
         } catch (RuntimeException e) {
             obj = null;
         }
         if (!(obj instanceof Item)) {
             throw new IllegalArgumentException(
-                "Unknown item '" + itemName + "' (use registry names like minecraft:coal or gregtech:gt.metaitem.01)");
+                "Unknown item '" + spec.registryName
+                    + "' (use registry names like minecraft:coal, gregtech:gt.metaitem.01 or minecraft:wool@14)");
         }
-        return new ItemStack((Item) obj, count, 0);
+        return new ItemStack((Item) obj, count, spec.meta);
+    }
+
+    /** Parses {@code registryName} or {@code registryName@meta} into its two parts (pure helper for tests). */
+    static ItemSpec parseItemSpec(String itemSpec) {
+        if (itemSpec == null) {
+            throw new IllegalArgumentException("Item name must not be null (use <item[@meta]>)");
+        }
+        String spec = itemSpec.trim();
+        if (spec.isEmpty()) {
+            throw new IllegalArgumentException("Item name must not be empty (use <item[@meta]>)");
+        }
+        int at = spec.lastIndexOf('@');
+        if (at < 0) {
+            return new ItemSpec(spec, 0);
+        }
+        String registryName = spec.substring(0, at)
+            .trim();
+        String metaText = spec.substring(at + 1)
+            .trim();
+        if (registryName.isEmpty() || metaText.isEmpty()) {
+            throw new IllegalArgumentException(
+                "Invalid item '" + itemSpec
+                    + "': expected <registry name>[@<meta>], e.g. minecraft:coal or minecraft:wool@14");
+        }
+        int meta;
+        try {
+            meta = Integer.parseInt(metaText);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(
+                "Invalid metadata '" + metaText + "' in item '" + itemSpec + "' (expected a non-negative integer)");
+        }
+        if (meta < 0 || meta > Short.MAX_VALUE) {
+            throw new IllegalArgumentException(
+                "Metadata " + meta + " in item '" + itemSpec + "' out of range [0, " + Short.MAX_VALUE + "]");
+        }
+        return new ItemSpec(registryName, meta);
+    }
+
+    static final class ItemSpec {
+
+        final String registryName;
+        final int meta;
+
+        ItemSpec(String registryName, int meta) {
+            this.registryName = registryName;
+            this.meta = meta;
+        }
     }
 
     private static int insertItems(IInventory inv, ItemStack proto, int count) {

@@ -75,4 +75,46 @@ public class BeaDebugCommandTest {
             BeaConfig.enableTestCommands = old;
         }
     }
+
+    @Test
+    public void parseItemSpecSupportsOptionalMetadata() {
+        BeaDebugCommand.ItemSpec plain = BeaDebugCommand.parseItemSpec("minecraft:coal");
+        assertEquals("minecraft:coal", plain.registryName);
+        assertEquals(0, plain.meta);
+
+        BeaDebugCommand.ItemSpec withMeta = BeaDebugCommand.parseItemSpec("minecraft:wool@14");
+        assertEquals("minecraft:wool", withMeta.registryName);
+        assertEquals(14, withMeta.meta);
+
+        BeaDebugCommand.ItemSpec blankPattern = BeaDebugCommand
+            .parseItemSpec("appliedenergistics2:item.ItemMultiMaterial@52");
+        assertEquals("appliedenergistics2:item.ItemMultiMaterial", blankPattern.registryName);
+        assertEquals(52, blankPattern.meta);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void parseItemSpecRejectsNonNumericMetadata() {
+        BeaDebugCommand.parseItemSpec("minecraft:wool@red");
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void parseItemSpecRejectsEmptyMetadata() {
+        BeaDebugCommand.parseItemSpec("minecraft:wool@");
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void parseItemSpecRejectsNegativeMetadata() {
+        BeaDebugCommand.parseItemSpec("minecraft:wool@-1");
+    }
+
+    @Test
+    public void usageDocumentsNewSyntax() {
+        BeaDebugCommand cmd = new BeaDebugCommand();
+        String usage = cmd.getCommandUsage(null);
+        assertTrue(usage.contains("<item[@meta]>"));
+        assertTrue(usage.contains("/bea debug tank <x> <y> <z> <fluid> <amount>"));
+        assertTrue(
+            cmd.addTabCompletionOptions(null, new String[] { "debug", "" })
+                .contains("tank"));
+    }
 }
