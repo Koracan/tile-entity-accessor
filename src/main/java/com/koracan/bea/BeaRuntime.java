@@ -1,0 +1,104 @@
+package com.koracan.bea;
+
+import com.koracan.bea.ae.AeService;
+import com.koracan.bea.core.ContainerApi;
+import com.koracan.bea.craft.CompositeRecipeCatalog;
+import com.koracan.bea.craft.CraftJobEngine;
+import com.koracan.bea.craft.RecipeCatalog;
+import com.koracan.bea.craft.gt.GtRecipeSource;
+import com.koracan.bea.craft.vanilla.VanillaRecipeSource;
+import com.koracan.bea.events.EventLog;
+import com.koracan.bea.events.EventService;
+import com.koracan.bea.events.MachineWatcher;
+import com.koracan.bea.mc.McWorldGateway;
+import com.koracan.bea.rpc.RpcDispatcher;
+import com.koracan.bea.rpc.ServerTickQueue;
+import com.koracan.bea.rpc.SessionApi;
+import com.koracan.bea.rpc.WebSocketRpcServer;
+
+/**
+ * Owns the per-server runtime of the mod. One instance exists while a server is running; all world access runs on the
+ * server tick thread via the tick queue.
+ */
+public final class BeaRuntime {
+
+    private static BeaRuntime current;
+
+    private final ServerTickQueue tickQueue;
+    private final RpcDispatcher dispatcher;
+    private final McWorldGateway gateway;
+    private final EventLog eventLog;
+    private final EventService eventService;
+    private final MachineWatcher machineWatcher;
+    private final CraftJobEngine craftEngine;
+    private final AeService aeService;
+    private final WebSocketRpcServer rpcServer;
+
+    private BeaRuntime() {
+        this.tickQueue = new ServerTickQueue();
+        this.dispatcher = new RpcDispatcher(tickQueue);
+        this.gateway = new McWorldGateway();
+        this.eventLog = new EventLog(gateway::gameTime);
+        this.eventService = new EventService(eventLog, tickQueue);
+        this.machineWatcher = new MachineWatcher(gateway, eventLog);
+        tickQueue.addTickTask(machineWatcher::onTick);
+
+        RecipeCatalog catalog = new CompositeRecipeCatalog(
+            new VanillaRecipeSource(),
+            GtRecipeSource.forGateway(gateway));
+        this.craftEngine = new CraftJobEngine(gateway, eventLog, catalog);
+        tickQueue.addTickTask(craftEngine::onTick);
+
+        this.aeService = new AeService();
+
+        dispatcher.registerModule(new SessionApi(gateway::gameTime, dispatcher::connectionCount));
+        dispatcher.registerModule(eventService);
+        dispatcher.registerModule(new ContainerApi(gateway));
+        dispatcher.registerModule(craftEngine);
+        dispatcher.registerModule(aeService);
+
+        this.rpcServer = new WebSocketRpcServer(BeaConfig.bindAddress, BeaConfig.port, BeaConfig.token, dispatcher);
+    }
+
+    public static synchronized void start() {
+        if (current != null) {
+            stop();
+        }
+        BeaRuntime runtime = new BeaRuntime();
+        runtime.tickQueue.attach();
+        runtime.rpcServer.start();
+        current = runtime;
+        BeaMod.LOG
+            .info("Block Entity Accessor control server listening on {}:{}", BeaConfig.bindAddress, BeaConfig.port);
+    }
+
+    public static synchronized void stop() {
+        if (current == null) {
+            return;
+        }
+        BeaRuntime runtime = current;
+        current = null;
+        try {
+            runtime.rpcServer.stop();
+        } catch (Exception e) {
+            BeaMod.LOG.warn("Error stopping control server", e);
+        }
+        try {
+            runtime.tickQueue.detach();
+        } catch (Exception e) {
+            BeaMod.LOG.warn("Error detaching tick queue", e);
+        }
+    }
+
+    public static BeaRuntime get() {
+        return current;
+    }
+
+    public CraftJobEngine craftEngine() {
+        return craftEngine;
+    }
+
+    public McWorldGateway gateway() {
+        return gateway;
+    }
+}

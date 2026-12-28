@@ -29,11 +29,13 @@ public class BeaMod {
 
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
-        // Wired during integration; see docs/spec/v1.md
+        event.registerServerCommand(new com.koracan.bea.mc.BeaDebugCommand());
+        event.registerServerCommand(new com.koracan.bea.ae.AeDebugCommand());
+        BeaRuntime.start();
     }
 
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {
-        // Wired during integration
+        BeaRuntime.stop();
     }
 }
