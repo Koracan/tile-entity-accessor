@@ -1,0 +1,77 @@
+package com.koracan.bea.ae;
+
+import com.google.gson.JsonObject;
+import com.koracan.bea.rpc.ApiModule;
+import com.koracan.bea.rpc.ApiRegistry;
+import com.koracan.bea.rpc.RpcContext;
+import com.koracan.bea.rpc.RpcMethod;
+
+/**
+ * AE v2 core API module registering {@code ae.list}, {@code ae.network.get}, {@code ae.network.resolve},
+ * {@code ae.storage.list} and {@code ae.storage.get}.
+ */
+public final class AeApi implements ApiModule {
+
+    private final AeNetworkService networks;
+    private final AeStorageService storage;
+
+    public AeApi() {
+        this(new AeNetworkIndex());
+    }
+
+    public AeApi(AeNetworkIndex index) {
+        this(
+            new AeNetworkService(new Ae2NetworkReadAccess(index)),
+            new AeStorageService(new Ae2StorageReadAccess(index)));
+    }
+
+    public AeApi(AeNetworkReadAccess networkAccess, AeStorageReadAccess storageAccess) {
+        this(new AeNetworkService(networkAccess), new AeStorageService(storageAccess));
+    }
+
+    public AeApi(AeNetworkService networks, AeStorageService storage) {
+        if (networks == null) throw new IllegalArgumentException("networks must not be null");
+        if (storage == null) throw new IllegalArgumentException("storage must not be null");
+        this.networks = networks;
+        this.storage = storage;
+    }
+
+    @Override
+    public void register(ApiRegistry registry) {
+        registry.register("ae.list", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return networks.listNetworks();
+            }
+        });
+        registry.register("ae.network.get", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return networks.networkGet(params);
+            }
+        });
+        registry.register("ae.network.resolve", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return networks.networkResolve(params);
+            }
+        });
+        registry.register("ae.storage.list", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return storage.list(params);
+            }
+        });
+        registry.register("ae.storage.get", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return storage.get(params);
+            }
+        });
+    }
+}

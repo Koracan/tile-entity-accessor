@@ -2,7 +2,7 @@ package com.koracan.bea;
 
 import java.io.File;
 
-import com.koracan.bea.ae.AeService;
+import com.koracan.bea.ae.AeApi;
 import com.koracan.bea.core.ContainerApi;
 import com.koracan.bea.craft.CraftJobEngine;
 import com.koracan.bea.craft.RecipeCatalog;
@@ -33,7 +33,7 @@ public final class BeaRuntime {
     private final EventService eventService;
     private final MachineWatcher machineWatcher;
     private final CraftJobEngine craftEngine;
-    private final AeService aeService;
+    private final AeApi aeApi;
     private final WebSocketRpcServer rpcServer;
 
     private BeaRuntime() {
@@ -51,13 +51,13 @@ public final class BeaRuntime {
         this.craftEngine = new CraftJobEngine(gateway, eventLog, catalog, pool);
         tickQueue.addTickTask(craftEngine::onTick);
 
-        this.aeService = new AeService();
+        this.aeApi = new AeApi();
 
         dispatcher.registerModule(new SessionApi(gateway::gameTime, dispatcher::connectionCount));
         dispatcher.registerModule(eventService);
         dispatcher.registerModule(new ContainerApi(gateway));
         dispatcher.registerModule(craftEngine);
-        dispatcher.registerModule(aeService);
+        dispatcher.registerModule(aeApi);
         dispatcher.registerModule(new DebugApi());
 
         this.rpcServer = new WebSocketRpcServer(BeaConfig.bindAddress, BeaConfig.port, BeaConfig.token, dispatcher);
