@@ -16,7 +16,7 @@ import com.koracan.bea.Tags;
  */
 public class SessionApi implements ApiModule {
 
-    public static final int PROTOCOL_VERSION = 1;
+    public static final int PROTOCOL_VERSION = 2;
 
     private final LongSupplier gameTime;
     private final IntSupplier connectionCount;

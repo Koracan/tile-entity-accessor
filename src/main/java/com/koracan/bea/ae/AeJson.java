@@ -32,7 +32,4 @@ public final class AeJson {
         return o;
     }
 
-    public static JsonObject inspectResponse(AeNetworkDetails details, boolean includeNbt) {
-        return details.toJson(includeNbt);
-    }
 }

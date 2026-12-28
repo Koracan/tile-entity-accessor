@@ -485,7 +485,7 @@ public class WebSocketRpcServerTest {
                 result.get("modVersion")
                     .getAsString());
             assertEquals(
-                1,
+                2,
                 result.get("protocolVersion")
                     .getAsInt());
             assertEquals(
