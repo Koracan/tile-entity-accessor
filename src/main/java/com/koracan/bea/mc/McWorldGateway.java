@@ -179,11 +179,34 @@ public class McWorldGateway implements WorldGateway {
     }
 
     private static List<TileEntity> snapshotTiles(World world) {
+        java.util.LinkedHashSet<TileEntity> all = new java.util.LinkedHashSet<TileEntity>();
         try {
-            return new ArrayList<TileEntity>(world.loadedTileEntityList);
+            all.addAll(world.loadedTileEntityList);
         } catch (RuntimeException e) {
-            return new ArrayList<TileEntity>();
+            // fall through to the chunk map scan
         }
+        // Tiles whose canUpdate() is false (for example AE tiles) are not in loadedTileEntityList; scan the loaded
+        // chunks' tile entity maps as well so generic containers are not missed.
+        try {
+            net.minecraft.world.gen.ChunkProviderServer provider = null;
+            if (world instanceof WorldServer) {
+                net.minecraft.world.chunk.IChunkProvider cp = ((WorldServer) world).getChunkProvider();
+                if (cp instanceof net.minecraft.world.gen.ChunkProviderServer) {
+                    provider = (net.minecraft.world.gen.ChunkProviderServer) cp;
+                }
+            }
+            if (provider != null && provider.loadedChunks != null) {
+                for (net.minecraft.world.chunk.Chunk chunk : provider.loadedChunks) {
+                    if (chunk == null || chunk.chunkTileEntityMap == null) continue;
+                    for (TileEntity te : chunk.chunkTileEntityMap.values()) {
+                        if (te != null) all.add(te);
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            // best effort
+        }
+        return new ArrayList<TileEntity>(all);
     }
 
     /**

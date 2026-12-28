@@ -21,9 +21,25 @@ public class BeaMod {
     public static final String MODID = "bea";
     public static final Logger LOG = LogManager.getLogger(MODID);
 
+    private static BeaMod instance;
+
+    public static BeaMod instance() {
+        return instance;
+    }
+
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
+        instance = this;
         BeaConfig.synchronizeConfiguration(new File(event.getModConfigurationDirectory(), "bea.cfg"));
+        net.minecraftforge.common.ForgeChunkManager
+            .setForcedChunkLoadingCallback(this, new net.minecraftforge.common.ForgeChunkManager.LoadingCallback() {
+
+                @Override
+                public void ticketsLoaded(java.util.List<net.minecraftforge.common.ForgeChunkManager.Ticket> tickets,
+                    net.minecraft.world.World world) {
+                    // Debug tickets are re-created on demand by the debug commands.
+                }
+            });
         LOG.info("Block Entity Accessor loaded (control server port {})", BeaConfig.port);
     }
 

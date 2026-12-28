@@ -14,6 +14,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.koracan.bea.BeaConfig;
@@ -145,6 +146,7 @@ public class BeaDebugCommand extends CommandBase {
             throw new IllegalStateException("GregTech blocks are not initialized (is GregTech loaded?)");
         }
         CokeOvenStructure.Layout layout = CokeOvenStructure.layout(x, y, z, facing);
+        ensureChunksLoaded(world, x - 3, z - 3, x + 3, z + 3);
         for (CokeOvenStructure.Coord brick : layout.bricks) {
             world.setBlock(brick.x, brick.y, brick.z, GregTechAPI.sBlockCasings12, 0, 3);
         }
@@ -291,6 +293,7 @@ public class BeaDebugCommand extends CommandBase {
         String itemName = args[5];
         int count = parseInt(args[6], "count");
         if (count <= 0) throw new IllegalArgumentException("count must be > 0 (got " + count + ")");
+        ensureChunksLoaded(world, x, z, x, z);
         if (!world.isAirBlock(x, y, z)) {
             throw new IllegalArgumentException(
                 "Position " + x + "," + y + "," + z + " is not air (found " + world.getBlock(x, y, z) + ")");
@@ -310,7 +313,21 @@ public class BeaDebugCommand extends CommandBase {
                     + " but tile entity is "
                     + (te == null ? "null"
                         : te.getClass()
-                            .getName()));
+                            .getName())
+                    + " [diag block="
+                    + world.getBlock(x, y, z)
+                    + " meta="
+                    + world.getBlockMetadata(x, y, z)
+                    + " hasTE="
+                    + world.getBlock(x, y, z)
+                        .hasTileEntity(world.getBlockMetadata(x, y, z))
+                    + " chunkLoaded="
+                    + world.getChunkFromChunkCoords(x >> 4, z >> 4).isChunkLoaded
+                    + " dim="
+                    + world.provider.dimensionId
+                    + " isRemote="
+                    + world.isRemote
+                    + "]");
         }
         IInventory inv = (IInventory) te;
         int inserted = insertItems(inv, proto, count);
@@ -345,6 +362,7 @@ public class BeaDebugCommand extends CommandBase {
         String itemName = args[5];
         int count = parseInt(args[6], "count");
         if (count <= 0) throw new IllegalArgumentException("count must be > 0 (got " + count + ")");
+        ensureChunksLoaded(world, x, z, x, z);
         TileEntity te = world.getTileEntity(x, y, z);
         if (!(te instanceof IInventory)) {
             throw new IllegalArgumentException(
@@ -448,6 +466,7 @@ public class BeaDebugCommand extends CommandBase {
         int x = parseInt(args[2], "x");
         int y = parseInt(args[3], "y");
         int z = parseInt(args[4], "z");
+        ensureChunksLoaded(world, x, z, x, z);
         TileEntity te = world.getTileEntity(x, y, z);
         if (te == null) {
             throw new IllegalArgumentException("No tile entity at " + x + "," + y + "," + z);
@@ -591,6 +610,27 @@ public class BeaDebugCommand extends CommandBase {
             throw new IllegalArgumentException("Command sender has no server world");
         }
         return world;
+    }
+
+    /**
+     * Debug setups run on a server with no players, where chunks are not loaded on demand. Force-load the chunks
+     * covering the given block area before touching blocks. Chunks near spawn stay loaded afterwards.
+     */
+    private static void ensureChunksLoaded(World world, int minX, int minZ, int maxX, int maxZ) {
+        if (!(world instanceof WorldServer)) {
+            return;
+        }
+        DebugChunkLoader.forceArea(world, minX, minZ, maxX, maxZ);
+        WorldServer ws = (WorldServer) world;
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                if (!ws.getChunkProvider()
+                    .chunkExists(cx, cz)) {
+                    ws.getChunkProvider()
+                        .loadChunk(cx, cz);
+                }
+            }
+        }
     }
 
     private static int parseInt(String text, String name) {

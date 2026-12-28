@@ -59,6 +59,7 @@ public final class AeDebugCommand extends CommandBase {
                 new ChatComponentText(EnumChatFormatting.RED + "beadebug setup must be run on the server side."));
             return;
         }
+        com.koracan.bea.mc.DebugChunkLoader.forceArea(world, x - 2, z - 2, x + 2, z + 2);
         AeTestSetup.setup(world, x, y, z);
         sender.addChatMessage(
             new ChatComponentText(

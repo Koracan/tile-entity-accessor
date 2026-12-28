@@ -124,11 +124,37 @@ public final class VanillaRecipeSource implements RecipeCatalog {
     /** Adds one ingredient slot occurrence; null cells mean an empty shaped grid cell and are ignored. */
     private static boolean addCell(Object cell, List<Ingredient> inputs) {
         if (cell == null) return true;
+        // Recipes that use a tool/durable item (GT saw/ hammer/ file crafting recipes, armor dyeing, ...) are treated
+        // as guarded crafting recipes: in GTNH the tool is typically a catalyst whose durability is consumed. The
+        // planner has no tool/durability concept in v1, so skip these recipes instead of trying to craft the tool.
+        if (containsDamageable(cell)) return false;
         LinkedHashMap<String, ItemPattern> options = new LinkedHashMap<String, ItemPattern>();
         if (!collectOptions(cell, options)) return false;
         if (options.isEmpty()) return false;
         inputs.add(new Ingredient(new ArrayList<ItemPattern>(options.values()), 1));
         return true;
+    }
+
+    private static boolean containsDamageable(Object value) {
+        if (value == null) return false;
+        if (value instanceof ItemStack) {
+            ItemStack stack = (ItemStack) value;
+            return stack.getItem() != null && stack.getItem()
+                .isDamageable();
+        }
+        if (value instanceof List) {
+            for (Object child : (List<?>) value) {
+                if (containsDamageable(child)) return true;
+            }
+            return false;
+        }
+        if (value instanceof Object[]) {
+            for (Object child : (Object[]) value) {
+                if (containsDamageable(child)) return true;
+            }
+            return false;
+        }
+        return false;
     }
 
     private static boolean collectOptions(Object value, LinkedHashMap<String, ItemPattern> out) {

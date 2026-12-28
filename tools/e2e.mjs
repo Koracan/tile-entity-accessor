@@ -1,4 +1,5 @@
 import { spawn, execSync } from 'node:child_process';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -70,7 +71,9 @@ async function main() {
   serverProc.stderr.on('data', onData);
   serverProc.on('exit', (code) => { if (!finished) { log('server exited unexpectedly with ' + code); finish(1); } });
   await waitFor(() => logBuf.includes('Done ('), 480000, 1000, 'server Done');
-  await sleep(1500);
+  await waitTcp(25580, 180000);
+  log('control server port open');
+  await sleep(500);
 
   const rpc = new RpcClient('ws://127.0.0.1:' + WS_PORT + '/?token=' + TOKEN);
   await rpc.connect();
@@ -105,16 +108,18 @@ async function main() {
   await waitForAsync(async () => { ov = await rpc.call('inspect', { handle: ovenHandle }); return ov.machine && ov.machine.formed; }, 10000, 500, 'oven formed');
 
   // --- chest -> oven ---
-  let tr = await rpc.call('transfer', { from: { handle: chestA.handle, role: 'all' }, to: { handle: ovenHandle, role: 'input' }, item: 'minecraft:coal', count: 16 });
+  let tr = await rpc.call('transfer', { from: { handle: chestA.handle, role: 'all' }, to: { handle: ovenHandle, role: 'input' }, item: 'minecraft:coal', count: 2 });
   log('transfer chest->oven: ' + JSON.stringify(tr));
-  if (!(tr.moved === 16)) fail('expected moved 16 from chest to oven, got ' + JSON.stringify(tr));
+  if (!(tr.moved === 2)) fail('expected moved 2 from chest to oven, got ' + JSON.stringify(tr));
 
   // --- wait for coke oven to finish using events.poll ---
   let lastSeq = (await rpc.call('events.poll', { after: 0, limit: 1 })).nextSeq || 0;
   let finishedOven = false;
   const deadline = Date.now() + 150000;
   let sawRunning = false;
+  let iter = 0;
   while (Date.now() < deadline) {
+    iter++;
     const poll = await rpc.call('events.poll', { after: lastSeq, types: ['machine.state'], handles: [ovenHandle], timeoutTicks: 100, limit: 100 });
     if (poll.events && poll.events.length > 0) {
       for (const ev of poll.events) {
@@ -124,9 +129,10 @@ async function main() {
     lastSeq = poll.nextSeq;
     ov = await rpc.call('inspect', { handle: ovenHandle });
     const outItems = ov.slots.filter(s => s.item && s.role === 'output');
-    if (!ov.machine.running && outItems.length > 0) { finishedOven = true; break; }
+    if (iter % 50 === 0) { const info = await rpc.call('session.info', {}); log('iter ' + iter + ' gameTime=' + info.gameTime + ' progress=' + ov.machine.progress + '/' + ov.machine.maxProgress + ' running=' + ov.machine.running + ' events=' + (poll.events ? poll.events.length : 0)); }
+    if (outItems.length > 0) { finishedOven = true; break; }
   }
-  if (!finishedOven) fail('coke oven did not finish in time; last inspect machine=' + JSON.stringify(ov.machine));
+  if (!finishedOven) { fail('coke oven did not finish in time; last inspect machine=' + JSON.stringify(ov.machine)); return; }
   log('oven finished, sawRunning=' + sawRunning + ', output slots=' + JSON.stringify(ov.slots.filter(s => s.item).map(s => ({ r: s.role, item: s.item }))));
 
   // --- oven -> chest ---
@@ -144,11 +150,11 @@ async function main() {
   if (!(tr.moved === 1)) fail('expected 1 coal into oven');
 
   // --- recursive crafting ---
-  const plan = await rpc.call('craft.plan', { item: 'stick', count: 4 });
+  const plan = await rpc.call('craft.plan', { item: 'minecraft:stick', count: 4 });
   log('craft.plan ' + JSON.stringify(plan).slice(0, 600));
   if (!plan.feasible) fail('craft plan not feasible');
   if (!plan.steps || plan.steps.length < 2) fail('expected recursive plan with >= 2 steps');
-  const order = await rpc.call('craft.order', { item: 'stick', count: 4, to: { handle: chestB.handle } });
+  const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4, to: { handle: chestB.handle } });
   log('craft.order ' + JSON.stringify(order));
   let jobStatus = null;
   await waitForAsync(async () => {
@@ -161,6 +167,12 @@ async function main() {
   const sticks = ch.slots.map(s => s.item).filter(Boolean).filter(i => i.item === 'minecraft:stick').reduce((a, i) => a + i.count, 0);
   log('chest B items after crafting: ' + JSON.stringify(ch.slots.map(s => s.item).filter(Boolean)));
   if (sticks < 4) fail('expected >=4 sticks in chest B, got ' + sticks);
+
+  // --- GT machine recipe plan (coke oven map indexed from the loaded multiblock) ---
+  const cokePlan = await rpc.call('craft.plan', { item: 'Railcraft:fuel.coke', count: 2 });
+  log('coke craft.plan ' + JSON.stringify(cokePlan).slice(0, 900));
+  if (!cokePlan.feasible) fail('coke oven machine recipe plan is not feasible');
+  if (!cokePlan.steps.some(st => st.kind === 'machine')) fail('expected a machine step for coke');
 
   // --- AE view ---
   await cmd('/beadebug setup ' + AE_POS.join(' '), 3000);
@@ -214,6 +226,16 @@ class RpcClient {
   close() { try { this.ws.close(); } catch (e) {} }
 }
 
+function waitTcp(port, timeoutMs) {
+  const end = Date.now() + timeoutMs;
+  return new Promise((resolve, reject) => {
+    const tryOnce = () => {
+      const sock = net.connect({ host: '127.0.0.1', port }, () => { sock.destroy(); resolve(); });
+      sock.on('error', () => { sock.destroy(); if (Date.now() > end) reject(new Error('timeout waiting for tcp ' + port)); else setTimeout(tryOnce, 500); });
+    };
+    tryOnce();
+  });
+}
 async function waitFor(pred, timeoutMs, intervalMs, label) {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {

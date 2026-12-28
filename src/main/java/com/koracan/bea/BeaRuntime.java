@@ -88,6 +88,7 @@ public final class BeaRuntime {
         } catch (Exception e) {
             BeaMod.LOG.warn("Error detaching tick queue", e);
         }
+        com.koracan.bea.mc.DebugChunkLoader.clear();
     }
 
     public static BeaRuntime get() {

@@ -163,12 +163,33 @@ public final class AeService implements ApiModule {
         if (worlds == null) return grids;
         for (WorldServer world : worlds) {
             if (world == null) continue;
-            List<?> tiles = world.loadedTileEntityList;
-            if (tiles == null) continue;
-            for (Object obj : tiles) {
-                if (!(obj instanceof TileEntity)) continue;
+            java.util.Set<TileEntity> tiles = new java.util.LinkedHashSet<TileEntity>();
+            try {
+                if (world.loadedTileEntityList != null) tiles.addAll(world.loadedTileEntityList);
+            } catch (RuntimeException e) {
+                // ignore
+            }
+            // AE tiles override canUpdate() to false unless they have a tick handler, so they are often absent from
+            // loadedTileEntityList. Scan the tile entity maps of all loaded chunks instead.
+            try {
+                net.minecraft.world.chunk.IChunkProvider cp = world.getChunkProvider();
+                if (cp instanceof net.minecraft.world.gen.ChunkProviderServer) {
+                    List<net.minecraft.world.chunk.Chunk> chunks = ((net.minecraft.world.gen.ChunkProviderServer) cp).loadedChunks;
+                    if (chunks != null) {
+                        for (net.minecraft.world.chunk.Chunk chunk : chunks) {
+                            if (chunk == null || chunk.chunkTileEntityMap == null) continue;
+                            for (TileEntity te : chunk.chunkTileEntityMap.values()) {
+                                if (te != null) tiles.add(te);
+                            }
+                        }
+                    }
+                }
+            } catch (RuntimeException e) {
+                // best effort
+            }
+            for (TileEntity obj : tiles) {
                 try {
-                    collectTile((TileEntity) obj, grids);
+                    collectTile(obj, grids);
                 } catch (RuntimeException e) {
                     BeaMod.LOG.warn("ae discovery: failed to inspect tile entity " + obj, e);
                 }

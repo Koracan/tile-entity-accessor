@@ -21,6 +21,14 @@ public final class CraftPlanner {
 
     public static final int DEFAULT_MAX_STEPS = 500;
     public static final int DEFAULT_MAX_DEPTH = 32;
+    public static final int DEFAULT_ATTEMPT_BUDGET = 20000;
+    public static final int PER_CANDIDATE_BUDGET = 300;
+
+    private static final boolean DEBUG = System.getProperty("bea.planDebug") != null;
+
+    private static void dbg(String msg) {
+        if (DEBUG) System.out.println("[beaplan] " + msg);
+    }
 
     private final int maxSteps;
     private final int maxDepth;
@@ -100,111 +108,127 @@ public final class CraftPlanner {
             return false;
         }
 
-        List<RecipeDef> candidates = ctx.recipesFor(pattern);
+        List<RecipeDef> candidates = orderByStockAvailability(ctx.recipesFor(pattern), ref.s.stock);
         if (candidates.isEmpty()) {
             missingOut.addAll(singleMissing(pattern, need));
             return false;
         }
 
         List<MissingItem> bestMissing = null;
-        int bestScore = Integer.MAX_VALUE;
-
         for (RecipeDef recipe : candidates) {
             if (recipe == null || recipe.outputs.isEmpty()) continue;
-            long perCraftLong = 0;
-            ItemStackData sampleMatch = null;
-            for (ItemStackData out : recipe.outputs) {
-                if (out == null) continue;
-                if (pattern.matches(out)) {
-                    perCraftLong += out.count;
-                    if (sampleMatch == null) sampleMatch = out;
-                }
-            }
-            if (perCraftLong <= 0) continue;
-            if (perCraftLong > Integer.MAX_VALUE) continue;
-            int perCraft = (int) perCraftLong;
-            long craftsLong = ((long) need + perCraft - 1) / perCraft;
-            if (craftsLong <= 0 || craftsLong > Integer.MAX_VALUE) {
+            if (ctx.budget.remaining <= 0) {
                 bestMissing = pickBetter(bestMissing, singleMissing(pattern, need));
-                continue;
+                break;
             }
-            int crafts = (int) craftsLong;
-
-            List<ItemStackData> stepProduces = scaleOutputs(recipe.outputs, crafts);
-            if (stepProduces == null) {
-                bestMissing = pickBetter(bestMissing, singleMissing(pattern, need));
-                continue;
-            }
-
-            String activeKey = activeKey(pattern, sampleMatch);
-            if (ref.s.active.contains(activeKey)) {
-                bestMissing = pickBetter(bestMissing, singleMissing(pattern, need));
-                continue;
-            }
-            if (ref.s.steps.size() >= maxSteps) {
-                bestMissing = pickBetter(bestMissing, singleMissing(pattern, need));
-                continue;
-            }
-
-            PlanState trial = ref.s.copy();
-            trial.active.add(activeKey);
-            StateRef trialRef = new StateRef(trial);
-            boolean inputsOk = true;
-            List<ItemStackData> stepConsumes = new ArrayList<ItemStackData>();
-            List<MissingItem> inputMissing = new ArrayList<MissingItem>();
-
-            for (Ingredient ingredient : recipe.inputs) {
-                long totalLong = (long) ingredient.count * crafts;
-                if (totalLong <= 0 || totalLong > Integer.MAX_VALUE) {
-                    inputsOk = false;
-                    inputMissing.addAll(singleMissing(ingredient.options.get(0), need));
-                    continue;
-                }
-                if (inputsOk) {
-                    IngredientResult ir = satisfyIngredient(ingredient, (int) totalLong, depth + 1, trialRef, ctx);
-                    if (!ir.ok) {
-                        inputsOk = false;
-                        inputMissing.addAll(ir.missing);
-                    } else {
-                        stepConsumes.addAll(ir.consumed);
-                    }
-                } else {
-                    // Aggregate missing leaf items for the remaining inputs without committing their plan.
-                    StateRef probeRef = new StateRef(trialRef.s.copy());
-                    IngredientResult probe = satisfyIngredient(ingredient, (int) totalLong, depth + 1, probeRef, ctx);
-                    if (!probe.ok) inputMissing.addAll(probe.missing);
-                }
-            }
-            if (!inputsOk) {
-                List<MissingItem> m = inputMissing.isEmpty() ? singleMissing(pattern, need)
-                    : mergeMissing(inputMissing);
-                bestMissing = pickBetter(bestMissing, m);
-                continue;
-            }
-
-            // Credit all outputs (including byproducts) to the trial stock, then consume what this need requires.
-            for (ItemStackData produced : stepProduces) trialRef.s.stock.add(produced);
-            List<ItemStackData> finalTaken = trialRef.s.stock.takeDetailed(pattern, need);
-            if (sum(finalTaken) < need) {
-                bestMissing = pickBetter(bestMissing, singleMissing(pattern, need));
-                continue;
-            }
-            if (trialRef.s.steps.size() + 1 > maxSteps) {
-                bestMissing = pickBetter(bestMissing, singleMissing(pattern, need));
-                continue;
-            }
-
-            trialRef.s.steps.add(new CraftStep(recipe, crafts, aggregateStacks(stepConsumes), stepProduces));
-            trialRef.s.active.remove(activeKey);
-
-            satisfied.addAll(finalTaken);
-            ref.s = trialRef.s;
-            return true;
+            int globalBefore = ctx.budget.remaining;
+            int cap = Math.min(globalBefore, PER_CANDIDATE_BUDGET);
+            ctx.budget.remaining = cap;
+            CandidateResult result = tryRecipe(recipe, pattern, need, depth, ref, ctx, satisfied);
+            int used = cap - ctx.budget.remaining;
+            ctx.budget.remaining = globalBefore - used;
+            if (result.ok) return true;
+            if (result.missing != null) bestMissing = pickBetter(bestMissing, result.missing);
         }
 
         if (bestMissing == null) bestMissing = singleMissing(pattern, need);
         missingOut.addAll(bestMissing);
         return false;
+    }
+
+    private CandidateResult tryRecipe(RecipeDef recipe, ItemPattern pattern, int need, int depth, StateRef ref,
+        PlanContext ctx, List<ItemStackData> satisfied) {
+        dbg("try " + pattern + " need=" + need + " depth=" + depth + " recipe=" + recipe.id);
+        long perCraftLong = 0;
+        ItemStackData sampleMatch = null;
+        for (ItemStackData out : recipe.outputs) {
+            if (out == null) continue;
+            if (pattern.matches(out)) {
+                perCraftLong += out.count;
+                if (sampleMatch == null) sampleMatch = out;
+            }
+        }
+        if (perCraftLong <= 0 || perCraftLong > Integer.MAX_VALUE) return CandidateResult.fail(null);
+        int perCraft = (int) perCraftLong;
+        long craftsLong = ((long) need + perCraft - 1) / perCraft;
+        if (craftsLong <= 0 || craftsLong > Integer.MAX_VALUE) {
+            return CandidateResult.fail(singleMissing(pattern, need));
+        }
+        int crafts = (int) craftsLong;
+
+        List<ItemStackData> stepProduces = scaleOutputs(recipe.outputs, crafts);
+        if (stepProduces == null) return CandidateResult.fail(singleMissing(pattern, need));
+
+        String activeKey = activeKey(pattern, sampleMatch);
+        if (ref.s.active.contains(activeKey)) return CandidateResult.fail(singleMissing(pattern, need));
+        if (ref.s.steps.size() >= maxSteps) return CandidateResult.fail(singleMissing(pattern, need));
+
+        PlanState trial = ref.s.copy();
+        trial.active.add(activeKey);
+        StateRef trialRef = new StateRef(trial);
+        boolean inputsOk = true;
+        List<ItemStackData> stepConsumes = new ArrayList<ItemStackData>();
+        List<MissingItem> inputMissing = new ArrayList<MissingItem>();
+
+        for (Ingredient ingredient : recipe.inputs) {
+            long totalLong = (long) ingredient.count * crafts;
+            if (totalLong <= 0 || totalLong > Integer.MAX_VALUE) {
+                inputsOk = false;
+                inputMissing.addAll(singleMissing(ingredient.options.get(0), need));
+                continue;
+            }
+            if (inputsOk) {
+                IngredientResult ir = satisfyIngredient(ingredient, (int) totalLong, depth + 1, trialRef, ctx);
+                if (!ir.ok) {
+                    inputsOk = false;
+                    inputMissing.addAll(ir.missing);
+                } else {
+                    stepConsumes.addAll(ir.consumed);
+                }
+            } else {
+                // The recipe already failed; do not search remaining inputs, just note them as missing so the caller
+                // gets a useful summary without exponential backtracking.
+                inputMissing.addAll(singleMissing(ingredient.options.get(0), (int) totalLong));
+            }
+        }
+        if (!inputsOk) {
+            List<MissingItem> m = inputMissing.isEmpty() ? singleMissing(pattern, need) : mergeMissing(inputMissing);
+            dbg("  fail " + recipe.id + " missing=" + m);
+            return CandidateResult.fail(m);
+        }
+
+        // Credit all outputs (including byproducts) to the trial stock, then consume what this need requires.
+        for (ItemStackData produced : stepProduces) trialRef.s.stock.add(produced);
+        List<ItemStackData> finalTaken = trialRef.s.stock.takeDetailed(pattern, need);
+        if (sum(finalTaken) < need) return CandidateResult.fail(singleMissing(pattern, need));
+        if (trialRef.s.steps.size() + 1 > maxSteps) return CandidateResult.fail(singleMissing(pattern, need));
+
+        trialRef.s.steps.add(new CraftStep(recipe, crafts, aggregateStacks(stepConsumes), stepProduces));
+        trialRef.s.active.remove(activeKey);
+
+        satisfied.addAll(finalTaken);
+        ref.s = trialRef.s;
+        dbg("  ok " + pattern + " via " + recipe.id + " crafts=" + crafts);
+        return CandidateResult.success();
+    }
+
+    private static final class CandidateResult {
+
+        final boolean ok;
+        final List<MissingItem> missing;
+
+        private CandidateResult(boolean ok, List<MissingItem> missing) {
+            this.ok = ok;
+            this.missing = missing;
+        }
+
+        static CandidateResult success() {
+            return new CandidateResult(true, null);
+        }
+
+        static CandidateResult fail(List<MissingItem> missing) {
+            return new CandidateResult(false, missing);
+        }
     }
 
     private IngredientResult satisfyIngredient(Ingredient ingredient, int amount, int depth, StateRef ref,
@@ -224,6 +248,10 @@ public final class CraftPlanner {
         List<MissingItem> bestMissing = null;
         int bestScore = Integer.MAX_VALUE;
         for (ItemPattern option : ingredient.options) {
+            if (!ctx.budget.tryConsume()) {
+                bestMissing = pickBetter(bestMissing, singleMissing(option, need));
+                break;
+            }
             PlanState trial = ref.s.copy();
             StateRef trialRef = new StateRef(trial);
             List<ItemStackData> optionTaken = new ArrayList<ItemStackData>();
@@ -292,6 +320,41 @@ public final class CraftPlanner {
 
     private static List<MissingItem> singleMissing(ItemStackData proto, int count) {
         return Collections.singletonList(new MissingItem(proto, count));
+    }
+
+    /**
+     * Prefers recipes whose inputs are already (at least partly) covered by current stock, so that straightforward
+     * recipes (e.g. log to planks) are attempted before exotic alternatives that would recurse far.
+     */
+    private static List<RecipeDef> orderByStockAvailability(List<RecipeDef> candidates, StockSnapshot stock) {
+        if (candidates == null || candidates.size() <= 1) return candidates;
+        List<RecipeDef> ordered = new ArrayList<RecipeDef>(candidates);
+        final Map<RecipeDef, Integer> scores = new HashMap<RecipeDef, Integer>();
+        for (RecipeDef recipe : ordered) {
+            int missing = 0;
+            if (recipe != null && recipe.inputs != null) {
+                for (Ingredient ing : recipe.inputs) {
+                    if (ing == null || ing.options == null) continue;
+                    int need = ing.count;
+                    int have = 0;
+                    for (ItemPattern option : ing.options) {
+                        have += stock.count(option);
+                    }
+                    if (have < need) missing += need - have;
+                }
+            } else {
+                missing = Integer.MAX_VALUE;
+            }
+            scores.put(recipe, missing);
+        }
+        Collections.sort(ordered, new java.util.Comparator<RecipeDef>() {
+
+            @Override
+            public int compare(RecipeDef a, RecipeDef b) {
+                return Integer.compare(scores.get(a), scores.get(b));
+            }
+        });
+        return ordered;
     }
 
     static List<MissingItem> mergeMissing(List<MissingItem> items) {
@@ -363,6 +426,7 @@ public final class CraftPlanner {
 
         final RecipeCatalog catalog;
         final Map<String, List<RecipeDef>> recipeCache = new HashMap<String, List<RecipeDef>>();
+        final AttemptBudget budget = new AttemptBudget(DEFAULT_ATTEMPT_BUDGET);
 
         PlanContext(RecipeCatalog catalog) {
             this.catalog = catalog;
@@ -379,6 +443,22 @@ public final class CraftPlanner {
                 : Collections.unmodifiableList(new ArrayList<RecipeDef>(found));
             recipeCache.put(key, copy);
             return copy;
+        }
+    }
+
+    /** Shared backtracking budget across all trial branches of one plan call. */
+    private static final class AttemptBudget {
+
+        int remaining;
+
+        AttemptBudget(int remaining) {
+            this.remaining = remaining;
+        }
+
+        boolean tryConsume() {
+            if (remaining <= 0) return false;
+            remaining--;
+            return true;
         }
     }
 

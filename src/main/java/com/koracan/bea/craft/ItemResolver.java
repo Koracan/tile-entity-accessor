@@ -21,10 +21,18 @@ public final class ItemResolver {
             throw new RpcException(ErrorCodes.NOT_FOUND, "Item query must not be empty");
         }
         LinkedHashMap<String, ItemStackData> distinct = new LinkedHashMap<String, ItemStackData>();
+        int bestTier = 0;
         if (knownItems != null) {
             for (ItemStackData stack : knownItems) {
                 if (stack == null) continue;
                 if (!ItemQuery.matches(stack, query)) continue;
+                int tier = matchTier(stack, query);
+                if (tier > bestTier) {
+                    bestTier = tier;
+                    distinct.clear();
+                } else if (tier < bestTier) {
+                    continue;
+                }
                 String key = stockKey(stack);
                 if (!distinct.containsKey(key)) distinct.put(key, stack);
             }
@@ -51,5 +59,21 @@ public final class ItemResolver {
 
     private static String stockKey(ItemStackData stack) {
         return stack.item + "\u0000" + stack.meta + "\u0000" + stack.nbtDigest;
+    }
+
+    /** Exact registry name (or registry@meta) beats exact display name, which beats substring display matches. */
+    private static int matchTier(ItemStackData stack, String query) {
+        String q = query.toLowerCase();
+        if (stack.item.toLowerCase()
+            .equals(q)
+            || (stack.item + "@" + stack.meta).toLowerCase()
+                .equals(q)) {
+            return 3;
+        }
+        if (!stack.display.isEmpty() && stack.display.toLowerCase()
+            .equals(q)) {
+            return 2;
+        }
+        return 1;
     }
 }
