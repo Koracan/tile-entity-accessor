@@ -7,6 +7,7 @@ public class RpcException extends RuntimeException {
     public final Object data;
 
     public RpcException(int code, String message) {
+        super(message);
         this.code = code;
         this.data = null;
     }
