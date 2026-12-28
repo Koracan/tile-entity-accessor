@@ -3,6 +3,11 @@ package com.koracan.bea;
 import java.io.File;
 
 import com.koracan.bea.ae.AeApi;
+import com.koracan.bea.ae.AeNetworkIndex;
+import com.koracan.bea.ae.config.AePartConfigApi;
+import com.koracan.bea.ae.craft.AeCraftApi;
+import com.koracan.bea.ae.patterns.AePatternsApi;
+import com.koracan.bea.ae.storage.AeStorageApi;
 import com.koracan.bea.core.ContainerApi;
 import com.koracan.bea.craft.CraftJobEngine;
 import com.koracan.bea.craft.RecipeCatalog;
@@ -33,7 +38,12 @@ public final class BeaRuntime {
     private final EventService eventService;
     private final MachineWatcher machineWatcher;
     private final CraftJobEngine craftEngine;
+    private final AeNetworkIndex aeIndex;
     private final AeApi aeApi;
+    private final AeStorageApi aeStorageApi;
+    private final AePatternsApi aePatternsApi;
+    private final AePartConfigApi aePartConfigApi;
+    private final AeCraftApi aeCraftApi;
     private final WebSocketRpcServer rpcServer;
 
     private BeaRuntime() {
@@ -51,13 +61,23 @@ public final class BeaRuntime {
         this.craftEngine = new CraftJobEngine(gateway, eventLog, catalog, pool);
         tickQueue.addTickTask(craftEngine::onTick);
 
-        this.aeApi = new AeApi();
+        this.aeIndex = new AeNetworkIndex(net.minecraft.server.MinecraftServer::getServer);
+        this.aeApi = new AeApi(aeIndex);
+        this.aeStorageApi = new AeStorageApi(aeIndex, gateway);
+        this.aePatternsApi = new AePatternsApi(aeIndex, gateway);
+        this.aePartConfigApi = new AePartConfigApi(aeIndex);
+        this.aeCraftApi = new AeCraftApi(aeIndex, eventLog, gateway::gameTime);
+        tickQueue.addTickTask(aeCraftApi::onTick);
 
         dispatcher.registerModule(new SessionApi(gateway::gameTime, dispatcher::connectionCount));
         dispatcher.registerModule(eventService);
         dispatcher.registerModule(new ContainerApi(gateway));
         dispatcher.registerModule(craftEngine);
         dispatcher.registerModule(aeApi);
+        dispatcher.registerModule(aeStorageApi);
+        dispatcher.registerModule(aePatternsApi);
+        dispatcher.registerModule(aePartConfigApi);
+        dispatcher.registerModule(aeCraftApi);
         dispatcher.registerModule(new DebugApi());
 
         this.rpcServer = new WebSocketRpcServer(BeaConfig.bindAddress, BeaConfig.port, BeaConfig.token, dispatcher);
