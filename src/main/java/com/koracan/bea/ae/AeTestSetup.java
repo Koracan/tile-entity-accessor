@@ -24,13 +24,8 @@ import appeng.api.definitions.IBlockDefinition;
 import appeng.api.definitions.IItemDefinition;
 import appeng.api.parts.IPart;
 import appeng.api.parts.IPartHost;
+import appeng.api.parts.IPartItem;
 import appeng.api.util.AEColor;
-import appeng.parts.automation.PartAdvancedLevelEmitter;
-import appeng.parts.automation.PartExportBus;
-import appeng.parts.automation.PartImportBus;
-import appeng.parts.automation.PartLevelEmitter;
-import appeng.parts.misc.PartInterface;
-import appeng.parts.misc.PartStorageBus;
 import appeng.tile.crafting.TileCraftingStorageTile;
 import appeng.tile.crafting.TileMolecularAssembler;
 import appeng.tile.misc.TileInterface;
@@ -73,7 +68,16 @@ public final class AeTestSetup {
     public static final int BLANK_PATTERN_COUNT = 64;
 
     /** Part names accepted by {@link #addPart(World, int, int, int, ForgeDirection, String)}. */
-    public static final String PART_TYPES_USAGE = "storage_bus|import_bus|export_bus|interface|level_emitter|advanced_level_emitter";
+    public static final String PART_TYPES_USAGE = "storage_bus|fluid_storage_bus|import_bus|export_bus|interface|level_emitter|advanced_level_emitter";
+
+    /** Fluid cell tiers accepted by {@link #addFluidStorageCell(World, int, int, int, String)}. */
+    public static final String FLUID_CELL_TIERS = "1k|4k|16k|64k|256k|1024k|4096k|16384k";
+
+    private static final String AE2FC_HOLDER_CLASS = "com.glodblock.github.loader.ItemAndBlockHolder";
+    private static final String AE2FC_FLUID_STORAGE_BUS_ITEM_CLASS = "com.glodblock.github.common.item.ItemPartFluidStorageBus";
+    private static final String AE2FC_FLUID_STORAGE_BUS_PART_CLASS = "com.glodblock.github.common.parts.PartFluidStorageBus";
+    private static final String[] AE2FC_FLUID_STORAGE_BUS_ITEMS = { "ae2fc:part_fluid_storage_bus",
+        "ae2fc:fluid_storage_bus", "ae2fc:item.ItemPartFluidStorageBus" };
 
     private AeTestSetup() {}
 
@@ -274,7 +278,7 @@ public final class AeTestSetup {
                 : assemblerTe.getClass()
                     .getName());
         BeaMod.LOG.info(
-            "AeTestSetup: cable@({},{},{}) has UP=storage_bus->chest and SOUTH=free for tank; tankSlot@({},{},{}) free={} fluidStorageBusHint='/beadebug addpart {} {} {} south storage_bus' tankHint='/bea debug tank {} {} {} water 1000'",
+            "AeTestSetup: cable@({},{},{}) has UP=storage_bus->chest and SOUTH=free for tank; tankSlot@({},{},{}) free={} fluidStorageBusHint='/beadebug addpart {} {} {} south fluid_storage_bus' tankHint='/bea debug tank {} {} {} water 1000'",
             cableX,
             cableY,
             cableZ,
@@ -543,57 +547,70 @@ public final class AeTestSetup {
         String type = partType == null ? ""
             : partType.trim()
                 .toLowerCase(Locale.ROOT);
-        IItemDefinition def;
-        Class<? extends IPart> expectedClass;
+        ItemStack partStack;
+        String expectedPartClassName;
         switch (type) {
             case "storage_bus":
-                def = AEApi.instance()
-                    .definitions()
-                    .parts()
-                    .storageBus();
-                expectedClass = PartStorageBus.class;
+                partStack = requireAePartStack(
+                    AEApi.instance()
+                        .definitions()
+                        .parts()
+                        .storageBus(),
+                    type);
+                expectedPartClassName = "appeng.parts.misc.PartStorageBus";
+                break;
+            case "fluid_storage_bus":
+                partStack = createAe2fcFluidStorageBusStack();
+                expectedPartClassName = AE2FC_FLUID_STORAGE_BUS_PART_CLASS;
                 break;
             case "import_bus":
-                def = AEApi.instance()
-                    .definitions()
-                    .parts()
-                    .importBus();
-                expectedClass = PartImportBus.class;
+                partStack = requireAePartStack(
+                    AEApi.instance()
+                        .definitions()
+                        .parts()
+                        .importBus(),
+                    type);
+                expectedPartClassName = "appeng.parts.automation.PartImportBus";
                 break;
             case "export_bus":
-                def = AEApi.instance()
-                    .definitions()
-                    .parts()
-                    .exportBus();
-                expectedClass = PartExportBus.class;
+                partStack = requireAePartStack(
+                    AEApi.instance()
+                        .definitions()
+                        .parts()
+                        .exportBus(),
+                    type);
+                expectedPartClassName = "appeng.parts.automation.PartExportBus";
                 break;
             case "interface":
-                def = AEApi.instance()
-                    .definitions()
-                    .parts()
-                    .iface();
-                expectedClass = PartInterface.class;
+                partStack = requireAePartStack(
+                    AEApi.instance()
+                        .definitions()
+                        .parts()
+                        .iface(),
+                    type);
+                expectedPartClassName = "appeng.parts.misc.PartInterface";
                 break;
             case "level_emitter":
-                def = AEApi.instance()
-                    .definitions()
-                    .parts()
-                    .levelEmitter();
-                expectedClass = PartLevelEmitter.class;
+                partStack = requireAePartStack(
+                    AEApi.instance()
+                        .definitions()
+                        .parts()
+                        .levelEmitter(),
+                    type);
+                expectedPartClassName = "appeng.parts.automation.PartLevelEmitter";
                 break;
             case "advanced_level_emitter":
-                def = AEApi.instance()
-                    .definitions()
-                    .parts()
-                    .advancedLevelEmitter();
-                expectedClass = PartAdvancedLevelEmitter.class;
+                partStack = requireAePartStack(
+                    AEApi.instance()
+                        .definitions()
+                        .parts()
+                        .advancedLevelEmitter(),
+                    type);
+                expectedPartClassName = "appeng.parts.automation.PartAdvancedLevelEmitter";
                 break;
             default:
                 throw new IllegalArgumentException(
                     "Unknown part type '" + partType + "' (expected " + PART_TYPES_USAGE + ")");
-        }
-        if (def == null) {
-            throw new IllegalStateException("Part definition for '" + type + "' is unavailable");
         }
         TileEntity te = world.getTileEntity(x, y, z);
         if (!(te instanceof IPartHost)) {
@@ -615,7 +632,9 @@ public final class AeTestSetup {
         IPart existing = host.getPart(side);
         boolean replaced = false;
         if (existing != null) {
-            if (expectedClass.isInstance(existing)) {
+            if (existing.getClass()
+                .getName()
+                .equals(expectedPartClassName)) {
                 String msg = "Part " + type
                     + " already present on "
                     + sideName
@@ -647,15 +666,6 @@ public final class AeTestSetup {
             host.removePart(side, false);
             replaced = true;
         }
-        Optional<ItemStack> partOpt = def.maybeStack(1);
-        if (!partOpt.isPresent() || partOpt.get() == null
-            || partOpt.get()
-                .getItem() == null) {
-            throw new IllegalStateException("Item stack for part '" + type + "' is unavailable");
-        }
-        ItemStack partStack = partOpt.get()
-            .copy();
-        partStack.stackSize = 1;
         EntityPlayer actor = fakePlayer(world);
         ForgeDirection placed;
         try {
@@ -691,6 +701,10 @@ public final class AeTestSetup {
         }
         host.markForUpdate();
         host.markForSave();
+        IPart added = host.getPart(placed);
+        String addedClass = added == null ? "unknown"
+            : added.getClass()
+                .getName();
         String msg = "Added " + type
             + " part on "
             + placed.name()
@@ -704,8 +718,193 @@ public final class AeTestSetup {
             + y
             + ","
             + z
+            + " class="
+            + addedClass
             + (replaced ? " (replaced existing part)" : "");
         BeaMod.LOG.info("AeTestSetup: {}", msg);
         return msg;
+    }
+
+    private static ItemStack requireAePartStack(IItemDefinition def, String label) {
+        if (def == null) {
+            throw new IllegalStateException("Part definition for '" + label + "' is unavailable");
+        }
+        Optional<ItemStack> opt = def.maybeStack(1);
+        if (!opt.isPresent() || opt.get() == null
+            || opt.get()
+                .getItem() == null) {
+            throw new IllegalStateException("Item stack for part '" + label + "' is unavailable");
+        }
+        ItemStack stack = opt.get()
+            .copy();
+        stack.stackSize = 1;
+        return stack;
+    }
+
+    private static ItemStack createAe2fcFluidStorageBusStack() {
+        Item item = findRegisteredItem(AE2FC_FLUID_STORAGE_BUS_ITEMS);
+        if (item == null) {
+            item = findHolderItem("FLUID_STORAGE_BUS");
+        }
+        if (item == null) {
+            throw new IllegalStateException(
+                "AE2FC fluid storage bus is unavailable (no registered item ae2fc:part_fluid_storage_bus / "
+                    + AE2FC_HOLDER_CLASS
+                    + ".FLUID_STORAGE_BUS; classPresent="
+                    + classPresent(AE2FC_FLUID_STORAGE_BUS_ITEM_CLASS)
+                    + "; is AE2FC installed?)");
+        }
+        if (!(item instanceof IPartItem)) {
+            throw new IllegalStateException(
+                "AE2FC fluid storage bus item " + item
+                    + " (class "
+                    + item.getClass()
+                        .getName()
+                    + ") is not an AE2 IPartItem");
+        }
+        ItemStack stack = new ItemStack(item, 1, 0);
+        stack.stackSize = 1;
+        return stack;
+    }
+
+    /**
+     * Inserts an AE2FC basic fluid storage cell into the first empty slot of the ME Drive at {@code (x, y, z)}. AE2FC
+     * is accessed reflectively so the mod is an optional runtime dependency.
+     */
+    public static String addFluidStorageCell(World world, int x, int y, int z, String tierText) {
+        if (world == null || world.isRemote) {
+            throw new IllegalArgumentException("addfluidcell must run on a server world");
+        }
+        String tier = normalizeCellTier(tierText);
+        String fieldName = "CELL" + tier.toUpperCase(Locale.ROOT);
+        Item item = findHolderItem(fieldName);
+        if (item == null) {
+            String shortTier = tier.substring(0, tier.length() - 1);
+            item = findRegisteredItem(
+                "ae2fc:fluid_storage" + shortTier,
+                "ae2fc:fluid_storage" + shortTier + "k",
+                "ae2fc:item.fluid_storage" + shortTier);
+        }
+        if (item == null) {
+            throw new IllegalStateException(
+                "AE2FC " + tier
+                    + " fluid storage cell is unavailable (no "
+                    + AE2FC_HOLDER_CLASS
+                    + "."
+                    + fieldName
+                    + " and no registered ae2fc:fluid_storage item; is AE2FC installed and fluidCells enabled?)");
+        }
+        ItemStack cell = new ItemStack(item, 1, 0);
+        cell.stackSize = 1;
+        TileEntity te = world.getTileEntity(x, y, z);
+        if (!(te instanceof TileDrive)) {
+            throw new IllegalArgumentException(
+                "No ME Drive at " + x
+                    + ","
+                    + y
+                    + ","
+                    + z
+                    + " (found "
+                    + (te == null ? "no tile entity"
+                        : te.getClass()
+                            .getName())
+                    + ")");
+        }
+        TileDrive drive = (TileDrive) te;
+        IInventory inv = drive.getInternalInventory();
+        if (inv == null) {
+            throw new IllegalStateException("ME Drive inventory unavailable at " + x + "," + y + "," + z);
+        }
+        int slot = -1;
+        for (int i = 0; i < inv.getSizeInventory(); i++) {
+            if (inv.getStackInSlot(i) == null) {
+                slot = i;
+                break;
+            }
+        }
+        if (slot < 0) {
+            throw new IllegalStateException(
+                "ME Drive at " + x + "," + y + "," + z + " has no empty slot for a fluid storage cell");
+        }
+        inv.setInventorySlotContents(slot, cell);
+        te.markDirty();
+        String registryName = String.valueOf(Item.itemRegistry.getNameForObject(cell.getItem()));
+        String msg = "Inserted AE2FC " + tier
+            + " fluid storage cell into ME Drive at "
+            + x
+            + ","
+            + y
+            + ","
+            + z
+            + " slot="
+            + slot
+            + " item="
+            + registryName
+            + " meta="
+            + cell.getItemDamage()
+            + " class="
+            + cell.getItem()
+                .getClass()
+                .getName();
+        BeaMod.LOG.info("AeTestSetup: {}", msg);
+        return msg;
+    }
+
+    private static String normalizeCellTier(String tierText) {
+        String tier = tierText == null || tierText.trim()
+            .isEmpty() ? "4k"
+                : tierText.trim()
+                    .toLowerCase(Locale.ROOT);
+        switch (tier) {
+            case "1k":
+            case "4k":
+            case "16k":
+            case "64k":
+            case "256k":
+            case "1024k":
+            case "4096k":
+            case "16384k":
+                return tier;
+            default:
+                throw new IllegalArgumentException(
+                    "Invalid fluid cell tier '" + tierText + "' (expected " + FLUID_CELL_TIERS + ")");
+        }
+    }
+
+    private static Item findRegisteredItem(String... registryNames) {
+        if (Item.itemRegistry == null) {
+            return null;
+        }
+        for (String name : registryNames) {
+            try {
+                Object obj = Item.itemRegistry.getObject(name);
+                if (obj instanceof Item) {
+                    return (Item) obj;
+                }
+            } catch (RuntimeException ignored) {
+                // Try the next candidate name.
+            }
+        }
+        return null;
+    }
+
+    private static Item findHolderItem(String fieldName) {
+        try {
+            Class<?> holder = Class.forName(AE2FC_HOLDER_CLASS);
+            Object value = holder.getField(fieldName)
+                .get(null);
+            return value instanceof Item ? (Item) value : null;
+        } catch (Exception | LinkageError e) {
+            return null;
+        }
+    }
+
+    private static boolean classPresent(String className) {
+        try {
+            Class.forName(className, false, AeTestSetup.class.getClassLoader());
+            return true;
+        } catch (Exception | LinkageError e) {
+            return false;
+        }
     }
 }

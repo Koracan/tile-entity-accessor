@@ -16,16 +16,18 @@ import com.koracan.bea.mc.DebugChunkLoader;
 
 /**
  * Debug command {@code /beadebug setup <x> <y> <z>} (builds the AE2 test network via {@link AeTestSetup}) and
- * {@code /beadebug addpart <x> <y> <z> <side> <part>} (adds/replaces an AE2 part on a cable bus). Inactive unless
- * {@link BeaConfig#enableTestCommands} is true.
+ * {@code /beadebug addpart <x> <y> <z> <side> <part>} (adds/replaces an AE2/AE2FC part on a cable bus), plus
+ * {@code /beadebug addfluidcell <x> <y> <z> [tier]} (inserts an AE2FC fluid storage cell into an ME Drive). Inactive
+ * unless {@link BeaConfig#enableTestCommands} is true.
  */
 public final class AeDebugCommand extends CommandBase {
 
     public static final String NAME = "beadebug";
 
     private static final String[] SIDES = { "up", "down", "north", "south", "east", "west" };
-    private static final String[] PART_TYPES = { "storage_bus", "import_bus", "export_bus", "interface",
-        "level_emitter", "advanced_level_emitter" };
+    private static final String[] PART_TYPES = { "storage_bus", "fluid_storage_bus", "import_bus", "export_bus",
+        "interface", "level_emitter", "advanced_level_emitter" };
+    private static final String[] FLUID_CELL_TIERS = { "1k", "4k", "16k", "64k", "256k", "1024k", "4096k", "16384k" };
 
     @Override
     public String getCommandName() {
@@ -39,7 +41,11 @@ public final class AeDebugCommand extends CommandBase {
             + NAME
             + " addpart <x> <y> <z> <up|down|north|south|east|west> <"
             + AeTestSetup.PART_TYPES_USAGE
-            + ">";
+            + "> | /"
+            + NAME
+            + " addfluidcell <x> <y> <z> ["
+            + AeTestSetup.FLUID_CELL_TIERS
+            + "]";
     }
 
     @Override
@@ -68,6 +74,8 @@ public final class AeDebugCommand extends CommandBase {
                 commandSetup(sender, args);
             } else if ("addpart".equals(sub)) {
                 commandAddPart(sender, args);
+            } else if ("addfluidcell".equals(sub)) {
+                commandAddFluidCell(sender, args);
             } else {
                 sendError(sender, "Unknown subcommand '" + args[0] + "'. Usage: " + getCommandUsage(sender));
             }
@@ -122,6 +130,21 @@ public final class AeDebugCommand extends CommandBase {
                 .toLowerCase(Locale.ROOT);
         DebugChunkLoader.forceArea(world, x - 1, z - 1, x + 1, z + 1);
         String result = AeTestSetup.addPart(world, x, y, z, side, partType);
+        sendInfo(sender, result);
+    }
+
+    private void commandAddFluidCell(ICommandSender sender, String[] args) {
+        if (args.length != 4 && args.length != 5) {
+            throw new IllegalArgumentException(
+                "Usage: /" + NAME + " addfluidcell <x> <y> <z> [" + AeTestSetup.FLUID_CELL_TIERS + "]");
+        }
+        World world = requireServerWorld(sender);
+        int x = parseCoord(args[1], "x");
+        int y = parseCoord(args[2], "y");
+        int z = parseCoord(args[3], "z");
+        String tier = args.length == 5 ? args[4] : null;
+        DebugChunkLoader.forceArea(world, x - 1, z - 1, x + 1, z + 1);
+        String result = AeTestSetup.addFluidStorageCell(world, x, y, z, tier);
         sendInfo(sender, result);
     }
 
@@ -181,7 +204,7 @@ public final class AeDebugCommand extends CommandBase {
     public List addTabCompletionOptions(ICommandSender sender, String[] args) {
         if (args == null) return null;
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, new String[] { "setup", "addpart" });
+            return getListOfStringsMatchingLastWord(args, new String[] { "setup", "addpart", "addfluidcell" });
         }
         if (args.length >= 2 && "addpart".equalsIgnoreCase(args[0])) {
             if (args.length == 5) {
@@ -190,6 +213,9 @@ public final class AeDebugCommand extends CommandBase {
             if (args.length == 6) {
                 return getListOfStringsMatchingLastWord(args, PART_TYPES);
             }
+        }
+        if (args.length == 5 && "addfluidcell".equalsIgnoreCase(args[0])) {
+            return getListOfStringsMatchingLastWord(args, FLUID_CELL_TIERS);
         }
         return null;
     }

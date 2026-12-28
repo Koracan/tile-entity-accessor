@@ -10,6 +10,8 @@ import net.minecraft.command.ICommand;
 import org.junit.Test;
 
 import com.koracan.bea.BeaConfig;
+import com.koracan.bea.ae.AeDebugCommand;
+import com.koracan.bea.ae.AeTestSetup;
 
 public class BeaDebugCommandTest {
 
@@ -116,5 +118,23 @@ public class BeaDebugCommandTest {
         assertTrue(
             cmd.addTabCompletionOptions(null, new String[] { "debug", "" })
                 .contains("tank"));
+    }
+
+    @Test
+    public void beadebugUsageAndCompletionIncludeAe2fcHelpers() {
+        AeDebugCommand cmd = new AeDebugCommand();
+        String usage = cmd.getCommandUsage(null);
+        assertTrue(usage.contains("fluid_storage_bus"));
+        assertTrue(usage.contains("addfluidcell"));
+        assertTrue(AeTestSetup.PART_TYPES_USAGE.contains("fluid_storage_bus"));
+        assertTrue(
+            cmd.addTabCompletionOptions(null, new String[] { "addpart", "0", "0", "0", "south", "" })
+                .contains("fluid_storage_bus"));
+        assertTrue(
+            cmd.addTabCompletionOptions(null, new String[] { "addfluidcell", "0", "0", "0", "" })
+                .contains("4k"));
+        assertTrue(
+            cmd.addTabCompletionOptions(null, new String[] { "" })
+                .contains("addfluidcell"));
     }
 }
