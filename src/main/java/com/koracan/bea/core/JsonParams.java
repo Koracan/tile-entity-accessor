@@ -7,28 +7,28 @@ import com.google.gson.JsonPrimitive;
 import com.koracan.bea.rpc.RpcException;
 
 /** Strict JSON parameter readers. Every failure is reported as JSON-RPC invalid params (-32602). */
-final class JsonParams {
+public final class JsonParams {
 
-    static final int INVALID_PARAMS = -32602;
+    public static final int INVALID_PARAMS = -32602;
 
     private JsonParams() {}
 
-    static RpcException invalid(String message) {
+    public static RpcException invalid(String message) {
         return new RpcException(INVALID_PARAMS, message);
     }
 
-    static boolean has(JsonObject o, String key) {
+    public static boolean has(JsonObject o, String key) {
         return o != null && o.has(key)
             && !o.get(key)
                 .isJsonNull();
     }
 
-    static JsonObject requireObject(JsonObject o, String key, String path) {
+    public static JsonObject requireObject(JsonObject o, String key, String path) {
         if (!has(o, key)) throw invalid("missing required parameter '" + path + "'");
         return asObject(o.get(key), path);
     }
 
-    static JsonObject optionalObject(JsonObject o, String key, String path) {
+    public static JsonObject optionalObject(JsonObject o, String key, String path) {
         if (!has(o, key)) return null;
         return asObject(o.get(key), path);
     }
@@ -38,18 +38,18 @@ final class JsonParams {
         return e.getAsJsonObject();
     }
 
-    static String requireString(JsonObject o, String key, String path) {
+    public static String requireString(JsonObject o, String key, String path) {
         if (!has(o, key)) throw invalid("missing required parameter '" + path + "'");
         return asString(o.get(key), path);
     }
 
-    static String requireNonEmptyString(JsonObject o, String key, String path) {
+    public static String requireNonEmptyString(JsonObject o, String key, String path) {
         String value = requireString(o, key, path);
         if (value.isEmpty()) throw invalid("parameter '" + path + "' must not be empty");
         return value;
     }
 
-    static String optionalString(JsonObject o, String key, String path) {
+    public static String optionalString(JsonObject o, String key, String path) {
         if (!has(o, key)) return null;
         return asString(o.get(key), path);
     }
@@ -62,12 +62,12 @@ final class JsonParams {
         return e.getAsString();
     }
 
-    static Integer optionalInt(JsonObject o, String key, String path) {
+    public static Integer optionalInt(JsonObject o, String key, String path) {
         if (!has(o, key)) return null;
         return Integer.valueOf(asInt(o.get(key), path));
     }
 
-    static int asInt(JsonElement e, String path) {
+    public static int asInt(JsonElement e, String path) {
         if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive()
             .isNumber()) {
             throw invalid("parameter '" + path + "' must be an integer");
@@ -83,7 +83,33 @@ final class JsonParams {
         }
     }
 
-    static boolean optionalBoolean(JsonObject o, String key, String path, boolean defaultValue) {
+    public static Long optionalLong(JsonObject o, String key, String path) {
+        if (!has(o, key)) return null;
+        return Long.valueOf(asLong(o.get(key), path));
+    }
+
+    public static long requireLong(JsonObject o, String key, String path) {
+        if (!has(o, key)) throw invalid("missing required parameter '" + path + "'");
+        return asLong(o.get(key), path);
+    }
+
+    public static long asLong(JsonElement e, String path) {
+        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive()
+            .isNumber()) {
+            throw invalid("parameter '" + path + "' must be an integer");
+        }
+        try {
+            return new java.math.BigDecimal(
+                e.getAsJsonPrimitive()
+                    .getAsString()).longValueExact();
+        } catch (NumberFormatException ex) {
+            throw invalid("parameter '" + path + "' must be an integer");
+        } catch (ArithmeticException ex) {
+            throw invalid("parameter '" + path + "' must be an integer");
+        }
+    }
+
+    public static boolean optionalBoolean(JsonObject o, String key, String path, boolean defaultValue) {
         if (!has(o, key)) return defaultValue;
         JsonElement e = o.get(key);
         if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive()
@@ -93,7 +119,7 @@ final class JsonParams {
         return e.getAsBoolean();
     }
 
-    static int[] requireIntArray(JsonObject o, String key, String path, int length) {
+    public static int[] requireIntArray(JsonObject o, String key, String path, int length) {
         if (!has(o, key)) throw invalid("missing required parameter '" + path + "'");
         JsonElement e = o.get(key);
         if (!e.isJsonArray()) {

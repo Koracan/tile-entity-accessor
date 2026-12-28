@@ -14,6 +14,9 @@ import java.util.function.Predicate;
 import com.koracan.bea.model.BeaException;
 import com.koracan.bea.model.ContainerAccess;
 import com.koracan.bea.model.ErrorCodes;
+import com.koracan.bea.model.FluidPortAccess;
+import com.koracan.bea.model.FluidQuery;
+import com.koracan.bea.model.FluidStackData;
 import com.koracan.bea.model.ItemQuery;
 import com.koracan.bea.model.ItemStackData;
 import com.koracan.bea.model.Roles;
@@ -52,6 +55,130 @@ public final class TransferService {
                 return ItemQuery.matches(stack, query);
             }
         }, maxCount, dryRun);
+    }
+
+    /**
+     * Transfers up to maxAmount mB of fluid matching fluidQuery from the source selection into the target selection.
+     * maxAmount {@code <= 0} moves nothing; use {@link Integer#MAX_VALUE} for unlimited.
+     */
+    public FluidTransferResult transferFluid(FluidSelector from, FluidSelector to, String fluidQuery, int maxAmount,
+        boolean dryRun) {
+        if (from == null || to == null) throw new IllegalArgumentException("from and to selectors are required");
+        ContainerAccess fromAccess = gateway.open(from.handle);
+        ContainerAccess toAccess = to.handle.equals(from.handle) ? fromAccess : gateway.open(to.handle);
+        List<FluidPortAccess> sources = selectFluidPorts(fromAccess, from);
+        List<FluidPortAccess> targets = selectFluidPorts(toAccess, to);
+        return moveFluid(sources, targets, fluidQuery, maxAmount, dryRun);
+    }
+
+    /**
+     * Resolves a fluid selector against a container. An explicit port index selects that logical port; otherwise the
+     * role filters ports and defaults to {@code all}. Exactly one port is required for an explicit index.
+     */
+    public static List<FluidPortAccess> selectFluidPorts(ContainerAccess access, FluidSelector selector) {
+        if (access == null) throw new IllegalArgumentException("access");
+        if (selector == null) throw new IllegalArgumentException("selector");
+        List<FluidPortAccess> all = safeFluidPorts(access);
+        if (selector.port != null) {
+            int wanted = selector.port.intValue();
+            List<FluidPortAccess> out = new ArrayList<FluidPortAccess>();
+            for (FluidPortAccess port : all) {
+                if (port == null) continue;
+                if (port.index() == wanted) out.add(port);
+            }
+            if (out.isEmpty()) {
+                throw JsonParams.invalid("fluid port " + wanted + " does not exist on " + access.handle());
+            }
+            return out;
+        }
+        String role = selector.role == null || selector.role.isEmpty() ? Roles.ALL : selector.role;
+        if (!isKnownRole(role)) {
+            throw JsonParams.invalid("unknown role '" + role + "'");
+        }
+        List<FluidPortAccess> ports = access.fluidPortsByRole(role);
+        return ports == null ? new ArrayList<FluidPortAccess>() : new ArrayList<FluidPortAccess>(ports);
+    }
+
+    /**
+     * Core fluid transfer: moves up to maxAmount mB of the first matching fluid type from sources to targets. Both
+     * sides are simulated first (handler fill/drain with simulate=true); only the transferable amount is applied.
+     * Incompatible target fluids or an unfillable/drainable port yield moved=0 with no mutation. Supports dryRun.
+     */
+    public static FluidTransferResult moveFluid(List<FluidPortAccess> sources, List<FluidPortAccess> targets,
+        String fluidQuery, int maxAmount, boolean dryRun) {
+        Objects.requireNonNull(sources, "sources");
+        Objects.requireNonNull(targets, "targets");
+        int limit = Math.max(0, maxAmount);
+        List<FluidPortEntry> sourceEntries = registerFluidEntries(sources);
+        List<FluidPortEntry> targetEntries = registerFluidEntries(targets);
+        Set<String> sourceKeys = new HashSet<String>();
+        for (FluidPortEntry entry : sourceEntries) sourceKeys.add(entry.key);
+
+        FluidStackData chosen = null;
+        for (FluidPortEntry src : sourceEntries) {
+            if (!src.canExtract) continue;
+            FluidStackData cur = src.initial;
+            if (cur == null || cur.amount <= 0) continue;
+            if (!FluidQuery.matches(cur, fluidQuery)) continue;
+            chosen = cur;
+            break;
+        }
+        if (chosen == null || limit <= 0) {
+            String name = chosen != null ? chosen.fluid : (fluidQuery == null ? "" : fluidQuery);
+            FluidStackData empty = new FluidStackData(name, 0, chosen == null ? "" : chosen.display);
+            return new FluidTransferResult(0, dryRun, empty, fluidCapacityLeft(targetEntries, null));
+        }
+
+        List<FluidAlloc> sourceAvail = new ArrayList<FluidAlloc>();
+        long totalAvailable = 0L;
+        for (FluidPortEntry src : sourceEntries) {
+            if (totalAvailable >= limit) break;
+            if (!src.canExtract) continue;
+            FluidStackData cur = src.initial;
+            if (cur == null || cur.amount <= 0 || !cur.sameFluid(chosen)) continue;
+            int offer = (int) Math.min((long) cur.amount, (long) limit);
+            if (offer <= 0) continue;
+            FluidStackData sim = simulateDrain(src.port, offer);
+            if (sim == null || sim.amount <= 0 || !sim.sameFluid(chosen)) continue;
+            int avail = Math.min(offer, sim.amount);
+            if (avail <= 0) continue;
+            sourceAvail.add(new FluidAlloc(src.port, avail));
+            totalAvailable += avail;
+        }
+
+        List<FluidAlloc> targetPlan = new ArrayList<FluidAlloc>();
+        long totalTarget = 0L;
+        for (FluidPortEntry tgt : targetEntries) {
+            if (totalTarget >= limit) break;
+            if (sourceKeys.contains(tgt.key)) continue;
+            if (!tgt.canInsert) continue;
+            int cap = tgt.capacity;
+            if (cap <= 0) continue;
+            FluidStackData cur = tgt.initial;
+            if (cur != null && cur.amount > 0 && !cur.sameFluid(chosen)) continue;
+            int used = cur == null ? 0 : Math.max(0, cur.amount);
+            int space = cap - used;
+            if (space <= 0) continue;
+            int propose = (int) Math.min((long) space, (long) limit);
+            if (propose <= 0) continue;
+            int accepted = simulateFill(tgt.port, chosen.withAmount(propose));
+            accepted = Math.max(0, Math.min(accepted, propose));
+            if (accepted <= 0) continue;
+            targetPlan.add(new FluidAlloc(tgt.port, accepted));
+            totalTarget += accepted;
+        }
+
+        long plannedMoved = Math.min((long) limit, Math.min(totalAvailable, totalTarget));
+        int moved = (int) Math.max(0L, plannedMoved);
+        List<FluidAlloc> sourceApply = allocateFluid(sourceAvail, moved);
+        List<FluidAlloc> targetApply = allocateFluid(targetPlan, moved);
+        if (dryRun || moved <= 0) {
+            int capacityLeft = dryRun ? fluidCapacityLeft(targetEntries, netFluidDelta(sourceApply, targetApply))
+                : fluidCapacityLeft(targetEntries, null);
+            return new FluidTransferResult(moved, dryRun, chosen.withAmount(moved), capacityLeft);
+        }
+
+        return applyFluidTransfer(chosen, sourceApply, targetApply, targetEntries);
     }
 
     /**
@@ -255,6 +382,281 @@ public final class TransferService {
             || "controller".equals(kind);
     }
 
+    private static List<FluidPortAccess> safeFluidPorts(ContainerAccess access) {
+        List<FluidPortAccess> ports = access.fluidPorts();
+        return ports == null ? new ArrayList<FluidPortAccess>() : ports;
+    }
+
+    private static List<FluidPortEntry> registerFluidEntries(List<FluidPortAccess> ports) {
+        List<FluidPortEntry> out = new ArrayList<FluidPortEntry>();
+        Set<String> seen = new HashSet<String>();
+        if (ports == null) return out;
+        for (FluidPortAccess port : ports) {
+            if (port == null) continue;
+            String key = fluidPortKey(port);
+            if (!seen.add(key)) continue;
+            out.add(new FluidPortEntry(key, port));
+        }
+        return out;
+    }
+
+    private static String fluidPortKey(FluidPortAccess port) {
+        String owner;
+        try {
+            owner = port.ownerHandle();
+        } catch (RuntimeException ex) {
+            owner = "";
+        }
+        int index;
+        try {
+            index = port.index();
+        } catch (RuntimeException ex) {
+            index = -1;
+        }
+        return (owner == null ? "" : owner) + '\u0000' + index;
+    }
+
+    private static FluidStackData normalizeFluid(FluidStackData data) {
+        if (data == null || data.amount <= 0) return null;
+        if (data.fluid == null || data.fluid.isEmpty()) return null;
+        return data;
+    }
+
+    private static FluidStackData safePortGet(FluidPortAccess port) {
+        if (port == null) return null;
+        try {
+            return normalizeFluid(port.get());
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static FluidStackData simulateDrain(FluidPortAccess port, int amount) {
+        int want = Math.min(amount, Integer.MAX_VALUE);
+        if (want <= 0) return null;
+        try {
+            return normalizeFluid(port.drain(want, true));
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static int simulateFill(FluidPortAccess port, FluidStackData fluid) {
+        if (port == null || fluid == null || fluid.amount <= 0) return 0;
+        try {
+            int accepted = port.fill(fluid, true);
+            return Math.max(0, Math.min(accepted, fluid.amount));
+        } catch (RuntimeException ex) {
+            return 0;
+        }
+    }
+
+    private static int tryFillDirect(FluidPortAccess port, FluidStackData fluid) {
+        if (port == null || fluid == null || fluid.amount <= 0) return 0;
+        try {
+            int accepted = port.fill(fluid, false);
+            return Math.max(0, Math.min(accepted, fluid.amount));
+        } catch (RuntimeException ex) {
+            return 0;
+        }
+    }
+
+    private static List<FluidAlloc> allocateFluid(List<FluidAlloc> plan, int total) {
+        List<FluidAlloc> out = new ArrayList<FluidAlloc>();
+        int remaining = Math.max(0, total);
+        for (FluidAlloc alloc : plan) {
+            if (remaining <= 0) break;
+            int take = Math.min(alloc.amount, remaining);
+            if (take <= 0) continue;
+            out.add(new FluidAlloc(alloc.port, take));
+            remaining -= take;
+        }
+        return out;
+    }
+
+    private static Map<String, Integer> netFluidDelta(List<FluidAlloc> sourceApply, List<FluidAlloc> targetApply) {
+        Map<String, Integer> delta = new HashMap<String, Integer>();
+        for (FluidAlloc alloc : sourceApply) {
+            String key = fluidPortKey(alloc.port);
+            Integer existing = delta.get(key);
+            delta.put(key, Integer.valueOf((existing == null ? 0 : existing.intValue()) - alloc.amount));
+        }
+        for (FluidAlloc alloc : targetApply) {
+            String key = fluidPortKey(alloc.port);
+            Integer existing = delta.get(key);
+            delta.put(key, Integer.valueOf((existing == null ? 0 : existing.intValue()) + alloc.amount));
+        }
+        return delta;
+    }
+
+    private static int fluidCapacityLeft(List<FluidPortEntry> targetEntries, Map<String, Integer> delta) {
+        long total = 0L;
+        for (FluidPortEntry entry : targetEntries) {
+            if (!entry.canInsert) continue;
+            int cap = entry.capacity;
+            if (cap <= 0) continue;
+            int current = entry.initial == null ? 0 : Math.max(0, entry.initial.amount);
+            if (delta != null) {
+                Integer change = delta.get(entry.key);
+                if (change != null) current += change.intValue();
+                if (current < 0) current = 0;
+            }
+            long free = Math.max(0L, (long) cap - current);
+            total += free;
+            if (total >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
+        }
+        return (int) total;
+    }
+
+    private static int liveFluidCapacityLeft(List<FluidPortEntry> targetEntries) {
+        long total = 0L;
+        for (FluidPortEntry entry : targetEntries) {
+            if (!entry.canInsert) continue;
+            int cap = entry.capacity;
+            if (cap <= 0) continue;
+            FluidStackData live = safePortGet(entry.port);
+            int current = live == null ? 0 : Math.max(0, live.amount);
+            long free = Math.max(0L, (long) cap - current);
+            total += free;
+            if (total >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
+        }
+        return (int) total;
+    }
+
+    private static int refundedAmount(Map<String, Integer> refunded, String key) {
+        Integer value = refunded.get(key);
+        return value == null ? 0 : value.intValue();
+    }
+
+    private static FluidTransferResult applyFluidTransfer(FluidStackData chosen, List<FluidAlloc> sourceApply,
+        List<FluidAlloc> targetApply, List<FluidPortEntry> targetEntries) {
+        List<FluidApply> drained = new ArrayList<FluidApply>();
+        List<FluidApply> filled = new ArrayList<FluidApply>();
+        Map<String, Integer> refunded = new HashMap<String, Integer>();
+        try {
+            for (FluidAlloc alloc : sourceApply) {
+                if (alloc.amount <= 0) continue;
+                FluidStackData out;
+                try {
+                    out = normalizeFluid(alloc.port.drain(alloc.amount, false));
+                } catch (RuntimeException ex) {
+                    throw new FluidApplyFailure(ex);
+                }
+                if (out == null || out.amount <= 0) continue;
+                if (!out.sameFluid(chosen)) {
+                    tryFillDirect(alloc.port, out);
+                    throw new FluidApplyFailure(
+                        new IllegalStateException("fluid port drained " + out.fluid + " while moving " + chosen.fluid));
+                }
+                int actual = Math.min(out.amount, alloc.amount);
+                if (out.amount > actual) tryFillDirect(alloc.port, out.withAmount(out.amount - actual));
+                if (actual > 0) {
+                    String key = fluidPortKey(alloc.port);
+                    drained.add(new FluidApply(alloc.port, key, actual));
+                }
+            }
+            int remaining = 0;
+            for (FluidApply apply : drained) remaining += apply.amount;
+            int totalDrained = remaining;
+            for (FluidAlloc alloc : targetApply) {
+                if (remaining <= 0) break;
+                if (alloc.amount <= 0) continue;
+                int want = Math.min(alloc.amount, remaining);
+                if (want <= 0) continue;
+                int accepted;
+                try {
+                    accepted = alloc.port.fill(chosen.withAmount(want), false);
+                } catch (RuntimeException ex) {
+                    throw new FluidApplyFailure(ex);
+                }
+                accepted = Math.max(0, Math.min(accepted, want));
+                if (accepted > 0) {
+                    filled.add(new FluidApply(alloc.port, fluidPortKey(alloc.port), accepted));
+                    remaining -= accepted;
+                }
+            }
+            if (remaining > 0) {
+                for (int i = drained.size() - 1; i >= 0 && remaining > 0; i--) {
+                    FluidApply source = drained.get(i);
+                    int available = source.amount - refundedAmount(refunded, source.key);
+                    if (available <= 0) continue;
+                    int want = Math.min(available, remaining);
+                    int accepted;
+                    try {
+                        accepted = source.port.fill(chosen.withAmount(want), false);
+                    } catch (RuntimeException ex) {
+                        throw new FluidApplyFailure(ex);
+                    }
+                    accepted = Math.max(0, Math.min(accepted, want));
+                    if (accepted > 0) {
+                        refunded.put(source.key, Integer.valueOf(refundedAmount(refunded, source.key) + accepted));
+                        remaining -= accepted;
+                    }
+                }
+            }
+            if (remaining > 0) {
+                throw new FluidApplyFailure(
+                    new BeaException(
+                        ErrorCodes.INTERNAL,
+                        "fluid transfer could not place or restore " + remaining + " mB of " + chosen.fluid));
+            }
+            int movedActual = totalDrained;
+            return new FluidTransferResult(
+                movedActual,
+                false,
+                chosen.withAmount(movedActual),
+                liveFluidCapacityLeft(targetEntries));
+        } catch (RuntimeException failure) {
+            Throwable cause = failure instanceof FluidApplyFailure && failure.getCause() != null ? failure.getCause()
+                : failure;
+            RuntimeException rollbackFailure = rollbackFluid(drained, filled, refunded, chosen);
+            String note = rollbackFailure == null ? " (rolled back)"
+                : " (rollback incomplete: " + rollbackFailure.getMessage() + ")";
+            if (cause instanceof BeaException) {
+                BeaException be = (BeaException) cause;
+                throw new BeaException(be.code, be.getMessage() + note, be);
+            }
+            String message = cause.getMessage() == null ? cause.toString() : cause.getMessage();
+            throw new BeaException(ErrorCodes.INTERNAL, "fluid transfer failed: " + message + note, cause);
+        }
+    }
+
+    private static RuntimeException rollbackFluid(List<FluidApply> drained, List<FluidApply> filled,
+        Map<String, Integer> refunded, FluidStackData chosen) {
+        RuntimeException firstFailure = null;
+        for (int i = filled.size() - 1; i >= 0; i--) {
+            FluidApply apply = filled.get(i);
+            try {
+                FluidStackData back = normalizeFluid(apply.port.drain(apply.amount, false));
+                if (back == null || back.amount < apply.amount || !back.sameFluid(chosen)) {
+                    if (firstFailure == null) {
+                        firstFailure = new IllegalStateException(
+                            "could not drain back " + apply.amount + " mB of " + chosen.fluid);
+                    }
+                }
+            } catch (RuntimeException ex) {
+                if (firstFailure == null) firstFailure = ex;
+            }
+        }
+        for (int i = drained.size() - 1; i >= 0; i--) {
+            FluidApply apply = drained.get(i);
+            int restore = apply.amount - refundedAmount(refunded, apply.key);
+            if (restore <= 0) continue;
+            try {
+                int accepted = apply.port.fill(chosen.withAmount(restore), false);
+                if (accepted < restore) {
+                    if (firstFailure == null) {
+                        firstFailure = new IllegalStateException(
+                            "could not restore " + (restore - accepted) + " mB of " + chosen.fluid);
+                    }
+                }
+            } catch (RuntimeException ex) {
+                if (firstFailure == null) firstFailure = ex;
+            }
+        }
+        return firstFailure;
+    }
+
     private static boolean isKnownRole(String role) {
         return Roles.ALL.equals(role) || Roles.INPUT.equals(role)
             || Roles.OUTPUT.equals(role)
@@ -374,6 +776,74 @@ public final class TransferService {
             ItemStackData stack = slot.get();
             this.initial = stack == null || stack.count <= 0 ? null : stack;
             this.current = this.initial;
+        }
+    }
+
+    private static final class FluidPortEntry {
+
+        final String key;
+        final FluidPortAccess port;
+        final int capacity;
+        final boolean canInsert;
+        final boolean canExtract;
+        final FluidStackData initial;
+
+        FluidPortEntry(String key, FluidPortAccess port) {
+            this.key = key;
+            this.port = port;
+            int cap;
+            try {
+                cap = port.capacity();
+            } catch (RuntimeException ex) {
+                cap = 0;
+            }
+            this.capacity = Math.max(0, cap);
+            boolean insert;
+            try {
+                insert = port.canInsert();
+            } catch (RuntimeException ex) {
+                insert = false;
+            }
+            this.canInsert = insert;
+            boolean extract;
+            try {
+                extract = port.canExtract();
+            } catch (RuntimeException ex) {
+                extract = false;
+            }
+            this.canExtract = extract;
+            this.initial = safePortGet(port);
+        }
+    }
+
+    private static final class FluidAlloc {
+
+        final FluidPortAccess port;
+        final int amount;
+
+        FluidAlloc(FluidPortAccess port, int amount) {
+            this.port = port;
+            this.amount = amount;
+        }
+    }
+
+    private static final class FluidApply {
+
+        final FluidPortAccess port;
+        final String key;
+        final int amount;
+
+        FluidApply(FluidPortAccess port, String key, int amount) {
+            this.port = port;
+            this.key = key;
+            this.amount = amount;
+        }
+    }
+
+    private static final class FluidApplyFailure extends RuntimeException {
+
+        FluidApplyFailure(Throwable cause) {
+            super(cause);
         }
     }
 }

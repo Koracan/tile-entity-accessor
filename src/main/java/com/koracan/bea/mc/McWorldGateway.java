@@ -233,16 +233,22 @@ public class McWorldGateway implements WorldGateway {
                 MachineState state = McAccessBuilder.multiBlockState(base, (MTEMultiBlockBase) mte);
                 return new ContainerRef(handle, "multiblock", name, pos, state);
             }
-            if (base.getSizeInventory() <= 0) return null;
-            registry.registerMachine(pos, "machine");
+            boolean hasItems = base.getSizeInventory() > 0;
+            boolean hasFluid = McMteFluidPorts.hasMteFluid(mte);
+            if (!hasItems && !hasFluid) return null;
+            String kind = hasItems ? "machine" : "fluid";
+            registry.registerMachine(pos, kind);
             registry.registerPart(pos, "controller");
             String handle = McHandleRegistry.machineHandle(pos);
             String name = McAccessBuilder.gtName(mte);
-            MachineState state = McAccessBuilder.machineState(base, mte);
-            return new ContainerRef(handle, "machine", name, pos, state);
+            MachineState state = hasItems ? McAccessBuilder.machineState(base, mte) : null;
+            return new ContainerRef(handle, kind, name, pos, state);
         }
         if (McAccessBuilder.isAeTile(te)) return null;
-        if (te instanceof IInventory) {
+        boolean inventory = te instanceof IInventory;
+        boolean fluid = McFluidPorts.isFluidTile(te);
+        if (!inventory && !fluid) return null;
+        if (inventory) {
             Block block = te.getBlockType();
             String kind = block instanceof BlockChest ? "chest" : "container";
             String name = McAccessBuilder.inventoryName((IInventory) te, te);
@@ -250,7 +256,10 @@ public class McWorldGateway implements WorldGateway {
             registry.registerContainer(pos, kind);
             return new ContainerRef(handle, kind, name, pos, null);
         }
-        return null;
+        String handle = McHandleRegistry.containerHandle(pos);
+        String name = McAccessBuilder.tileName(te);
+        registry.registerContainer(pos, "fluid");
+        return new ContainerRef(handle, "fluid", name, pos, null);
     }
 
     private static World findWorld(MinecraftServer server, int dim) {

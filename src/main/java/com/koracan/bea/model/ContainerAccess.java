@@ -33,6 +33,11 @@ public interface ContainerAccess {
     /** All slots across all parts. */
     List<SlotAccess> slots();
 
+    /** All fluid ports across all parts (empty for item-only containers). */
+    default List<FluidPortAccess> fluidPorts() {
+        return java.util.Collections.emptyList();
+    }
+
     /**
      * Slots matching a role. Use {@link Roles#ALL} for every slot. For machines {@link Roles#INPUT} and
      * {@link Roles#OUTPUT} select the logical input/output side.
@@ -41,6 +46,21 @@ public interface ContainerAccess {
         List<SlotAccess> out = new ArrayList<SlotAccess>();
         for (SlotAccess s : slots()) {
             if (role == null || Roles.ALL.equals(role) || role.equals(s.role())) out.add(s);
+        }
+        return out;
+    }
+
+    /**
+     * Fluid ports matching a role. Use {@link Roles#ALL} for every port. For machines {@link Roles#INPUT} and
+     * {@link Roles#OUTPUT} select logical input/output fluid ports.
+     */
+    default List<FluidPortAccess> fluidPortsByRole(String role) {
+        List<FluidPortAccess> out = new ArrayList<FluidPortAccess>();
+        List<FluidPortAccess> ports = fluidPorts();
+        if (ports == null) return out;
+        for (FluidPortAccess port : ports) {
+            if (port == null) continue;
+            if (role == null || Roles.ALL.equals(role) || role.equals(port.role())) out.add(port);
         }
         return out;
     }
