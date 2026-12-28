@@ -1,0 +1,164 @@
+package com.koracan.bea.core;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import com.koracan.bea.model.ContainerAccess;
+import com.koracan.bea.model.ItemStackData;
+import com.koracan.bea.model.MachineState;
+import com.koracan.bea.model.PartInfo;
+import com.koracan.bea.model.Pos;
+import com.koracan.bea.model.SlotAccess;
+
+/** In-memory container/machine for unit tests. */
+final class FakeContainer implements ContainerAccess {
+
+    final String handle;
+    String kind;
+    String name;
+    Pos pos;
+    MachineState machine;
+    List<String> recipeMapIds = Collections.emptyList();
+    final List<PartInfo> parts = new ArrayList<PartInfo>();
+    final List<SlotAccess> slots = new ArrayList<SlotAccess>();
+    /** When true, slots() returns fresh wrapper instances backed by the same FakeSlots. */
+    boolean freshSlotWrappers;
+
+    FakeContainer(String handle, String kind, String name, Pos pos) {
+        this.handle = handle;
+        this.kind = kind;
+        this.name = name;
+        this.pos = pos;
+        this.parts.add(new PartInfo(handle, name, kind));
+    }
+
+    FakeContainer machine(MachineState state) {
+        this.machine = state;
+        return this;
+    }
+
+    FakeContainer recipeMaps(String... ids) {
+        this.recipeMapIds = Arrays.asList(ids);
+        return this;
+    }
+
+    FakeContainer partKind(String partKind) {
+        this.parts.clear();
+        this.parts.add(new PartInfo(handle, name, partKind));
+        return this;
+    }
+
+    FakeContainer addPart(PartInfo part) {
+        this.parts.add(part);
+        return this;
+    }
+
+    FakeContainer addSlot(FakeSlot slot) {
+        this.slots.add(slot);
+        return this;
+    }
+
+    FakeSlot addSlot(String owner, int index, String role, ItemStackData stack) {
+        FakeSlot slot = new FakeSlot(owner, index, role, stack);
+        this.slots.add(slot);
+        return slot;
+    }
+
+    FakeContainer freshSlotWrappers() {
+        this.freshSlotWrappers = true;
+        return this;
+    }
+
+    @Override
+    public String handle() {
+        return handle;
+    }
+
+    @Override
+    public String kind() {
+        return kind;
+    }
+
+    @Override
+    public String name() {
+        return name;
+    }
+
+    @Override
+    public Pos pos() {
+        return pos;
+    }
+
+    @Override
+    public MachineState machine() {
+        return machine;
+    }
+
+    @Override
+    public List<PartInfo> parts() {
+        return parts;
+    }
+
+    @Override
+    public List<String> recipeMapIds() {
+        return recipeMapIds;
+    }
+
+    @Override
+    public List<SlotAccess> slots() {
+        if (!freshSlotWrappers) return slots;
+        List<SlotAccess> out = new ArrayList<SlotAccess>();
+        for (final SlotAccess delegate : slots) {
+            out.add(new SlotAccess() {
+
+                @Override
+                public String ownerHandle() {
+                    return delegate.ownerHandle();
+                }
+
+                @Override
+                public int index() {
+                    return delegate.index();
+                }
+
+                @Override
+                public String role() {
+                    return delegate.role();
+                }
+
+                @Override
+                public String label() {
+                    return delegate.label();
+                }
+
+                @Override
+                public int capacity() {
+                    return delegate.capacity();
+                }
+
+                @Override
+                public boolean canInsert() {
+                    return delegate.canInsert();
+                }
+
+                @Override
+                public boolean canExtract() {
+                    return delegate.canExtract();
+                }
+
+                @Override
+                public ItemStackData get() {
+                    return delegate.get();
+                }
+
+                @Override
+                public void set(ItemStackData stack) {
+                    delegate.set(stack);
+                }
+            });
+        }
+        return out;
+    }
+}
