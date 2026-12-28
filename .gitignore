@@ -1,1 +1,9 @@
 /.tmp/
+build/
+.gradle/
+run/
+*.log
+.idea/
+.vscode/
+bin/
+out/

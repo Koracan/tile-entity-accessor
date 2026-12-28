@@ -1,0 +1,55 @@
+package com.koracan.bea.model;
+
+import com.google.gson.JsonObject;
+
+/** Pure-data description of an item stack, independent of Minecraft classes. */
+public final class ItemStackData {
+    /** Registry name, e.g. "minecraft:coal". */
+    public final String item;
+    public final int meta;
+    public final int count;
+    /** Human readable display name (English), may be empty. */
+    public final String display;
+    /** Full NBT as JSON, or null when the stack has no tag. */
+    public final JsonObject nbt;
+    /** Hex digest of the canonical NBT serialization, empty string when no tag. */
+    public final String nbtDigest;
+
+    public ItemStackData(String item, int meta, int count, String display, JsonObject nbt, String nbtDigest) {
+        this.item = item == null ? "" : item;
+        this.meta = meta;
+        this.count = count;
+        this.display = display == null ? "" : display;
+        this.nbt = nbt;
+        this.nbtDigest = nbtDigest == null ? "" : nbtDigest;
+    }
+
+    public ItemStackData withCount(int newCount) {
+        return new ItemStackData(item, meta, newCount, display, nbt, nbtDigest);
+    }
+
+    /** Same item type, ignoring stack size. */
+    public boolean sameItem(ItemStackData other) {
+        if (other == null) return false;
+        return item.equals(other.item) && meta == other.meta && nbtDigest.equals(other.nbtDigest);
+    }
+
+    /** Compact JSON representation. NBT is only included when includeNbt is true. */
+    public JsonObject toJson(boolean includeNbt) {
+        JsonObject o = new JsonObject();
+        o.addProperty("item", item);
+        if (meta != 0) o.addProperty("meta", meta);
+        o.addProperty("count", count);
+        if (!display.isEmpty()) o.addProperty("display", display);
+        if (nbt != null) {
+            if (includeNbt) o.add("nbt", nbt);
+            if (!nbtDigest.isEmpty()) o.addProperty("nbtDigest", nbtDigest);
+        }
+        return o;
+    }
+
+    @Override
+    public String toString() {
+        return count + "x " + item + (meta != 0 ? "@" + meta : "") + (display.isEmpty() ? "" : " (" + display + ")");
+    }
+}

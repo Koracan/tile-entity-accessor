@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Runs the Gradle wrapper in this repo with the toolchain this machine needs (Java 25 + git on PATH).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$PATH:/c/Program Files/Git/bin:/c/Program Files/Git/cmd"
+if [ -z "${JAVA_HOME:-}" ] || ! "${JAVA_HOME}/bin/java" -version 2>&1 | grep -q '"25'; then
+  export JAVA_HOME="$(mise where java@25)"
+fi
+exec "${JAVA_HOME}/bin/java" -Dfile.encoding=UTF-8 -classpath gradle/wrapper/gradle-wrapper.jar \
+  org.gradle.wrapper.GradleWrapperMain --no-configuration-cache --console=plain "$@"
