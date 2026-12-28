@@ -16,11 +16,14 @@ import com.koracan.bea.model.ItemStackData;
 public final class RecipeIndex {
 
     private final Map<String, List<RecipeDef>> byItem = new LinkedHashMap<String, List<RecipeDef>>();
+    private final Map<String, RecipeDef> byId = new LinkedHashMap<String, RecipeDef>();
     private final Map<String, ItemStackData> known = new LinkedHashMap<String, ItemStackData>();
     private final Map<String, List<RecipeDef>> queryCache = new HashMap<String, List<RecipeDef>>();
 
     public void add(RecipeDef recipe) {
         if (recipe == null || recipe.outputs.isEmpty()) return;
+        if (byId.containsKey(recipe.id)) return;
+        byId.put(recipe.id, recipe);
         Set<String> itemNames = new HashSet<String>();
         for (ItemStackData out : recipe.outputs) {
             if (out == null || out.count <= 0) continue;
@@ -71,6 +74,14 @@ public final class RecipeIndex {
 
     public Collection<ItemStackData> knownItems() {
         return new ArrayList<ItemStackData>(known.values());
+    }
+
+    public Collection<RecipeDef> allRecipes() {
+        return new ArrayList<RecipeDef>(byId.values());
+    }
+
+    public RecipeDef recipeById(String id) {
+        return id == null ? null : byId.get(id);
     }
 
     public int recipeCount() {

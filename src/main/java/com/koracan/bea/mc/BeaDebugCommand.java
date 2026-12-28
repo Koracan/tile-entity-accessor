@@ -43,6 +43,8 @@ import gregtech.common.tileentities.machines.multi.MTECokeOven;
  * /bea debug chest &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;item registry name&gt; &lt;count&gt;
  * /bea debug fill &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;item registry name&gt; &lt;count&gt;
  * /bea debug dump &lt;x&gt; &lt;y&gt; &lt;z&gt;
+ * /bea debug clear &lt;x&gt; &lt;y&gt; &lt;z&gt;
+ * /bea debug finish &lt;x&gt; &lt;y&gt; &lt;z&gt;
  * </pre>
  */
 public class BeaDebugCommand extends CommandBase {
@@ -57,7 +59,9 @@ public class BeaDebugCommand extends CommandBase {
         return "/bea debug cokeoven <x> <y> <z> <north|south|east|west> | "
             + "/bea debug chest <x> <y> <z> <item> <count> | "
             + "/bea debug fill <x> <y> <z> <item> <count> | "
-            + "/bea debug dump <x> <y> <z>";
+            + "/bea debug dump <x> <y> <z> | "
+            + "/bea debug clear <x> <y> <z> | "
+            + "/bea debug finish <x> <y> <z>";
     }
 
     @Override
@@ -77,7 +81,7 @@ public class BeaDebugCommand extends CommandBase {
             return Arrays.asList("debug");
         }
         if (args.length == 2 && "debug".equalsIgnoreCase(args[0])) {
-            return Arrays.asList("cokeoven", "chest", "fill", "dump");
+            return Arrays.asList("cokeoven", "chest", "fill", "dump", "clear", "finish");
         }
         if (args.length == 6 && "debug".equalsIgnoreCase(args[0]) && "cokeoven".equalsIgnoreCase(args[1])) {
             return Arrays.asList("north", "south", "east", "west");
@@ -110,6 +114,10 @@ public class BeaDebugCommand extends CommandBase {
                 commandFill(sender, args);
             } else if ("dump".equals(sub)) {
                 commandDump(sender, args);
+            } else if ("clear".equals(sub)) {
+                commandClear(sender, args);
+            } else if ("finish".equals(sub)) {
+                commandFinish(sender, args);
             } else {
                 sendError(sender, "Unknown subcommand '" + args[1] + "'. Usage: " + getCommandUsage(sender));
             }
@@ -227,6 +235,11 @@ public class BeaDebugCommand extends CommandBase {
         }
         IMetaTileEntity proto = GregTechAPI.METATILEENTITIES[metaId];
         int blockMeta = proto.getTileEntityBaseType();
+        // Replace any existing block/tile entity so repeated setup runs are idempotent (world.setBlock returns false
+        // when the block and meta are already identical).
+        if (!world.isAirBlock(x, y, z)) {
+            clearBlock(world, x, y, z);
+        }
         if (!world.setBlock(x, y, z, GregTechAPI.sBlockMachines, blockMeta, 3)) {
             throw new IllegalStateException(what + ": world.setBlock failed at " + x + "," + y + "," + z);
         }
@@ -603,6 +616,90 @@ public class BeaDebugCommand extends CommandBase {
     // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
+
+    private void commandClear(ICommandSender sender, String[] args) {
+        if (args.length != 5) {
+            throw new IllegalArgumentException("Usage: /bea debug clear <x> <y> <z>");
+        }
+        World world = requireServerWorld(sender);
+        int x = parseInt(args[2], "x");
+        int y = parseInt(args[3], "y");
+        int z = parseInt(args[4], "z");
+        if (y < 0 || y > 255) {
+            throw new IllegalArgumentException("y must be between 0 and 255 (got " + y + ")");
+        }
+        ensureChunksLoaded(world, x, z, x, z);
+        clearBlock(world, x, y, z);
+        sendInfo(sender, "Cleared block at " + x + "," + y + "," + z);
+    }
+
+    /** Clears a block/tile entity even if a modded machine removal hook throws (common for debug-owned machines). */
+    private static void clearBlock(World world, int x, int y, int z) {
+        try {
+            if (!world.isAirBlock(x, y, z)) world.setBlockToAir(x, y, z);
+        } catch (RuntimeException e) {
+            BeaMod.LOG.warn("bea debug: block removal hook failed at {},{},{}: {}", x, y, z, e.toString());
+        }
+        try {
+            world.removeTileEntity(x, y, z);
+        } catch (RuntimeException e) {
+            BeaMod.LOG.warn("bea debug: tile entity removal hook failed at {},{},{}: {}", x, y, z, e.toString());
+        }
+    }
+
+    /** Test helper: moves a running GT multiblock to its last progress tick so it completes on the next tick. */
+    private void commandFinish(ICommandSender sender, String[] args) {
+        if (args.length != 5) {
+            throw new IllegalArgumentException("Usage: /bea debug finish <x> <y> <z>");
+        }
+        World world = requireServerWorld(sender);
+        int x = parseInt(args[2], "x");
+        int y = parseInt(args[3], "y");
+        int z = parseInt(args[4], "z");
+        ensureChunksLoaded(world, x, z, x, z);
+        TileEntity te = world.getTileEntity(x, y, z);
+        if (!(te instanceof IGregTechTileEntity)) {
+            throw new IllegalArgumentException("No GT machine at " + x + "," + y + "," + z);
+        }
+        IMetaTileEntity mte = ((IGregTechTileEntity) te).getMetaTileEntity();
+        if (!(mte instanceof MTEMultiBlockBase)) {
+            throw new IllegalArgumentException("Machine at " + x + "," + y + "," + z + " is not a GT multiblock");
+        }
+        MTEMultiBlockBase mb = (MTEMultiBlockBase) mte;
+        if (!mb.mMachine) {
+            throw new IllegalStateException("Multiblock at " + x + "," + y + "," + z + " is not formed");
+        }
+        if (mb.mMaxProgresstime <= 0 || mb.mProgresstime >= mb.mMaxProgresstime) {
+            throw new IllegalStateException(
+                "Machine at " + x
+                    + ","
+                    + y
+                    + ","
+                    + z
+                    + " is not running (progress "
+                    + mb.mProgresstime
+                    + "/"
+                    + mb.mMaxProgresstime
+                    + ")");
+        }
+        int old = mb.mProgresstime;
+        mb.mProgresstime = mb.mMaxProgresstime - 1;
+        sendInfo(
+            sender,
+            "Advanced machine at " + x
+                + ","
+                + y
+                + ","
+                + z
+                + " from "
+                + old
+                + "/"
+                + mb.mMaxProgresstime
+                + " to "
+                + mb.mProgresstime
+                + "/"
+                + mb.mMaxProgresstime);
+    }
 
     private static World requireServerWorld(ICommandSender sender) {
         World world = sender == null ? null : sender.getEntityWorld();

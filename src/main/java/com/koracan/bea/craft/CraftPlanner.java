@@ -13,9 +13,9 @@ import com.koracan.bea.model.ItemStackData;
 
 /**
  * Pure recursive crafting planner. Consumes a working copy of the given stock snapshot and returns ordered steps
- * (dependencies first) or aggregated missing leaf items. Recipe attempts are tried in catalog order; the first one
- * that fully plans wins. Cycles are rejected through an active item stack and work is bounded by step and depth
- * budgets.
+ * (dependencies first) or aggregated missing leaf items. Recipes are taken only from the supplied catalog (the
+ * curated favorite pool) in its order; the first recipe that fully plans wins. Cycles are rejected through an active
+ * item stack and work is bounded by step, depth and attempt budgets.
  */
 public final class CraftPlanner {
 
@@ -23,12 +23,6 @@ public final class CraftPlanner {
     public static final int DEFAULT_MAX_DEPTH = 32;
     public static final int DEFAULT_ATTEMPT_BUDGET = 20000;
     public static final int PER_CANDIDATE_BUDGET = 300;
-
-    private static final boolean DEBUG = System.getProperty("bea.planDebug") != null;
-
-    private static void dbg(String msg) {
-        if (DEBUG) System.out.println("[beaplan] " + msg);
-    }
 
     private final int maxSteps;
     private final int maxDepth;
@@ -108,7 +102,7 @@ public final class CraftPlanner {
             return false;
         }
 
-        List<RecipeDef> candidates = orderByStockAvailability(ctx.recipesFor(pattern), ref.s.stock);
+        List<RecipeDef> candidates = ctx.recipesFor(pattern);
         if (candidates.isEmpty()) {
             missingOut.addAll(singleMissing(pattern, need));
             return false;
@@ -138,7 +132,6 @@ public final class CraftPlanner {
 
     private CandidateResult tryRecipe(RecipeDef recipe, ItemPattern pattern, int need, int depth, StateRef ref,
         PlanContext ctx, List<ItemStackData> satisfied) {
-        dbg("try " + pattern + " need=" + need + " depth=" + depth + " recipe=" + recipe.id);
         long perCraftLong = 0;
         ItemStackData sampleMatch = null;
         for (ItemStackData out : recipe.outputs) {
@@ -193,7 +186,6 @@ public final class CraftPlanner {
         }
         if (!inputsOk) {
             List<MissingItem> m = inputMissing.isEmpty() ? singleMissing(pattern, need) : mergeMissing(inputMissing);
-            dbg("  fail " + recipe.id + " missing=" + m);
             return CandidateResult.fail(m);
         }
 
@@ -208,7 +200,6 @@ public final class CraftPlanner {
 
         satisfied.addAll(finalTaken);
         ref.s = trialRef.s;
-        dbg("  ok " + pattern + " via " + recipe.id + " crafts=" + crafts);
         return CandidateResult.success();
     }
 
@@ -320,41 +311,6 @@ public final class CraftPlanner {
 
     private static List<MissingItem> singleMissing(ItemStackData proto, int count) {
         return Collections.singletonList(new MissingItem(proto, count));
-    }
-
-    /**
-     * Prefers recipes whose inputs are already (at least partly) covered by current stock, so that straightforward
-     * recipes (e.g. log to planks) are attempted before exotic alternatives that would recurse far.
-     */
-    private static List<RecipeDef> orderByStockAvailability(List<RecipeDef> candidates, StockSnapshot stock) {
-        if (candidates == null || candidates.size() <= 1) return candidates;
-        List<RecipeDef> ordered = new ArrayList<RecipeDef>(candidates);
-        final Map<RecipeDef, Integer> scores = new HashMap<RecipeDef, Integer>();
-        for (RecipeDef recipe : ordered) {
-            int missing = 0;
-            if (recipe != null && recipe.inputs != null) {
-                for (Ingredient ing : recipe.inputs) {
-                    if (ing == null || ing.options == null) continue;
-                    int need = ing.count;
-                    int have = 0;
-                    for (ItemPattern option : ing.options) {
-                        have += stock.count(option);
-                    }
-                    if (have < need) missing += need - have;
-                }
-            } else {
-                missing = Integer.MAX_VALUE;
-            }
-            scores.put(recipe, missing);
-        }
-        Collections.sort(ordered, new java.util.Comparator<RecipeDef>() {
-
-            @Override
-            public int compare(RecipeDef a, RecipeDef b) {
-                return Integer.compare(scores.get(a), scores.get(b));
-            }
-        });
-        return ordered;
     }
 
     static List<MissingItem> mergeMissing(List<MissingItem> items) {

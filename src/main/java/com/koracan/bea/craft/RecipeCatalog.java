@@ -20,6 +20,16 @@ public interface RecipeCatalog {
         return Collections.emptyList();
     }
 
+    /** All recipes known to this catalog, in catalog order. */
+    default Collection<RecipeDef> allRecipes() {
+        return Collections.emptyList();
+    }
+
+    /** Looks up a recipe by its stable id, or returns null when unknown. */
+    default RecipeDef recipeById(String id) {
+        return null;
+    }
+
     /** Recipe map ids known to this catalog (GT machine maps; empty for vanilla). */
     default List<String> knownRecipeMaps() {
         return Collections.emptyList();

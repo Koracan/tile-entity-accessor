@@ -1,15 +1,17 @@
 package com.koracan.bea;
 
+import java.io.File;
+
 import com.koracan.bea.ae.AeService;
 import com.koracan.bea.core.ContainerApi;
-import com.koracan.bea.craft.CompositeRecipeCatalog;
 import com.koracan.bea.craft.CraftJobEngine;
 import com.koracan.bea.craft.RecipeCatalog;
-import com.koracan.bea.craft.gt.GtRecipeSource;
+import com.koracan.bea.craft.RecipePool;
 import com.koracan.bea.craft.vanilla.VanillaRecipeSource;
 import com.koracan.bea.events.EventLog;
 import com.koracan.bea.events.EventService;
 import com.koracan.bea.events.MachineWatcher;
+import com.koracan.bea.mc.DebugApi;
 import com.koracan.bea.mc.McWorldGateway;
 import com.koracan.bea.rpc.RpcDispatcher;
 import com.koracan.bea.rpc.ServerTickQueue;
@@ -43,10 +45,10 @@ public final class BeaRuntime {
         this.machineWatcher = new MachineWatcher(gateway, eventLog);
         tickQueue.addTickTask(machineWatcher::onTick);
 
-        RecipeCatalog catalog = new CompositeRecipeCatalog(
-            new VanillaRecipeSource(),
-            GtRecipeSource.forGateway(gateway));
-        this.craftEngine = new CraftJobEngine(gateway, eventLog, catalog);
+        // Recursive crafting only uses crafting-table recipes explicitly favorited in bea-pool.json.
+        RecipeCatalog catalog = new VanillaRecipeSource();
+        RecipePool pool = new RecipePool(catalog, new File(BeaMod.configDirectory(), "bea-pool.json"));
+        this.craftEngine = new CraftJobEngine(gateway, eventLog, catalog, pool);
         tickQueue.addTickTask(craftEngine::onTick);
 
         this.aeService = new AeService();
@@ -56,6 +58,7 @@ public final class BeaRuntime {
         dispatcher.registerModule(new ContainerApi(gateway));
         dispatcher.registerModule(craftEngine);
         dispatcher.registerModule(aeService);
+        dispatcher.registerModule(new DebugApi());
 
         this.rpcServer = new WebSocketRpcServer(BeaConfig.bindAddress, BeaConfig.port, BeaConfig.token, dispatcher);
     }

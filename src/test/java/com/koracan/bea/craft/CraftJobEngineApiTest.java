@@ -29,7 +29,11 @@ public class CraftJobEngineApiTest {
         final Fakes.FakeContainer chest;
 
         Harness(Fakes.TestCatalog catalog) {
-            engine = new CraftJobEngine(gateway, events, catalog, new CraftPlanner(), drops);
+            this(catalog, RecipePool.withAllRecipes(catalog));
+        }
+
+        Harness(Fakes.TestCatalog catalog, RecipePool pool) {
+            engine = new CraftJobEngine(gateway, events, catalog, pool, new CraftPlanner(), drops);
             engine.register(api);
             chest = gateway.add(new Fakes.FakeContainer("c-chest", "chest", "Chest", new Pos(0, 64, 0, 0), null));
             for (int i = 0; i < 9; i++) chest.addSlot(i, Roles.STORAGE, null);
@@ -84,6 +88,13 @@ public class CraftJobEngineApiTest {
         Harness h = new Harness(simpleCatalog("item:x", "item:z"));
         assertTrue(h.api.methods.containsKey("craft.plan"));
         assertTrue(h.api.methods.containsKey("craft.order"));
+        assertTrue(h.api.methods.containsKey("recipe.find"));
+        assertTrue(h.api.methods.containsKey("recipe.get"));
+        assertTrue(h.api.methods.containsKey("recipe.pool.list"));
+        assertTrue(h.api.methods.containsKey("recipe.pool.add"));
+        assertTrue(h.api.methods.containsKey("recipe.pool.remove"));
+        assertTrue(h.api.methods.containsKey("recipe.pool.clear"));
+        assertTrue(h.api.methods.containsKey("recipe.pool.reload"));
         assertTrue(h.api.methods.containsKey("job.status"));
         assertTrue(h.api.methods.containsKey("job.list"));
         assertTrue(h.api.methods.containsKey("job.cancel"));
@@ -312,36 +323,126 @@ public class CraftJobEngineApiTest {
     }
 
     @Test
-    public void catalogFactoryIsResolvedOnceLazily() throws Exception {
-        final int[] calls = { 0 };
-        Fakes.FakeWorldGateway gateway = new Fakes.FakeWorldGateway();
-        Fakes.FakeContainer chest = gateway
-            .add(new Fakes.FakeContainer("c-chest", "chest", "Chest", new Pos(0, 64, 0, 0), null));
-        for (int i = 0; i < 9; i++) chest.addSlot(i, Roles.STORAGE, null);
-        chest.slot(0)
+    public void craftingRequiresRecipeInFavoritePool() throws Exception {
+        final Fakes.TestCatalog catalog = simpleCatalog("item:x", "item:z");
+        final RecipePool pool = new RecipePool(catalog, null);
+        final Harness h = new Harness(catalog, pool);
+        h.chest.slot(0)
             .set(stack("item:x", 1));
-        CraftJobEngine engine = new CraftJobEngine(gateway, new Fakes.RecordingEventSink(), new RecipeCatalogFactory() {
+
+        JsonObject planParams = new JsonObject();
+        planParams.addProperty("item", "item:z");
+        planParams.addProperty("count", 1);
+        try {
+            h.call("craft.plan", planParams);
+            fail("expected NOT_FOUND when pool is empty");
+        } catch (RpcException e) {
+            assertEquals(ErrorCodes.NOT_FOUND, e.code);
+            assertTrue(
+                e.getMessage(),
+                e.getMessage()
+                    .contains("favorite recipe pool"));
+        }
+
+        JsonObject findParams = new JsonObject();
+        findParams.addProperty("item", "item:z");
+        JsonObject found = h.call("recipe.find", findParams);
+        assertEquals(
+            1,
+            found.get("total")
+                .getAsInt());
+        JsonObject recipe = found.getAsJsonArray("recipes")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "vanilla:convert",
+            recipe.get("id")
+                .getAsString());
+        assertFalse(
+            recipe.get("favorite")
+                .getAsBoolean());
+
+        JsonObject addParams = new JsonObject();
+        addParams.addProperty("recipeId", "vanilla:convert");
+        assertTrue(
+            h.call("recipe.pool.add", addParams)
+                .get("added")
+                .getAsBoolean());
+        assertFalse(
+            h.call("recipe.pool.add", addParams)
+                .get("added")
+                .getAsBoolean());
+
+        JsonObject foundAfter = h.call("recipe.find", findParams);
+        assertTrue(
+            foundAfter.getAsJsonArray("recipes")
+                .get(0)
+                .getAsJsonObject()
+                .get("favorite")
+                .getAsBoolean());
+        JsonObject listed = h.call("recipe.pool.list", new JsonObject());
+        assertEquals(
+            1,
+            listed.getAsJsonArray("recipes")
+                .size());
+        assertEquals(
+            0,
+            listed.getAsJsonArray("unresolved")
+                .size());
+
+        JsonObject plan = h.call("craft.plan", planParams);
+        assertTrue(
+            plan.get("feasible")
+                .getAsBoolean());
+        assertEquals(
+            "vanilla:convert",
+            plan.getAsJsonArray("steps")
+                .get(0)
+                .getAsJsonObject()
+                .get("recipe")
+                .getAsString());
+
+        JsonObject removeParams = new JsonObject();
+        removeParams.addProperty("recipeId", "vanilla:convert");
+        assertTrue(
+            h.call("recipe.pool.remove", removeParams)
+                .get("removed")
+                .getAsBoolean());
+        expectCode(ErrorCodes.NOT_FOUND, new RunnableWithException() {
 
             @Override
-            public RecipeCatalog create() {
-                calls[0]++;
-                return simpleCatalog("item:x", "item:z");
+            public void run() throws Exception {
+                h.call("craft.plan", planParams);
             }
         });
-        Fakes.TestApiRegistry api = new Fakes.TestApiRegistry();
-        engine.register(api);
-        assertEquals(0, calls[0]);
-        JsonObject p = new JsonObject();
-        p.addProperty("item", "item:z");
-        p.addProperty("count", 1);
-        JsonObject plan1 = api.callJson("craft.plan", p);
-        JsonObject plan2 = api.callJson("craft.plan", p);
-        assertEquals(1, calls[0]);
-        assertTrue(
-            plan1.get("feasible")
-                .getAsBoolean());
-        assertTrue(
-            plan2.get("feasible")
-                .getAsBoolean());
+    }
+
+    @Test
+    public void recipeGetAndPoolAddRejectUnknownRecipeIds() throws Exception {
+        final Fakes.TestCatalog catalog = simpleCatalog("item:x", "item:z");
+        final Harness h = new Harness(catalog, new RecipePool(catalog, null));
+        JsonObject getParams = new JsonObject();
+        getParams.addProperty("recipeId", "vanilla:nope");
+        expectCode(ErrorCodes.NOT_FOUND, new RunnableWithException() {
+
+            @Override
+            public void run() throws Exception {
+                h.call("recipe.get", getParams);
+            }
+        });
+        final JsonObject addParams = new JsonObject();
+        addParams.addProperty("recipeId", "vanilla:nope");
+        expectCode(ErrorCodes.NOT_FOUND, new RunnableWithException() {
+
+            @Override
+            public void run() throws Exception {
+                h.call("recipe.pool.add", addParams);
+            }
+        });
+        assertEquals(
+            0,
+            h.call("recipe.pool.list", new JsonObject())
+                .getAsJsonArray("recipes")
+                .size());
     }
 }

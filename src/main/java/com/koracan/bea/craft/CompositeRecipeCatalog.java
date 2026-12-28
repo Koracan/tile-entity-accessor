@@ -70,4 +70,27 @@ public final class CompositeRecipeCatalog implements RecipeCatalog {
         }
         return Collections.unmodifiableList(out);
     }
+
+    @Override
+    public Collection<RecipeDef> allRecipes() {
+        LinkedHashMap<String, RecipeDef> all = new LinkedHashMap<String, RecipeDef>();
+        for (RecipeCatalog c : catalogs) {
+            Collection<RecipeDef> recipes = c.allRecipes();
+            if (recipes == null) continue;
+            for (RecipeDef r : recipes) {
+                if (r != null && !all.containsKey(r.id)) all.put(r.id, r);
+            }
+        }
+        return new ArrayList<RecipeDef>(all.values());
+    }
+
+    @Override
+    public RecipeDef recipeById(String id) {
+        if (id == null) return null;
+        for (RecipeCatalog c : catalogs) {
+            RecipeDef r = c.recipeById(id);
+            if (r != null) return r;
+        }
+        return null;
+    }
 }

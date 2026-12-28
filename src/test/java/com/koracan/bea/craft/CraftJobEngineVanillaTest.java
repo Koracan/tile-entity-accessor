@@ -38,7 +38,13 @@ public class CraftJobEngineVanillaTest {
         final Fakes.FakeContainer dest;
 
         Harness(Fakes.TestCatalog catalog) {
-            engine = new CraftJobEngine(gateway, events, catalog, new CraftPlanner(), drops);
+            engine = new CraftJobEngine(
+                gateway,
+                events,
+                catalog,
+                RecipePool.withAllRecipes(catalog),
+                new CraftPlanner(),
+                drops);
             engine.register(api);
             source = gateway.add(new Fakes.FakeContainer("c-source", "chest", "Chest", new Pos(0, 64, 0, 0), null));
             for (int i = 0; i < 9; i++) source.addSlot(i, Roles.STORAGE, null);

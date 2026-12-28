@@ -22,14 +22,20 @@ public class BeaMod {
     public static final Logger LOG = LogManager.getLogger(MODID);
 
     private static BeaMod instance;
+    private static File configDirectory;
 
     public static BeaMod instance() {
         return instance;
     }
 
+    public static File configDirectory() {
+        return configDirectory;
+    }
+
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         instance = this;
+        configDirectory = event.getModConfigurationDirectory();
         BeaConfig.synchronizeConfiguration(new File(event.getModConfigurationDirectory(), "bea.cfg"));
         net.minecraftforge.common.ForgeChunkManager
             .setForcedChunkLoadingCallback(this, new net.minecraftforge.common.ForgeChunkManager.LoadingCallback() {

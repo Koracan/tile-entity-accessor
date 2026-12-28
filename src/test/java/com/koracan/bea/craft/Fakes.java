@@ -313,6 +313,16 @@ final class Fakes {
         public java.util.Collection<ItemStackData> knownItems() {
             return index.knownItems();
         }
+
+        @Override
+        public java.util.Collection<RecipeDef> allRecipes() {
+            return index.allRecipes();
+        }
+
+        @Override
+        public RecipeDef recipeById(String id) {
+            return index.recipeById(id);
+        }
     }
 
     static MachineState machineState(boolean formed, boolean running, String error, String reason) {

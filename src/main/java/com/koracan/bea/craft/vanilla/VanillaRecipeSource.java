@@ -211,6 +211,16 @@ public final class VanillaRecipeSource implements RecipeCatalog {
     }
 
     @Override
+    public Collection<RecipeDef> allRecipes() {
+        return index.allRecipes();
+    }
+
+    @Override
+    public RecipeDef recipeById(String id) {
+        return index.recipeById(id);
+    }
+
+    @Override
     public List<String> knownRecipeMaps() {
         return Collections.emptyList();
     }

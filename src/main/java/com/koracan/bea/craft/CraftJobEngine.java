@@ -1,6 +1,7 @@
 package com.koracan.bea.craft;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
@@ -11,13 +12,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.koracan.bea.model.BeaException;
 import com.koracan.bea.model.ContainerAccess;
-import com.koracan.bea.model.ContainerRef;
 import com.koracan.bea.model.ErrorCodes;
 import com.koracan.bea.model.EventSink;
+import com.koracan.bea.model.ItemQuery;
 import com.koracan.bea.model.ItemStackData;
-import com.koracan.bea.model.MachineState;
 import com.koracan.bea.model.Pos;
-import com.koracan.bea.model.Roles;
 import com.koracan.bea.model.SlotAccess;
 import com.koracan.bea.model.WorldGateway;
 import com.koracan.bea.rpc.ApiModule;
@@ -27,13 +26,15 @@ import com.koracan.bea.rpc.RpcException;
 import com.koracan.bea.rpc.RpcMethod;
 
 /**
- * Tick-driven recursive crafting job engine and {@code craft.*}/{@code job.*} JSON-RPC API module.
+ * Tick-driven recursive crafting job engine and the {@code craft.*}/{@code job.*}/{@code recipe.*} JSON-RPC API
+ * module.
  *
  * <p>
- * All methods and {@link #onTick()} must run on the server tick thread. The lead wiring registers the API methods
- * through {@link #register(ApiRegistry)} and calls {@link #onTick()} from the tick queue each server tick. Job
- * execution advances at most one step/state transition per tick. Only one job is active at a time; others wait in
- * FIFO order.
+ * Recursive crafting is restricted to crafting-table recipes that the user explicitly favorited in the
+ * {@link RecipePool}; the global recipe catalog passed as {@code lookupCatalog} is only used by the recipe/pool
+ * inspection methods. Machine automation is intentionally out of scope. All methods and {@link #onTick()} must run on
+ * the server tick thread. Job execution advances at most one step/state transition per tick. Only one job is active at
+ * a time; others wait in FIFO order.
  */
 public final class CraftJobEngine implements ApiModule {
 
@@ -43,25 +44,17 @@ public final class CraftJobEngine implements ApiModule {
     public static final String STATE_FAILED = "failed";
     public static final String STATE_CANCELLED = "cancelled";
 
-    public static final int MACHINE_START_TIMEOUT_TICKS = 200;
-    public static final int MACHINE_SPACE_TIMEOUT_TICKS = 200;
-    public static final int MACHINE_MIN_RUN_TIMEOUT_TICKS = 200;
-    public static final int MACHINE_RUN_TIMEOUT_BASE_TICKS = 400;
-    public static final int MACHINE_RUN_TIMEOUT_FACTOR = 4;
-
     private static final int PHASE_INIT = 0;
     private static final int PHASE_STEP = 1;
     private static final int PHASE_DELIVER = 2;
 
-    private static final int MACHINE_FIND = 0;
-    private static final int MACHINE_WAIT_START = 1;
-    private static final int MACHINE_WAIT_RUN = 2;
+    private static final int DEFAULT_RECIPE_FIND_LIMIT = 50;
+    private static final int MAX_RECIPE_FIND_LIMIT = 200;
 
     private final WorldGateway gateway;
     private final EventSink events;
-    private final RecipeCatalog fixedCatalog;
-    private final RecipeCatalogFactory catalogFactory;
-    private RecipeCatalog resolvedCatalog;
+    private final RecipeCatalog lookupCatalog;
+    private final RecipePool pool;
     private final CraftPlanner planner;
     private final ItemDropSink dropSink;
 
@@ -70,55 +63,21 @@ public final class CraftJobEngine implements ApiModule {
     private Job active;
     private int nextJobNumber = 0;
 
-    public CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalog catalog) {
-        this(gateway, events, catalog, null, new CraftPlanner(), new WorldItemDropSink());
+    public CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalog lookupCatalog, RecipePool pool) {
+        this(gateway, events, lookupCatalog, pool, new CraftPlanner(), new WorldItemDropSink());
     }
 
-    public CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalog catalog, ItemDropSink dropSink) {
-        this(gateway, events, catalog, null, new CraftPlanner(), dropSink);
-    }
-
-    public CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalog catalog, CraftPlanner planner) {
-        this(gateway, events, catalog, null, planner, new WorldItemDropSink());
-    }
-
-    public CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalog catalog, CraftPlanner planner,
-        ItemDropSink dropSink) {
-        this(gateway, events, catalog, null, planner, dropSink);
-    }
-
-    public CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalogFactory catalogFactory) {
-        this(gateway, events, null, catalogFactory, new CraftPlanner(), new WorldItemDropSink());
-    }
-
-    public CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalogFactory catalogFactory,
+    public CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalog lookupCatalog, RecipePool pool,
         CraftPlanner planner, ItemDropSink dropSink) {
-        this(gateway, events, null, catalogFactory, planner, dropSink);
-    }
-
-    private CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalog catalog,
-        RecipeCatalogFactory catalogFactory, CraftPlanner planner, ItemDropSink dropSink) {
         if (gateway == null) throw new IllegalArgumentException("gateway must not be null");
-        if (catalog == null && catalogFactory == null) {
-            throw new IllegalArgumentException("catalog or catalogFactory must not be null");
-        }
+        if (lookupCatalog == null) throw new IllegalArgumentException("lookupCatalog must not be null");
+        if (pool == null) throw new IllegalArgumentException("pool must not be null");
         this.gateway = gateway;
         this.events = events;
-        this.fixedCatalog = catalog;
-        this.catalogFactory = catalogFactory;
+        this.lookupCatalog = lookupCatalog;
+        this.pool = pool;
         this.planner = planner == null ? new CraftPlanner() : planner;
         this.dropSink = dropSink == null ? new WorldItemDropSink() : dropSink;
-    }
-
-    private RecipeCatalog catalog() {
-        if (resolvedCatalog != null) return resolvedCatalog;
-        if (fixedCatalog != null) {
-            resolvedCatalog = fixedCatalog;
-        } else {
-            resolvedCatalog = catalogFactory.create();
-            if (resolvedCatalog == null) throw new IllegalStateException("RecipeCatalogFactory returned null");
-        }
-        return resolvedCatalog;
     }
 
     @Override
@@ -135,6 +94,55 @@ public final class CraftJobEngine implements ApiModule {
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handleCraftOrder(params);
+            }
+        });
+        registry.register("recipe.find", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return handleRecipeFind(params);
+            }
+        });
+        registry.register("recipe.get", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return handleRecipeGet(params);
+            }
+        });
+        registry.register("recipe.pool.list", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return handlePoolList(params);
+            }
+        });
+        registry.register("recipe.pool.add", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return handlePoolAdd(params);
+            }
+        });
+        registry.register("recipe.pool.remove", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return handlePoolRemove(params);
+            }
+        });
+        registry.register("recipe.pool.clear", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return handlePoolClear(params);
+            }
+        });
+        registry.register("recipe.pool.reload", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return handlePoolReload(params);
             }
         });
         registry.register("job.status", new RpcMethod() {
@@ -161,16 +169,124 @@ public final class CraftJobEngine implements ApiModule {
     }
 
     // ------------------------------------------------------------------
-    // RPC handlers
+    // Recipe / pool RPC handlers
     // ------------------------------------------------------------------
+
+    JsonObject handleRecipeFind(JsonObject params) {
+        String query = requireString(params, "item");
+        int limit = optionalPositiveInt(params, "limit", DEFAULT_RECIPE_FIND_LIMIT);
+        if (limit > MAX_RECIPE_FIND_LIMIT) limit = MAX_RECIPE_FIND_LIMIT;
+
+        LinkedHashMap<String, RecipeDef> found = new LinkedHashMap<String, RecipeDef>();
+        Collection<ItemStackData> known = lookupCatalog.knownItems();
+        if (known != null) {
+            for (ItemStackData proto : known) {
+                if (proto == null || !ItemQuery.matches(proto, query)) continue;
+                List<RecipeDef> recipes = lookupCatalog.recipesFor(proto.withCount(1));
+                if (recipes == null) continue;
+                for (RecipeDef recipe : recipes) {
+                    if (recipe != null && !found.containsKey(recipe.id)) found.put(recipe.id, recipe);
+                }
+            }
+        }
+
+        JsonArray recipes = new JsonArray();
+        int emitted = 0;
+        for (RecipeDef recipe : found.values()) {
+            if (emitted >= limit) break;
+            recipes.add(recipeJson(recipe));
+            emitted++;
+        }
+        JsonObject out = new JsonObject();
+        out.add("recipes", recipes);
+        out.addProperty("total", found.size());
+        out.addProperty("limit", limit);
+        return out;
+    }
+
+    JsonObject handleRecipeGet(JsonObject params) {
+        String recipeId = requireString(params, "recipeId");
+        RecipeDef recipe = lookupCatalog.recipeById(recipeId);
+        if (recipe == null) throw new RpcException(ErrorCodes.NOT_FOUND, "Unknown recipe id: " + recipeId);
+        return recipeJson(recipe);
+    }
+
+    JsonObject handlePoolList(JsonObject params) {
+        JsonArray recipes = new JsonArray();
+        for (RecipeDef recipe : pool.resolvedRecipes()) recipes.add(recipeJson(recipe));
+        JsonArray unresolved = new JsonArray();
+        for (String id : pool.unresolvedIds()) unresolved.add(new JsonPrimitive(id));
+        JsonObject out = new JsonObject();
+        out.add("recipes", recipes);
+        out.add("unresolved", unresolved);
+        return out;
+    }
+
+    JsonObject handlePoolAdd(JsonObject params) {
+        String recipeId = requireString(params, "recipeId");
+        RecipeDef recipe = lookupCatalog.recipeById(recipeId);
+        if (recipe == null) throw new RpcException(ErrorCodes.NOT_FOUND, "Unknown recipe id: " + recipeId);
+        boolean added = pool.add(recipeId);
+        JsonObject out = new JsonObject();
+        out.addProperty("recipeId", recipeId);
+        out.addProperty("added", added);
+        out.addProperty("favorite", true);
+        return out;
+    }
+
+    JsonObject handlePoolRemove(JsonObject params) {
+        String recipeId = requireString(params, "recipeId");
+        boolean removed = pool.remove(recipeId);
+        JsonObject out = new JsonObject();
+        out.addProperty("recipeId", recipeId);
+        out.addProperty("removed", removed);
+        return out;
+    }
+
+    JsonObject handlePoolClear(JsonObject params) {
+        JsonObject out = new JsonObject();
+        out.addProperty("removed", pool.clear());
+        return out;
+    }
+
+    JsonObject handlePoolReload(JsonObject params) {
+        pool.reload();
+        JsonArray unresolved = new JsonArray();
+        for (String id : pool.unresolvedIds()) unresolved.add(new JsonPrimitive(id));
+        JsonObject out = new JsonObject();
+        out.addProperty(
+            "count",
+            pool.ids()
+                .size());
+        out.add("unresolved", unresolved);
+        return out;
+    }
+
+    // ------------------------------------------------------------------
+    // Craft / job RPC handlers
+    // ------------------------------------------------------------------
+
+    private ItemStackData resolvePoolTarget(String query) {
+        RecipeCatalog favorites = pool.catalog();
+        try {
+            return ItemResolver.resolve(query, favorites.knownItems());
+        } catch (RpcException e) {
+            if (e.code == ErrorCodes.NOT_FOUND) {
+                throw new RpcException(
+                    ErrorCodes.NOT_FOUND,
+                    "No recipe in the favorite recipe pool produces item matching '" + query
+                        + "'. Use recipe.find and recipe.pool.add first.");
+            }
+            throw e;
+        }
+    }
 
     JsonObject handleCraftPlan(JsonObject params) {
         String query = requireString(params, "item");
         int count = requirePositiveInt(params, "count");
-        RecipeCatalog cat = catalog();
-        ItemStackData target = ItemResolver.resolve(query, cat.knownItems());
+        ItemStackData target = resolvePoolTarget(query);
         StockSnapshot stock = StockAccess.buildStockSnapshot(gateway);
-        CraftPlan plan = planner.plan(target, count, stock, cat);
+        CraftPlan plan = planner.plan(target, count, stock, pool.catalog());
         return plan.toJson();
     }
 
@@ -181,8 +297,7 @@ public final class CraftJobEngine implements ApiModule {
         String destHandle = requireString(to, "handle");
         Integer destSlot = optionalNonNegativeInt(to, "slot");
 
-        RecipeCatalog cat = catalog();
-        ItemStackData target = ItemResolver.resolve(query, cat.knownItems());
+        ItemStackData target = resolvePoolTarget(query);
         ContainerAccess dest = openOrThrow(destHandle);
         if (destSlot != null) {
             boolean found = false;
@@ -202,7 +317,7 @@ public final class CraftJobEngine implements ApiModule {
         Pos destPos = dest.pos();
 
         StockSnapshot stock = StockAccess.buildStockSnapshot(gateway);
-        CraftPlan plan = planner.plan(target, count, stock, cat);
+        CraftPlan plan = planner.plan(target, count, stock, pool.catalog());
         if (!plan.feasible) {
             JsonObject data = new JsonObject();
             JsonArray missing = new JsonArray();
@@ -272,7 +387,6 @@ public final class CraftJobEngine implements ApiModule {
             active = next;
             next.state = STATE_RUNNING;
             next.phase = PHASE_INIT;
-            resetMachine(next);
             publishState(next);
             return;
         }
@@ -320,10 +434,12 @@ public final class CraftJobEngine implements ApiModule {
 
     private void executeCurrentStep(Job job, CraftStep step) {
         if (step.recipe.isMachine()) {
-            executeMachineStep(job, step);
-        } else {
-            executeVanillaStep(job, step);
+            failJob(
+                job,
+                "Machine recipes are not supported; crafting is limited to crafting-table recipes: " + step.recipe.id);
+            return;
         }
+        executeVanillaStep(job, step);
     }
 
     private void executeVanillaStep(Job job, CraftStep step) {
@@ -350,201 +466,6 @@ public final class CraftJobEngine implements ApiModule {
         completeStep(job);
     }
 
-    private void executeMachineStep(Job job, CraftStep step) {
-        if (step.recipe.mapId == null || step.recipe.mapId.isEmpty()) {
-            failJob(job, "Machine recipe has no recipe map id: " + step.recipe.id);
-            return;
-        }
-        if (job.machinePhase == MACHINE_FIND) {
-            prepareMachineStep(job, step);
-        } else if (job.machinePhase == MACHINE_WAIT_START) {
-            pollMachineStart(job, step);
-        } else {
-            pollMachineRun(job, step);
-        }
-    }
-
-    private void prepareMachineStep(Job job, CraftStep step) {
-        long now = gateway.gameTime();
-        List<ItemStackData> needs = CraftPlanner.aggregateStacks(step.consumes);
-        ContainerAccess chosen = null;
-        boolean anyCandidate = false;
-        List<ContainerRef> refs = gateway.listLoaded();
-        if (refs != null) {
-            for (ContainerRef ref : refs) {
-                if (ref == null || !ref.isMachine()) continue;
-                Optional<ContainerAccess> opt = gateway.openIfPresent(ref.handle);
-                if (opt == null || !opt.isPresent()) continue;
-                ContainerAccess container = opt.get();
-                if (container == null) continue;
-                MachineState state = container.machine();
-                if (state == null || !state.formed || state.running) continue;
-                List<String> maps = container.recipeMapIds();
-                if (maps == null || !maps.contains(step.recipe.mapId)) continue;
-                anyCandidate = true;
-                StockAccess.InsertPlan plan = StockAccess.planInsert(container.slotsByRole(Roles.INPUT), needs);
-                if (plan.allFit()) {
-                    chosen = container;
-                    break;
-                }
-            }
-        }
-        if (chosen == null) {
-            if (!anyCandidate) {
-                failJob(
-                    job,
-                    "No idle formed machine with recipe map " + step.recipe.mapId + " for recipe " + step.recipe.id);
-                return;
-            }
-            if (job.machinePhaseStart < 0) job.machinePhaseStart = now;
-            if (now - job.machinePhaseStart >= MACHINE_SPACE_TIMEOUT_TICKS) {
-                failJob(
-                    job,
-                    "No input space in any machine with recipe map " + step.recipe.mapId
-                        + " after "
-                        + MACHINE_SPACE_TIMEOUT_TICKS
-                        + " ticks");
-                return;
-            }
-            return;
-        }
-
-        StockSnapshot bufferCopy = job.buffer.copy();
-        List<ItemStackData> worldNeeds = takeFromBufferSim(bufferCopy, needs);
-        if (!worldNeeds.isEmpty()) {
-            StockAccess.StockView view = StockAccess.scan(gateway);
-            if (!StockAccess.withdraw(view.slots, worldNeeds)) {
-                failJob(
-                    job,
-                    "Missing ingredients for " + step.recipe.id
-                        + ": need "
-                        + describeStacks(worldNeeds)
-                        + " but stock changed");
-                return;
-            }
-        }
-        job.buffer = bufferCopy;
-
-        // Re-plan after withdrawal: withdrawals can only free space, never consume it.
-        StockAccess.InsertPlan insertPlan = StockAccess.planInsert(chosen.slotsByRole(Roles.INPUT), needs);
-        if (!insertPlan.allFit()) {
-            failJob(job, "Machine input slots changed while inserting ingredients for " + step.recipe.id);
-            return;
-        }
-        insertPlan.apply();
-
-        job.machineHandle = chosen.handle();
-        job.machinePhase = MACHINE_WAIT_START;
-        job.machinePhaseStart = now;
-        job.machineRunStart = 0;
-        job.machineStarted = false;
-        job.machineExpected = new StockSnapshot();
-        for (ItemStackData expected : step.produces) job.machineExpected.add(expected);
-    }
-
-    private void pollMachineStart(Job job, CraftStep step) {
-        long now = gateway.gameTime();
-        Optional<ContainerAccess> opt = gateway.openIfPresent(job.machineHandle);
-        if (opt == null || !opt.isPresent()) {
-            failJob(job, "Machine disappeared while starting: " + job.machineHandle);
-            return;
-        }
-        ContainerAccess machine = opt.get();
-        MachineState state = machine.machine();
-        if (state == null) {
-            failJob(job, "Machine state unavailable: " + job.machineHandle);
-            return;
-        }
-        if (state.running) {
-            job.machinePhase = MACHINE_WAIT_RUN;
-            job.machineRunStart = now;
-            job.machineStarted = true;
-            return;
-        }
-        if (now - job.machinePhaseStart >= MACHINE_START_TIMEOUT_TICKS) {
-            failJob(
-                job,
-                "Machine did not start within " + MACHINE_START_TIMEOUT_TICKS
-                    + " ticks for "
-                    + step.recipe.id
-                    + ": "
-                    + describeMachine(job.machineHandle, state));
-        }
-    }
-
-    private void pollMachineRun(Job job, CraftStep step) {
-        long now = gateway.gameTime();
-        Optional<ContainerAccess> opt = gateway.openIfPresent(job.machineHandle);
-        if (opt == null || !opt.isPresent()) {
-            failJob(job, "Machine disappeared while running: " + job.machineHandle);
-            return;
-        }
-        ContainerAccess machine = opt.get();
-        MachineState state = machine.machine();
-        if (state == null) {
-            failJob(job, "Machine state unavailable: " + job.machineHandle);
-            return;
-        }
-        long runTimeout = Math.max(
-            MACHINE_MIN_RUN_TIMEOUT_TICKS,
-            (long) step.recipe.durationTicks * MACHINE_RUN_TIMEOUT_FACTOR + MACHINE_RUN_TIMEOUT_BASE_TICKS);
-        if (state.running) {
-            if (now - job.machineRunStart > runTimeout) {
-                failJob(
-                    job,
-                    "Machine run timed out after " + runTimeout
-                        + " ticks for "
-                        + step.recipe.id
-                        + ": "
-                        + describeMachine(job.machineHandle, state));
-            }
-            return;
-        }
-        extractExpectedOutputs(job, machine);
-        if (job.machineExpected == null || job.machineExpected.isEmpty()) {
-            completeStep(job);
-            return;
-        }
-        if (now - job.machineRunStart > runTimeout) {
-            failJob(
-                job,
-                "Machine finished but expected outputs are missing (" + describeStacks(job.machineExpected.entries())
-                    + ") for "
-                    + step.recipe.id
-                    + ": "
-                    + describeMachine(job.machineHandle, state));
-        }
-    }
-
-    private void extractExpectedOutputs(Job job, ContainerAccess machine) {
-        if (job.machineExpected == null || job.machineExpected.isEmpty()) return;
-        List<SlotAccess> outputSlots = new ArrayList<SlotAccess>();
-        List<SlotAccess> byRole = machine.slotsByRole(Roles.OUTPUT);
-        if (byRole != null) {
-            for (SlotAccess slot : byRole) {
-                if (slot != null && slot.canExtract()) outputSlots.add(slot);
-            }
-        }
-        for (ItemStackData expected : job.machineExpected.entries()) {
-            int remaining = expected.count;
-            for (SlotAccess slot : outputSlots) {
-                if (remaining <= 0) break;
-                ItemStackData current = slot.get();
-                if (current == null || !current.sameItem(expected)) continue;
-                int take = Math.min(remaining, current.count);
-                if (take <= 0) continue;
-                int left = current.count - take;
-                slot.set(left <= 0 ? null : current.withCount(left));
-                ItemStackData taken = current.withCount(take);
-                job.buffer.add(taken);
-                job.produced.add(taken);
-                remaining -= take;
-            }
-            int extracted = expected.count - remaining;
-            if (extracted > 0) job.machineExpected.takeExact(expected, extracted);
-        }
-    }
-
     private static List<ItemStackData> takeFromBufferSim(StockSnapshot buffer, List<ItemStackData> needs) {
         List<ItemStackData> worldNeeds = new ArrayList<ItemStackData>();
         for (ItemStackData need : needs) {
@@ -559,16 +480,6 @@ public final class CraftJobEngine implements ApiModule {
     private void completeStep(Job job) {
         job.stepsDone++;
         job.stepIndex++;
-        resetMachine(job);
-    }
-
-    private void resetMachine(Job job) {
-        job.machineHandle = null;
-        job.machinePhase = MACHINE_FIND;
-        job.machinePhaseStart = -1;
-        job.machineRunStart = 0;
-        job.machineStarted = false;
-        job.machineExpected = null;
     }
 
     private void finishDone(Job job) {
@@ -577,7 +488,6 @@ public final class CraftJobEngine implements ApiModule {
         job.state = STATE_DONE;
         publishState(job);
         active = null;
-        resetMachine(job);
     }
 
     private void finishCancelled(Job job) {
@@ -586,7 +496,6 @@ public final class CraftJobEngine implements ApiModule {
         job.state = STATE_CANCELLED;
         publishState(job);
         active = null;
-        resetMachine(job);
     }
 
     private void failJob(Job job, String error) {
@@ -596,7 +505,6 @@ public final class CraftJobEngine implements ApiModule {
         job.state = STATE_FAILED;
         publishState(job);
         active = null;
-        resetMachine(job);
     }
 
     private void deliverBufferBestEffort(Job job) {
@@ -650,6 +558,32 @@ public final class CraftJobEngine implements ApiModule {
     // ------------------------------------------------------------------
     // JSON helpers
     // ------------------------------------------------------------------
+
+    private JsonObject recipeJson(RecipeDef recipe) {
+        JsonObject o = new JsonObject();
+        o.addProperty("id", recipe.id);
+        o.addProperty("kind", recipe.kind);
+        if (recipe.mapId != null) o.addProperty("mapId", recipe.mapId);
+        o.addProperty("durationTicks", recipe.durationTicks);
+        JsonArray inputs = new JsonArray();
+        for (Ingredient ingredient : recipe.inputs) {
+            JsonObject ing = new JsonObject();
+            ing.addProperty("count", ingredient.count);
+            JsonArray options = new JsonArray();
+            for (ItemPattern pattern : ingredient.options) {
+                JsonObject option = new JsonObject();
+                option.addProperty("item", pattern.item);
+                option.addProperty("meta", pattern.meta);
+                options.add(option);
+            }
+            ing.add("options", options);
+            inputs.add(ing);
+        }
+        o.add("inputs", inputs);
+        o.add("outputs", CraftPlan.stacksToJson(recipe.outputs));
+        o.addProperty("favorite", pool.contains(recipe.id));
+        return o;
+    }
 
     private void publishState(Job job) {
         if (events == null) return;
@@ -731,10 +665,18 @@ public final class CraftJobEngine implements ApiModule {
         return value;
     }
 
+    private static int optionalPositiveInt(JsonObject params, String name, int fallback) {
+        if (params == null || !params.has(name)) return fallback;
+        JsonElement el = params.get(name);
+        if (el == null || el.isJsonNull()) return fallback;
+        int value = parseInt(el, name);
+        if (value <= 0) throw invalid("Parameter '" + name + "' must be a positive integer");
+        return value;
+    }
+
     private static int requireInt(JsonObject params, String name) {
         if (params == null) throw invalid("params object required");
-        JsonElement el = params.get(name);
-        return parseInt(el, name);
+        return parseInt(params.get(name), name);
     }
 
     private static Integer optionalNonNegativeInt(JsonObject params, String name) {
@@ -798,27 +740,6 @@ public final class CraftJobEngine implements ApiModule {
         return sb.toString();
     }
 
-    private static String describeMachine(String handle, MachineState state) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("handle=")
-            .append(handle)
-            .append(", formed=")
-            .append(state.formed)
-            .append(", running=")
-            .append(state.running)
-            .append(", active=")
-            .append(state.active)
-            .append(", progress=")
-            .append(state.progress)
-            .append('/')
-            .append(state.maxProgress);
-        if (!state.error.isEmpty()) sb.append(", error=")
-            .append(state.error);
-        if (!state.reason.isEmpty()) sb.append(", reason=")
-            .append(state.reason);
-        return sb.toString();
-    }
-
     // ------------------------------------------------------------------
     // Job state
     // ------------------------------------------------------------------
@@ -847,13 +768,6 @@ public final class CraftJobEngine implements ApiModule {
         final StockSnapshot produced = new StockSnapshot();
         final StockSnapshot delivered = new StockSnapshot();
         final StockSnapshot dropped = new StockSnapshot();
-
-        String machineHandle;
-        int machinePhase = MACHINE_FIND;
-        long machinePhaseStart = -1;
-        long machineRunStart = 0;
-        boolean machineStarted = false;
-        StockSnapshot machineExpected;
 
         Job(String id, CraftPlan plan, ItemStackData target, int count, String destHandle, Integer destSlot,
             Pos destPos) {
