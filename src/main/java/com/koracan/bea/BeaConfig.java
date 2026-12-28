@@ -41,7 +41,7 @@ public class BeaConfig {
         if (token == null || token.trim()
             .isEmpty()) {
             token = randomToken();
-            configuration.get("server", "token")
+            configuration.get("server", "token", "")
                 .set(token);
         }
         auditLog = configuration.getBoolean("auditLog", "server", auditLog, "Write an audit log of every RPC call");
