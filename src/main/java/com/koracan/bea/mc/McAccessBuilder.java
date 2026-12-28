@@ -16,6 +16,7 @@ import net.minecraftforge.fluids.FluidStack;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.bea.model.ContainerAccess;
+import com.koracan.bea.model.FluidPortAccess;
 import com.koracan.bea.model.MachineState;
 import com.koracan.bea.model.PartInfo;
 import com.koracan.bea.model.Pos;
@@ -73,18 +74,35 @@ final class McAccessBuilder {
                 if (machineHandle) return null;
                 return buildHatchPart(handle, pos, base, mte);
             }
-            if (base.getSizeInventory() <= 0) return null;
+            if (base.getSizeInventory() <= 0 && !McMteFluidPorts.hasMteFluid(mte)) return null;
             if (!machineHandle && !physicalHandle) return null;
             return buildGtMachine(handle, pos, base, mte);
         }
         if (isAeTile(te)) return null;
-        if (te instanceof IInventory && physicalHandle) {
+        boolean inventory = te instanceof IInventory;
+        boolean fluid = McFluidPorts.isFluidTile(te);
+        if (!inventory && !fluid) return null;
+        if (!physicalHandle) return null;
+        if (inventory) {
             Block block = te.getBlockType();
             String kind = block instanceof BlockChest ? "chest" : "container";
             String name = inventoryName((IInventory) te, te);
-            return buildPlain(handle, kind, name, pos, (IInventory) te);
+            return buildPlain(handle, kind, name, pos, (IInventory) te, te);
         }
-        return null;
+        String name = tileName(te);
+        List<FluidPortAccess> ports = new ArrayList<FluidPortAccess>();
+        McFluidPorts.appendTilePorts(ports, handle, "fluid", te);
+        List<PartInfo> parts = Collections.singletonList(new PartInfo(handle, name, "container"));
+        return new McContainerAccess(
+            handle,
+            "fluid",
+            name,
+            pos,
+            null,
+            parts,
+            Collections.<SlotAccess>emptyList(),
+            Collections.<String>emptyList(),
+            ports);
     }
 
     static boolean isAeTile(TileEntity te) {
@@ -102,6 +120,14 @@ final class McAccessBuilder {
         return McContainerAccess.plain(handle, kind, name, pos, inv);
     }
 
+    static ContainerAccess buildPlain(String handle, String kind, String name, Pos pos, IInventory inv, TileEntity te) {
+        List<FluidPortAccess> ports = new ArrayList<FluidPortAccess>();
+        if (te != null && McFluidPorts.isFluidTile(te)) {
+            McFluidPorts.appendTilePorts(ports, handle, "fluid", te);
+        }
+        return McContainerAccess.plain(handle, kind, name, pos, inv, ports);
+    }
+
     // ---------------------------------------------------------------------
     // GT single block machines
     // ---------------------------------------------------------------------
@@ -112,6 +138,8 @@ final class McAccessBuilder {
         List<PartInfo> parts = new ArrayList<PartInfo>();
         parts.add(new PartInfo(controllerHandle, name, "controller"));
         List<SlotAccess> slots = new ArrayList<SlotAccess>();
+        List<FluidPortAccess> fluidPorts = new ArrayList<FluidPortAccess>();
+        McMteFluidPorts.appendMtePorts(fluidPorts, controllerHandle, null, "fluid", mte);
         IInventory inv = base;
         int size = inv.getSizeInventory();
         if (mte instanceof MTEBasicMachine) {
@@ -151,8 +179,10 @@ final class McAccessBuilder {
                 slots.add(new InventorySlotAccess(inv, i, controllerHandle, role, label, true, true));
             }
         }
-        MachineState state = machineState(base, mte);
-        return new McContainerAccess(handle, "machine", name, pos, state, parts, slots, recipeMapIds(mte));
+        boolean fluidOnly = base.getSizeInventory() <= 0 && !fluidPorts.isEmpty();
+        String kind = fluidOnly ? "fluid" : "machine";
+        MachineState state = fluidOnly ? null : machineState(base, mte);
+        return new McContainerAccess(handle, kind, name, pos, state, parts, slots, recipeMapIds(mte), fluidPorts);
     }
 
     // ---------------------------------------------------------------------
@@ -165,6 +195,7 @@ final class McAccessBuilder {
         List<PartInfo> parts = new ArrayList<PartInfo>();
         parts.add(new PartInfo(controllerHandle, name, "controller"));
         List<SlotAccess> slots = new ArrayList<SlotAccess>();
+        List<FluidPortAccess> fluidPorts = new ArrayList<FluidPortAccess>();
 
         if (mb instanceof MTECokeOven) {
             IInventory controllerInv = base;
@@ -200,6 +231,31 @@ final class McAccessBuilder {
                 inputBusIndex++;
             }
         }
+
+        int inputHatchIndex = 0;
+        if (mb.mInputHatches != null) {
+            for (MTEHatchInput hatch : mb.mInputHatches) {
+                if (hatch == null) continue;
+                String hHandle = hatchHandle(pos, hatch);
+                if (hHandle == null) continue;
+                addPartIfMissing(parts, new PartInfo(hHandle, gtName(hatch), "hatch"));
+                McMteFluidPorts
+                    .appendMtePorts(fluidPorts, hHandle, Roles.INPUT, "input hatch " + inputHatchIndex, hatch);
+                inputHatchIndex++;
+            }
+        }
+        int outputHatchIndex = 0;
+        if (mb.mOutputHatches != null) {
+            for (MTEHatchOutput hatch : mb.mOutputHatches) {
+                if (hatch == null) continue;
+                String hHandle = hatchHandle(pos, hatch);
+                if (hHandle == null) continue;
+                addPartIfMissing(parts, new PartInfo(hHandle, gtName(hatch), "hatch"));
+                McMteFluidPorts
+                    .appendMtePorts(fluidPorts, hHandle, Roles.OUTPUT, "output hatch " + outputHatchIndex, hatch);
+                outputHatchIndex++;
+            }
+        }
         int outputBusIndex = 0;
         if (mb.mOutputBusses != null) {
             for (MTEHatchOutputBus bus : mb.mOutputBusses) {
@@ -220,6 +276,12 @@ final class McAccessBuilder {
                 parts.add(new PartInfo(hHandle, hName, "hatch"));
                 boolean input = hatch.isInput();
                 String role = input ? Roles.INPUT : Roles.OUTPUT;
+                McMteFluidPorts.appendMtePorts(
+                    fluidPorts,
+                    hHandle,
+                    role,
+                    (input ? "input hatch " : "output hatch ") + hatchIndex,
+                    hatch);
                 int hsize = hbase.getSizeInventory();
                 for (int i = 0; i < hsize; i++) {
                     if (!hatch.isValidSlot(i)) continue;
@@ -230,14 +292,32 @@ final class McAccessBuilder {
             }
         }
 
+        McMteFluidPorts.appendMtePorts(
+            fluidPorts,
+            controllerHandle,
+            mb instanceof MTECokeOven ? Roles.OUTPUT : null,
+            "controller",
+            mb);
+
         MachineState state = multiBlockState(base, mb);
-        return new McContainerAccess(handle, "multiblock", name, pos, state, parts, slots, recipeMapIds(mb));
+        return new McContainerAccess(
+            handle,
+            "multiblock",
+            name,
+            pos,
+            state,
+            parts,
+            slots,
+            recipeMapIds(mb),
+            fluidPorts);
     }
 
     static ContainerAccess buildControllerPart(String handle, Pos pos, IGregTechTileEntity base, IMetaTileEntity mte) {
         String name = gtName(mte);
         List<PartInfo> parts = Collections.singletonList(new PartInfo(handle, name, "controller"));
         List<SlotAccess> slots = new ArrayList<SlotAccess>();
+        List<FluidPortAccess> fluidPorts = new ArrayList<FluidPortAccess>();
+        McMteFluidPorts.appendMtePorts(fluidPorts, handle, null, "controller", mte);
         if (mte instanceof MTECokeOven) {
             IInventory inv = base;
             if (inv.getSizeInventory() > MTECokeOven.INPUT_SLOT) {
@@ -271,7 +351,8 @@ final class McAccessBuilder {
             null,
             parts,
             slots,
-            Collections.<String>emptyList());
+            Collections.<String>emptyList(),
+            fluidPorts);
     }
 
     static ContainerAccess buildHatchPart(String handle, Pos pos, IGregTechTileEntity base, IMetaTileEntity mte) {
@@ -300,6 +381,8 @@ final class McAccessBuilder {
         }
         List<PartInfo> parts = Collections.singletonList(new PartInfo(handle, name, pkind));
         List<SlotAccess> slots = new ArrayList<SlotAccess>();
+        List<FluidPortAccess> fluidPorts = new ArrayList<FluidPortAccess>();
+        McMteFluidPorts.appendMtePorts(fluidPorts, handle, null, "fluid", mte);
         IInventory inv = base;
         int size = inv.getSizeInventory();
         for (int i = 0; i < size; i++) {
@@ -315,7 +398,8 @@ final class McAccessBuilder {
             null,
             parts,
             slots,
-            Collections.<String>emptyList());
+            Collections.<String>emptyList(),
+            fluidPorts);
     }
 
     private static void addBusSlots(List<PartInfo> parts, List<SlotAccess> slots, int dim, IMetaTileEntity busMte,
@@ -334,6 +418,21 @@ final class McAccessBuilder {
             String label = (input ? "input bus " : "output bus ") + busNumber + " slot " + i;
             slots.add(new InventorySlotAccess(inv, i, bHandle, role, label, input, true));
         }
+    }
+
+    private static String hatchHandle(Pos controllerPos, IMetaTileEntity hatch) {
+        IGregTechTileEntity hbase = hatch.getBaseMetaTileEntity();
+        if (hbase == null) return null;
+        Pos hpos = new Pos(controllerPos.dim, hbase.getXCoord(), hbase.getYCoord(), hbase.getZCoord());
+        return McHandleRegistry.containerHandle(hpos);
+    }
+
+    private static void addPartIfMissing(List<PartInfo> parts, PartInfo part) {
+        if (part == null) return;
+        for (PartInfo existing : parts) {
+            if (existing != null && existing.handle != null && existing.handle.equals(part.handle)) return;
+        }
+        parts.add(part);
     }
 
     // ---------------------------------------------------------------------
@@ -488,6 +587,21 @@ final class McAccessBuilder {
         } catch (RuntimeException ignored) {
             // fall through to block/class name
         }
+        try {
+            Block block = te == null ? null : te.getBlockType();
+            if (block != null) {
+                String n = block.getLocalizedName();
+                if (n != null && !n.isEmpty()) return n;
+            }
+        } catch (RuntimeException ignored) {
+            // fall through
+        }
+        return te == null ? ""
+            : te.getClass()
+                .getSimpleName();
+    }
+
+    static String tileName(TileEntity te) {
         try {
             Block block = te == null ? null : te.getBlockType();
             if (block != null) {

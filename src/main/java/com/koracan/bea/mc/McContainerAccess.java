@@ -7,6 +7,7 @@ import java.util.List;
 import net.minecraft.inventory.IInventory;
 
 import com.koracan.bea.model.ContainerAccess;
+import com.koracan.bea.model.FluidPortAccess;
 import com.koracan.bea.model.MachineState;
 import com.koracan.bea.model.PartInfo;
 import com.koracan.bea.model.Pos;
@@ -23,10 +24,16 @@ public final class McContainerAccess implements ContainerAccess {
     private final MachineState machine;
     private final List<PartInfo> parts;
     private final List<SlotAccess> slots;
+    private final List<FluidPortAccess> fluidPorts;
     private final List<String> recipeMapIds;
 
     public McContainerAccess(String handle, String kind, String name, Pos pos, MachineState machine,
         List<PartInfo> parts, List<SlotAccess> slots, List<String> recipeMapIds) {
+        this(handle, kind, name, pos, machine, parts, slots, recipeMapIds, null);
+    }
+
+    public McContainerAccess(String handle, String kind, String name, Pos pos, MachineState machine,
+        List<PartInfo> parts, List<SlotAccess> slots, List<String> recipeMapIds, List<FluidPortAccess> fluidPorts) {
         this.handle = handle == null ? "" : handle;
         this.kind = kind == null ? "" : kind;
         this.name = name == null ? "" : name;
@@ -40,6 +47,8 @@ public final class McContainerAccess implements ContainerAccess {
         this.parts = Collections.unmodifiableList(safeParts);
         this.slots = Collections
             .unmodifiableList(new ArrayList<SlotAccess>(slots == null ? Collections.<SlotAccess>emptyList() : slots));
+        this.fluidPorts = Collections.unmodifiableList(
+            new ArrayList<FluidPortAccess>(fluidPorts == null ? Collections.<FluidPortAccess>emptyList() : fluidPorts));
         this.recipeMapIds = Collections.unmodifiableList(
             new ArrayList<String>(recipeMapIds == null ? Collections.<String>emptyList() : recipeMapIds));
     }
@@ -84,14 +93,36 @@ public final class McContainerAccess implements ContainerAccess {
         return slots;
     }
 
+    @Override
+    public List<FluidPortAccess> fluidPorts() {
+        return fluidPorts;
+    }
+
     /** Builds a generic plain container view (chest/container) over a live inventory. */
     public static ContainerAccess plain(String handle, String kind, String name, Pos pos, IInventory inv) {
+        return plain(handle, kind, name, pos, inv, null);
+    }
+
+    /** Builds a generic plain container view with optional fluid ports. */
+    public static ContainerAccess plain(String handle, String kind, String name, Pos pos, IInventory inv,
+        List<FluidPortAccess> fluidPorts) {
         List<SlotAccess> slots = new ArrayList<SlotAccess>();
-        int size = inv.getSizeInventory();
-        for (int i = 0; i < size; i++) {
-            slots.add(new InventorySlotAccess(inv, i, handle, Roles.STORAGE, "slot " + i, true, true));
+        if (inv != null) {
+            int size = inv.getSizeInventory();
+            for (int i = 0; i < size; i++) {
+                slots.add(new InventorySlotAccess(inv, i, handle, Roles.STORAGE, "slot " + i, true, true));
+            }
         }
         List<PartInfo> parts = Collections.singletonList(new PartInfo(handle, name, "container"));
-        return new McContainerAccess(handle, kind, name, pos, null, parts, slots, Collections.<String>emptyList());
+        return new McContainerAccess(
+            handle,
+            kind,
+            name,
+            pos,
+            null,
+            parts,
+            slots,
+            Collections.<String>emptyList(),
+            fluidPorts);
     }
 }

@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 
 import com.koracan.bea.model.ContainerAccess;
+import com.koracan.bea.model.FluidPortAccess;
 import com.koracan.bea.model.ItemStackData;
 import com.koracan.bea.model.MachineState;
 import com.koracan.bea.model.PartInfo;
@@ -23,6 +24,7 @@ final class FakeContainer implements ContainerAccess {
     List<String> recipeMapIds = Collections.emptyList();
     final List<PartInfo> parts = new ArrayList<PartInfo>();
     final List<SlotAccess> slots = new ArrayList<SlotAccess>();
+    final List<FluidPortAccess> fluidPorts = new ArrayList<FluidPortAccess>();
     /** When true, slots() returns fresh wrapper instances backed by the same FakeSlots. */
     boolean freshSlotWrappers;
 
@@ -64,6 +66,11 @@ final class FakeContainer implements ContainerAccess {
         FakeSlot slot = new FakeSlot(owner, index, role, stack);
         this.slots.add(slot);
         return slot;
+    }
+
+    FakeContainer addFluidPort(FluidPortAccess port) {
+        this.fluidPorts.add(port);
+        return this;
     }
 
     FakeContainer freshSlotWrappers() {
@@ -160,5 +167,10 @@ final class FakeContainer implements ContainerAccess {
             });
         }
         return out;
+    }
+
+    @Override
+    public List<FluidPortAccess> fluidPorts() {
+        return fluidPorts;
     }
 }

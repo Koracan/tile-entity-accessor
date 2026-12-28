@@ -13,6 +13,8 @@ import com.google.gson.JsonObject;
 import com.koracan.bea.model.BeaException;
 import com.koracan.bea.model.ContainerAccess;
 import com.koracan.bea.model.ContainerRef;
+import com.koracan.bea.model.FluidPortAccess;
+import com.koracan.bea.model.FluidStackData;
 import com.koracan.bea.model.ItemQuery;
 import com.koracan.bea.model.ItemStackData;
 import com.koracan.bea.model.MachineState;
@@ -49,7 +51,8 @@ public final class ContainerService {
         JsonObject p = params == null ? new JsonObject() : params;
         String kind = JsonParams.optionalString(p, "kind", "kind");
         if (kind != null && !isValidKind(kind)) {
-            throw JsonParams.invalid("parameter 'kind' must be one of container, chest, machine, multiblock, any");
+            throw JsonParams
+                .invalid("parameter 'kind' must be one of container, chest, machine, multiblock, fluid, any");
         }
         Integer dim = JsonParams.optionalInt(p, "dim", "dim");
         int[] boxMin = null;
@@ -175,6 +178,7 @@ public final class ContainerService {
             slots.add(sj);
         }
         out.add("slots", slots);
+        out.add("fluidPorts", fluidPortsJson(access));
         return out;
     }
 
@@ -207,10 +211,8 @@ public final class ContainerService {
     }
 
     private static boolean isValidKind(String kind) {
-        return "container".equals(kind) || "chest".equals(kind)
-            || "machine".equals(kind)
-            || "multiblock".equals(kind)
-            || "any".equals(kind);
+        return "container".equals(kind) || "chest".equals(
+            kind) || "machine".equals(kind) || "multiblock".equals(kind) || "fluid".equals(kind) || "any".equals(kind);
     }
 
     private static boolean matchesFilters(ContainerRef ref, String kind, Integer dim, int[] boxMin, int[] boxMax,
@@ -289,6 +291,38 @@ public final class ContainerService {
     private static List<SlotAccess> slotsOf(ContainerAccess access) {
         List<SlotAccess> slots = access.slots();
         return slots == null ? Collections.<SlotAccess>emptyList() : slots;
+    }
+
+    private static JsonArray fluidPortsJson(ContainerAccess access) {
+        JsonArray array = new JsonArray();
+        List<FluidPortAccess> ports;
+        try {
+            ports = access.fluidPorts();
+        } catch (RuntimeException ex) {
+            return array;
+        }
+        if (ports == null) return array;
+        for (FluidPortAccess port : ports) {
+            if (port == null) continue;
+            try {
+                JsonObject pj = new JsonObject();
+                pj.addProperty("owner", port.ownerHandle() == null ? "" : port.ownerHandle());
+                pj.addProperty("index", port.index());
+                pj.addProperty("role", port.role() == null ? "" : port.role());
+                pj.addProperty("label", port.label() == null ? "" : port.label());
+                pj.addProperty("capacity", port.capacity());
+                pj.addProperty("canInsert", port.canInsert());
+                pj.addProperty("canExtract", port.canExtract());
+                FluidStackData fluid = port.get();
+                if (fluid != null && fluid.amount > 0 && fluid.fluid != null && !fluid.fluid.isEmpty()) {
+                    pj.add("fluid", fluid.toJson());
+                }
+                array.add(pj);
+            } catch (RuntimeException ignored) {
+                // A broken handler/hatch must not break inspecting the rest of the container.
+            }
+        }
+        return array;
     }
 
     private ContainerAccess openQuietly(String handle) {
