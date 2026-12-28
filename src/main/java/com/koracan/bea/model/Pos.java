@@ -2,6 +2,7 @@ package com.koracan.bea.model;
 
 /** A block position inside a dimension. */
 public final class Pos {
+
     public final int dim;
     public final int x;
     public final int y;

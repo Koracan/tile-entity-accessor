@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 
 /** Snapshot of a machine's run state. Value object with equality for change detection. */
 public final class MachineState {
+
     /** Structure formed / machine usable. */
     public final boolean formed;
     /** Currently processing a recipe. */
@@ -40,7 +41,8 @@ public final class MachineState {
         o.addProperty("maxProgress", maxProgress);
         if (!error.isEmpty()) o.addProperty("error", error);
         if (!reason.isEmpty()) o.addProperty("reason", reason);
-        if (extra != null && extra.entrySet().size() > 0) o.add("extra", extra);
+        if (extra != null && extra.entrySet()
+            .size() > 0) o.add("extra", extra);
         return o;
     }
 
@@ -49,8 +51,12 @@ public final class MachineState {
         if (this == o) return true;
         if (!(o instanceof MachineState)) return false;
         MachineState m = (MachineState) o;
-        return formed == m.formed && running == m.running && active == m.active && progress == m.progress
-            && maxProgress == m.maxProgress && error.equals(m.error) && reason.equals(m.reason)
+        return formed == m.formed && running == m.running
+            && active == m.active
+            && progress == m.progress
+            && maxProgress == m.maxProgress
+            && error.equals(m.error)
+            && reason.equals(m.reason)
             && extra.equals(m.extra);
     }
 

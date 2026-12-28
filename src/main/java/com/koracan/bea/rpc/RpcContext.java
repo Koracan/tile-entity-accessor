@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 
 /** Per-connection context passed to RPC methods. All callbacks fire on the server tick thread unless noted. */
 public interface RpcContext {
+
     /** Opaque id unique per connection. */
     String connectionId();
 

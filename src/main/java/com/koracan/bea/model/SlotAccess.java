@@ -2,6 +2,7 @@ package com.koracan.bea.model;
 
 /** Live access to one item slot. Implementations are only valid on the server tick thread. */
 public interface SlotAccess {
+
     /** Handle of the physical container / part that owns this slot. */
     String ownerHandle();
 

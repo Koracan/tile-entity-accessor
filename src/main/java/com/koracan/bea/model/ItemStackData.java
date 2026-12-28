@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 
 /** Pure-data description of an item stack, independent of Minecraft classes. */
 public final class ItemStackData {
+
     /** Registry name, e.g. "minecraft:coal". */
     public final String item;
     public final int meta;

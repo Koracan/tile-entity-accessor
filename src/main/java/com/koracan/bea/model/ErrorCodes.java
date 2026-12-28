@@ -2,6 +2,7 @@ package com.koracan.bea.model;
 
 /** Application level JSON-RPC error codes. */
 public final class ErrorCodes {
+
     public static final int UNKNOWN_HANDLE = -32000;
     public static final int NOT_LOADED = -32001;
     public static final int UNSUPPORTED = -32002;

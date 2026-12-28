@@ -33,9 +33,13 @@ public class BeaConfig {
             "server",
             bindAddress,
             "WebSocket JSON-RPC bind address. Keep 127.0.0.1 unless you really know what you are doing.");
-        token = configuration
-            .getString("token", "server", "", "Bearer token required for WebSocket connections. Auto-generated when empty.");
-        if (token == null || token.trim().isEmpty()) {
+        token = configuration.getString(
+            "token",
+            "server",
+            "",
+            "Bearer token required for WebSocket connections. Auto-generated when empty.");
+        if (token == null || token.trim()
+            .isEmpty()) {
             token = randomToken();
         }
         auditLog = configuration.getBoolean("auditLog", "server", auditLog, "Write an audit log of every RPC call");

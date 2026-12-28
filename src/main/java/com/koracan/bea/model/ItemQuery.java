@@ -2,6 +2,7 @@ package com.koracan.bea.model;
 
 /** String based item filter used by search and transfer. */
 public final class ItemQuery {
+
     private ItemQuery() {}
 
     /**
@@ -12,8 +13,10 @@ public final class ItemQuery {
         if (query == null || query.isEmpty()) return true;
         if (stack == null) return false;
         String q = query.toLowerCase();
-        if (stack.item.toLowerCase().equals(q)) return true;
-        if ((stack.item + "@" + stack.meta).toLowerCase().equals(q)) return true;
+        if (stack.item.toLowerCase()
+            .equals(q)) return true;
+        if ((stack.item + "@" + stack.meta).toLowerCase()
+            .equals(q)) return true;
         String d = stack.display.toLowerCase();
         if (!d.isEmpty() && (d.equals(q) || d.contains(q))) return true;
         return false;

@@ -8,6 +8,7 @@ import java.util.List;
  * and all hatches/buses into one handle.
  */
 public interface ContainerAccess {
+
     String handle();
 
     /** "chest", "container", "machine", "multiblock", ... */

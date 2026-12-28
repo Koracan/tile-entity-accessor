@@ -7,6 +7,7 @@ import java.util.Optional;
  * Seam between pure services and the live Minecraft world. All methods must be called on the server tick thread.
  */
 public interface WorldGateway {
+
     /** Current server game time in ticks. */
     long gameTime();
 

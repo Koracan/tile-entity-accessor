@@ -7,5 +7,6 @@ import com.google.gson.JsonObject;
  * response until the stage completes; use this for long-poll style methods.
  */
 public interface RpcMethod {
+
     Object invoke(JsonObject params, RpcContext ctx) throws Exception;
 }

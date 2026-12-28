@@ -2,6 +2,7 @@ package com.koracan.bea.model;
 
 /** Lightweight header of a loaded container or machine. */
 public final class ContainerRef {
+
     public final String handle;
     public final String kind;
     public final String name;

@@ -2,6 +2,7 @@ package com.koracan.bea.model;
 
 /** A physical container/part that contributes slots to a logical container or machine. */
 public final class PartInfo {
+
     public final String handle;
     public final String name;
     /** "controller", "hatch", "bus", "container", ... */

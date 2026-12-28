@@ -2,6 +2,7 @@ package com.koracan.bea.rpc;
 
 /** Error thrown by an RPC method implementation, mapped to a JSON-RPC error object. */
 public class RpcException extends RuntimeException {
+
     public final int code;
     public final Object data;
 

@@ -2,6 +2,7 @@ package com.koracan.bea.rpc;
 
 /** Executes submitted tasks on the server tick thread and runs registered per-tick tasks. */
 public interface TickQueue {
+
     /** Submit a task from any thread; it runs on the tick thread on the next tick. */
     void submit(Runnable task);
 
