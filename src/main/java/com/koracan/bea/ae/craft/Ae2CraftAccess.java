@@ -33,10 +33,7 @@ import appeng.api.networking.crafting.ICraftingGrid;
 import appeng.api.networking.crafting.ICraftingJob;
 import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.crafting.ICraftingRequester;
-import appeng.api.networking.storage.IStorageGrid;
-import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.data.IAEStack;
-import appeng.api.storage.data.IAEStackType;
 import appeng.api.storage.data.IItemList;
 import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
@@ -45,7 +42,8 @@ import appeng.tile.crafting.TileCraftingTile;
 
 /**
  * AE2 adapter for crafting: starts tick-scheduled CraftingJobV2 simulations, submits jobs through a non-null
- * {@link ICraftingRequester} that injects outputs back into the same network storage, and derives CPU handles.
+ * {@link ICraftingRequester} that returns crafted outputs as leftovers to the outer network handler, and derives
+ * CPU handles.
  */
 public final class Ae2CraftAccess implements AeCraftAccess {
 
@@ -118,7 +116,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         if (actionable == null) {
             throw new BeaException(ErrorCodes.BAD_STATE, "AE network has no actionable node for crafting");
         }
-        CraftingRequester requester = new CraftingRequester(grid, actionable, listener);
+        CraftingRequester requester = new CraftingRequester(actionable, listener);
         ICraftingLink link;
         try {
             link = craftingGrid.submitJob(job, requester, target, false, AeSystem.source(), false);
@@ -533,13 +531,11 @@ public final class Ae2CraftAccess implements AeCraftAccess {
 
     private static final class CraftingRequester implements ICraftingRequester {
 
-        private final IGrid grid;
         private final IGridNode actionableNode;
         private final CraftJobListener listener;
         private final Set<ICraftingLink> activeLinks = new LinkedHashSet<ICraftingLink>();
 
-        CraftingRequester(IGrid grid, IGridNode actionableNode, CraftJobListener listener) {
-            this.grid = grid;
+        CraftingRequester(IGridNode actionableNode, CraftJobListener listener) {
             this.actionableNode = actionableNode;
             this.listener = listener;
         }
@@ -575,24 +571,12 @@ public final class Ae2CraftAccess implements AeCraftAccess {
 
         @Override
         public IAEStack<?> injectCraftedItems(ICraftingLink link, IAEStack<?> items, Actionable mode) {
-            if (items == null) return null;
-            try {
-                IStorageGrid storage = grid.getCache(IStorageGrid.class);
-                if (storage == null) return items;
-                IAEStackType<?> type = items.getStackType();
-                if (type == null) return items;
-                IMEMonitor<?> monitor = storage.getMEMonitor(type);
-                if (monitor == null) return items;
-                return inject(monitor, items, mode);
-            } catch (RuntimeException e) {
-                BeaMod.LOG.warn("ae craft: failed to inject crafted output into network storage", e);
-                return items;
-            }
-        }
-
-        @SuppressWarnings({ "rawtypes", "unchecked" })
-        private static IAEStack<?> inject(IMEMonitor monitor, IAEStack<?> items, Actionable mode) {
-            return (IAEStack<?>) monitor.injectItems(items, mode, AeSystem.source());
+            // The CPU invokes this from inside CraftingGridCache.injectItems, which is itself driven by
+            // NetworkInventoryHandler. Returning the stack unchanged (the standalone-link behavior) tells the CPU
+            // to report it as leftover to that outer handler, which then stores it into network storage (cells,
+            // storage buses, ...). Injecting into the grid's storage monitor here would recursively re-enter
+            // CraftingGridCache/CPU with the same output stack and lose or misroute it.
+            return items;
         }
 
         @Override
