@@ -171,7 +171,7 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 语义与限制：
 
 - 配方输入（IngredientView）：`{count, consumed?:false, options:[{item, meta, displayZh?}]}`；`meta:-1` 表示矿物词典通配任意 meta；`displayZh` 仅在物品名索引已加载且该物品身份有唯一中文名时出现；`consumed:false` 表示模具/催化剂等不消耗的输入（当前仅机器配方）。
-- 配方视图（RecipeView）：`{id, kind:"vanilla"|"machine", mapId?, durationTicks, inputs:[IngredientView], fluidInputs?, outputs:[StackView], byproducts?:[StackView], fluidOutputs?, favorite:bool}`；`fluidInputs`/`fluidOutputs` 仅在有流体时出现，元素为 `{fluid, amount, display?}`（`amount` 单位 mB）；`byproducts` 仅在配方有固定副产物（例如容器物品返还的空桶）时出现；配方 id 形如 `vanilla:<index>` 或 `gt:<mapId>:<index>`。
+- 配方视图（RecipeView）：`{id, kind:"vanilla"|"machine", mapId?, durationTicks, inputs:[IngredientView], fluidInputs?, outputs:[StackView], byproducts?:[StackView], fluidOutputs?, favorite:bool}`；`outputs` 元素为 StackView，概率性产物额外带 `chance`（0–1 的小数概率，例如 `0.1` 表示 10%；仅非 100% 时出现，省略表示必定产出）；`fluidInputs`/`fluidOutputs` 仅在有流体时出现，`fluidInputs` 元素为 `{fluid, amount, display?}`、`fluidOutputs` 元素为 `{fluid, amount, display?, chance?}`（`amount` 单位 mB，`chance` 规则同上）；`byproducts` 仅在配方有固定副产物（例如容器物品返还的空桶）时出现；配方 id 形如 `vanilla:<index>` 或 `gt:<mapId>:<index>`。
 - `craft.plan`/`craft.order` 的目标只在收藏池可产出物中解析；找不到返回 `-32004` 并提示先 `recipe.find` + `recipe.pool.add`；多个候选且查询不够精确返回 `-32005`（`data` 为候选 StackView 数组）。
 - 规划先扣当前库存，再按收藏顺序递归展开配方；缺料返回 `feasible:false` 和聚合后的 `missing`（非错误）。
 - `craft.plan.steps[]`：`{recipe, kind, crafts, durationTicks, consumes:[StackView], produces:[StackView]}`，依赖在前；`produces` 包含配方副产物。

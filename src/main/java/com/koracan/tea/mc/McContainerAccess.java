@@ -6,6 +6,8 @@ import java.util.List;
 
 import net.minecraft.inventory.IInventory;
 
+import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawer;
+import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawerGroup;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.MachineState;
@@ -124,5 +126,30 @@ public final class McContainerAccess implements ContainerAccess {
             slots,
             Collections.<String>emptyList(),
             fluidPorts);
+    }
+
+    /** Builds a Storage Drawers view with one live slot per physical drawer. */
+    public static ContainerAccess drawers(String handle, String kind, String name, Pos pos, IDrawerGroup group) {
+        List<SlotAccess> slots = new ArrayList<SlotAccess>();
+        if (group != null) {
+            int count = group.getDrawerCount();
+            for (int i = 0; i < count; i++) {
+                if (!group.isDrawerEnabled(i)) continue;
+                IDrawer drawer = group.getDrawer(i);
+                if (drawer == null) continue;
+                slots.add(new DrawerSlotAccess(drawer, i, handle, Roles.STORAGE, "slot " + i, true, true));
+            }
+        }
+        List<PartInfo> parts = Collections.singletonList(new PartInfo(handle, name, "container"));
+        return new McContainerAccess(
+            handle,
+            kind,
+            name,
+            pos,
+            null,
+            parts,
+            slots,
+            Collections.<String>emptyList(),
+            Collections.<FluidPortAccess>emptyList());
     }
 }

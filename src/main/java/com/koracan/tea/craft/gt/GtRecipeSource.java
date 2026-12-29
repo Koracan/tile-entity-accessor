@@ -28,8 +28,8 @@ import gregtech.api.util.GTRecipe;
 /**
  * Recipe catalog sourced from live GT5u {@link RecipeMap}s. By default every registered recipe map is indexed lazily on
  * first use so machine recipes can be browsed and favorited without requiring a matching machine to be loaded. Item
- * and fluid inputs/outputs, ore-dictionary alternatives (as ingredient options), catalysts (non-consumed inputs) and
- * durations are preserved. Hidden, fake and disabled recipes are skipped.
+ * and fluid inputs/outputs, item/fluid output chances, ore-dictionary alternatives (as ingredient options), catalysts
+ * (non-consumed inputs) and durations are preserved. Hidden, fake and disabled recipes are skipped.
  */
 public final class GtRecipeSource implements RecipeCatalog {
 
@@ -163,14 +163,28 @@ public final class GtRecipeSource implements RecipeCatalog {
         }
 
         List<ItemStackData> outputs = new ArrayList<ItemStackData>();
+        List<Integer> outputChances = new ArrayList<Integer>();
         if (recipe.mOutputs != null) {
-            for (ItemStack output : recipe.mOutputs) {
+            for (int i = 0; i < recipe.mOutputs.length; i++) {
+                ItemStack output = recipe.mOutputs[i];
                 if (output == null || output.getItem() == null || output.stackSize <= 0) continue;
                 ItemStackData data = McItemCodec.fromStack(output);
-                if (data != null) outputs.add(data);
+                if (data != null) {
+                    outputs.add(data);
+                    outputChances.add(Integer.valueOf(normalizeChance(recipe.getOutputChance(i))));
+                }
             }
         }
-        List<FluidStackData> fluidOutputs = convertFluids(recipe.mFluidOutputs);
+        List<FluidStackData> fluidOutputs = new ArrayList<FluidStackData>();
+        List<Integer> fluidOutputChances = new ArrayList<Integer>();
+        if (recipe.mFluidOutputs != null) {
+            for (int i = 0; i < recipe.mFluidOutputs.length; i++) {
+                FluidStackData data = convertFluid(recipe.mFluidOutputs[i]);
+                if (data == null) continue;
+                fluidOutputs.add(data);
+                fluidOutputChances.add(Integer.valueOf(normalizeChance(recipe.getFluidOutputChance(i))));
+            }
+        }
         if (outputs.isEmpty() && fluidOutputs.isEmpty()) {
             skip("no_outputs");
             return null;
@@ -181,9 +195,18 @@ public final class GtRecipeSource implements RecipeCatalog {
             mapId,
             inputs,
             outputs,
+            Collections.<ItemStackData>emptyList(),
             fluidInputs,
             fluidOutputs,
+            outputChances,
+            fluidOutputChances,
             recipe.mDuration);
+    }
+
+    private static int normalizeChance(int chance) {
+        if (chance < 0) return 0;
+        if (chance > RecipeDef.FULL_CHANCE) return RecipeDef.FULL_CHANCE;
+        return chance;
     }
 
     private static void addPattern(Map<String, ItemPattern> options, ItemStack stack) {

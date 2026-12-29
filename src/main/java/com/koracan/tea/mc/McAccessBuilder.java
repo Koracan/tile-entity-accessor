@@ -15,6 +15,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawerGroup;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.MachineState;
@@ -88,6 +89,9 @@ final class McAccessBuilder {
             Block block = te.getBlockType();
             String kind = block instanceof BlockChest ? "chest" : "container";
             String name = inventoryName((IInventory) te, te);
+            if (te instanceof IDrawerGroup) {
+                return McContainerAccess.drawers(handle, kind, name, pos, (IDrawerGroup) te);
+            }
             return buildPlain(handle, kind, name, pos, (IInventory) te, te);
         }
         String name = tileName(te);

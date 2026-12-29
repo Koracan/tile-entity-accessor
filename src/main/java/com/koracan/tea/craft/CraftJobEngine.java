@@ -15,6 +15,7 @@ import com.koracan.tea.core.SlotSelector;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.EventSink;
+import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
@@ -667,17 +668,42 @@ public final class CraftJobEngine implements ApiModule {
             for (com.koracan.tea.model.FluidStackData fluid : recipe.fluidInputs) fluidInputs.add(fluid.toJson());
             o.add("fluidInputs", fluidInputs);
         }
-        o.add("outputs", CraftPlan.stacksToJson(recipe.outputs));
+        o.add("outputs", recipeOutputsJson(recipe));
         if (!recipe.byproducts.isEmpty()) {
             o.add("byproducts", CraftPlan.stacksToJson(recipe.byproducts));
         }
         if (!recipe.fluidOutputs.isEmpty()) {
-            JsonArray fluidOutputs = new JsonArray();
-            for (com.koracan.tea.model.FluidStackData fluid : recipe.fluidOutputs) fluidOutputs.add(fluid.toJson());
-            o.add("fluidOutputs", fluidOutputs);
+            o.add("fluidOutputs", recipeFluidOutputsJson(recipe));
         }
         o.addProperty("favorite", pool.contains(recipe.id));
         return o;
+    }
+
+    private static JsonArray recipeOutputsJson(RecipeDef recipe) {
+        JsonArray outputs = new JsonArray();
+        for (int i = 0; i < recipe.outputs.size(); i++) {
+            JsonObject output = recipe.outputs.get(i)
+                .toJson(false);
+            addChance(output, recipe.outputChance(i));
+            outputs.add(output);
+        }
+        return outputs;
+    }
+
+    private static JsonArray recipeFluidOutputsJson(RecipeDef recipe) {
+        JsonArray outputs = new JsonArray();
+        for (int i = 0; i < recipe.fluidOutputs.size(); i++) {
+            FluidStackData fluid = recipe.fluidOutputs.get(i);
+            JsonObject output = fluid.toJson();
+            addChance(output, recipe.fluidOutputChance(i));
+            outputs.add(output);
+        }
+        return outputs;
+    }
+
+    private static void addChance(JsonObject output, int rawChance) {
+        if (rawChance >= RecipeDef.FULL_CHANCE) return;
+        output.addProperty("chance", rawChance / (double) RecipeDef.FULL_CHANCE);
     }
 
     private void publishState(Job job) {

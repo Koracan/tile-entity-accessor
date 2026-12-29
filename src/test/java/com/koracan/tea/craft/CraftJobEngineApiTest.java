@@ -524,6 +524,61 @@ public class CraftJobEngineApiTest {
     }
 
     @Test
+    public void recipeGetShowsOutputChancesOnlyWhenBelowFull() throws Exception {
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
+            new RecipeDef(
+                "gt:centrifuge:0",
+                RecipeDef.KIND_MACHINE,
+                "gt.recipe.centrifuge",
+                Collections.singletonList(new Ingredient(new ItemPattern("item:x", 0), 1)),
+                Arrays.asList(stack("item:z", 0, 1), stack("item:guaranteed", 0, 2)),
+                Collections.<com.koracan.tea.model.ItemStackData>emptyList(),
+                Collections.singletonList(new FluidStackData("water", 100, "Water")),
+                Arrays.asList(new FluidStackData("steam", 50, "Steam"), new FluidStackData("oxygen", 25, "Oxygen")),
+                Arrays.asList(Integer.valueOf(1000), Integer.valueOf(10000)),
+                Arrays.asList(Integer.valueOf(2500), Integer.valueOf(10000)),
+                20));
+        Harness h = new Harness(catalog, new RecipePool(catalog, null));
+        JsonObject params = new JsonObject();
+        params.addProperty("recipeId", "gt:centrifuge:0");
+        JsonObject recipe = h.call("recipe.get", params);
+
+        JsonArray outputs = recipe.getAsJsonArray("outputs");
+        JsonObject chancedOutput = outputs.get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "item:z",
+            chancedOutput.get("item")
+                .getAsString());
+        assertEquals(
+            0.1,
+            chancedOutput.get("chance")
+                .getAsDouble(),
+            1e-9);
+        assertFalse(
+            outputs.get(1)
+                .getAsJsonObject()
+                .has("chance"));
+
+        JsonArray fluidOutputs = recipe.getAsJsonArray("fluidOutputs");
+        JsonObject chancedFluid = fluidOutputs.get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "steam",
+            chancedFluid.get("fluid")
+                .getAsString());
+        assertEquals(
+            0.25,
+            chancedFluid.get("chance")
+                .getAsDouble(),
+            1e-9);
+        assertFalse(
+            fluidOutputs.get(1)
+                .getAsJsonObject()
+                .has("chance"));
+    }
+
+    @Test
     public void recipeGetIncludesChineseNamesAndKeepsItemIdentity() throws Exception {
         Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
             new RecipeDef(
