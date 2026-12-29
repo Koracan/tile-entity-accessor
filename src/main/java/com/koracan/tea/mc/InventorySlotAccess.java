@@ -67,6 +67,11 @@ public final class InventorySlotAccess implements SlotAccess {
     }
 
     @Override
+    public int emptyCapacity() {
+        return capacityFor(inventory.getInventoryStackLimit(), 0);
+    }
+
+    @Override
     public boolean canInsert() {
         return canInsert;
     }

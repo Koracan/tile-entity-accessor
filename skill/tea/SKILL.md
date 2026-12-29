@@ -77,6 +77,7 @@ node skill/tea/scripts/tea.mjs wait --types ae.craft.state --handles n-012345678
 - 先 `ae.list` 找到网络句柄（`n-...`）；需要拓扑时用 `ae.network.get`（`scope`/`filter`）或 `ae.network.resolve`。
 - 存储：`ae.storage.list` / `ae.storage.get` 查询；移动用 `ae.storage.extract`（AE → 世界）或 `ae.storage.inject`（世界 → AE），同样先 `dryRun:true` 检查 `moved`，再正式执行。
 - 工作台合成：`craft.plan` 只使用收藏配方池。若目标不在池中或不可行，先 `recipe.find` 浏览、`recipe.pool.add` 收藏需要的配方，再重新 `craft.plan`；可行后 `craft.order` 下单得到 `jobId`，用 `job.status` 或 `wait --types job.state` 跟踪到 `done|failed|cancelled`。同一时间只有一个工作台 job 运行，其余排队。
+- 工作台配方需要 GT 工具（例如锯、锤、锉、螺丝刀等）时，规划器只会消耗一次性工具，普通耐久 GT 工具不会被自动消耗。先 `inspect` 找到普通 GT 工具槽位，用 `tool.redeem {from:{handle,slot}, dryRun:true}` 预览，再正式调用把整把工具按剩余耐久兑换为 GigaGramFab 一次性工具（`ggfab:gt.ggfab.d1`）；余量不足一次合成的耐久会丢弃，兑换不可部分进行。`tool.redeem` 必须由 agent 显式调用，不会在合成时自动发生。
 - AE 合成：`ae.craft.plan`（先模拟）→ `ae.craft.order`（返回 `jobId`、可选 `cpu`）→ `ae.craft.status` 或 `wait --types ae.craft.state`。不可行时 `ae.craft.order` 返回 `-32006`（消息含 AE 错误）；`ae.craft.list` 查看 CPU 与任务。
 - 样板与部件：`ae.patterns.list` / `add` / `remove`，`ae.part.list` / `get` / `update`；修改前先 `get`/`list`，`ae.part.update` 的 `filterSlots` 是完整替换。样板新增会消耗 AE 空白样板。
 

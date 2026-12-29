@@ -62,6 +62,7 @@
 | `recipe.pool.reload` | `{}` | `{count, unresolved}` |
 | `craft.plan` | `{item, count}` | `{item, count, feasible, steps:[...], missing:[{item,count}]}` |
 | `craft.order` | `{item, count, to:{handle,slot?}}` | `{jobId}`；不可行返回 `-32006`（`data.missing`） |
+| `tool.redeem` | `{from:Select, to?:Select, dryRun?}` | `{dryRun, tool, toolType, maxDurability, damage, remainingDurability, durabilityPerUse, uses, unusedDurability, redeemed, source, destination, toCapacityLeft}` |
 | `job.status` | `{jobId}` | `{jobId, state, item, count, progress:{stepsDone,stepsTotal,currentStep?}, result?, error?}` |
 | `job.list` | `{}` | `{jobs:[...], activeJobId?}` |
 | `job.cancel` | `{jobId}` | `{cancelled}` |
@@ -176,9 +177,19 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 - `craft.plan.steps[]`：`{recipe, kind, crafts, durationTicks, consumes:[StackView], produces:[StackView]}`，依赖在前。
 - 执行是虚拟工作台（无需世界中有工作台方块）：普通容器 → 空闲机器输出 → 空闲机器输入取料，不碰运行中的机器；只支持 `kind:"vanilla"` 的工作台步骤。
 - 成品与多余中间产物投递到 `to`；若放不下则尝试其他普通容器，最后以掉落物形式掉在 `to` 位置。结果见 `job.status.result = {delivered, produced, leftoverDropped}`。
-- 只支持从 `CraftingManager` 可内省的有序/无序/矿物词典配方；使用耐久工具或会返还容器物品（例如桶、GT 工具）作为原料的配方以及自定义 `IRecipe` 会被跳过。
+- 只支持从 `CraftingManager` 可内省的有序/无序/矿物词典配方；自定义 `IRecipe` 会被跳过。配方输入中的工具/容器物品选项会逐个过滤：普通耐久工具或会返还容器物品的选项不会被规划消耗，矿物词典中可用的一次性工具（例如 GigaGramFab 一次性工具）会保留，因此带 GT 工具的常见工作台配方可以先用 `tool.redeem` 兑换出一次性工具再合成；没有可用一次性工具选项的配方仍会被跳过。
 - 不收集机器配方；机器的操作只有 `inspect`/`transfer`/`events`。
 - `job.status` 状态：`queued | running | done | failed | cancelled`；同一时间只有一个 job 运行，其余 FIFO 排队。`job.cancel` 对排队任务立即取消，对运行中任务在当前 tick 边界停止并尽力投递缓冲区内已有物品。
+
+### tool.redeem
+
+显式兑换：把一把普通 GT 工具按剩余耐久整把兑换成 GigaGramFab 一次性工具（`ggfab:gt.ggfab.d1`），不会在合成时自动发生。
+
+- `from` 必须精确选择一个槽位：`handle` + `slot`（机器槽还需要 `owner`，选择规则同 `Select`）；来源槽必须可提取。
+- `to` 可选，规则同物品 `Select`；省略时默认放回来源槽位所在容器（来源槽位优先，然后容器其余可插入槽位）。目标容量不足整批一次性工具时返回 `-32003` 且不修改任何槽位。
+- 支持 8 类 GT 工具及对应单次工具 meta：File(0, 每次合成损耗 400)、Wrench(1, 800)、Crowbar(2, 100)、WireCutter(3, 400)、HardHammer(4, 400)、SoftMallet(5, 800)、Screwdriver(6, 400)、Saw(7, 200)。`uses = (MaxDamage - Damage) / 每次合成损耗` 向下取整；不足一次合成的余量丢弃并在 `unusedDurability` 返回。每次兑换都会移除整把工具，不能只兑换一部分耐久。
+- 电动工具、`Unbreakable` 工具、没有 `GT.ToolStats` NBT 或没有对应一次性工具类型的 GT 工具返回 `-32002`；来源槽为空/不可提取、耐久不足一次合成、目标容量不足返回 `-32003`；参数/槽位选择非法返回 `-32602`；未知句柄返回 `-32000`。
+- `dryRun:true` 只模拟。实际执行时所有相关槽位写入是原子的，写入失败会回滚；返回 `redeemed`（一次性工具 StackView，`count = uses`）、`source` 槽位信息和 `destination` 句柄。
 
 ## 事件
 
@@ -437,7 +448,7 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 ## 错误码
 
 - 标准 JSON-RPC：`-32700` 解析错误、`-32600` 非法请求、`-32601` 方法不存在、`-32602` 参数错误、`-32603` 内部错误。
-- 业务码：`-32000` 未知句柄/网络/节点/CPU/范围起点、`-32001` 区块未加载/节点未加载、`-32002` 不支持（含调试命令未开启、`agentChat.enabled=false` 时的 `chat.*`、节点非样板供应器、部件字段/能力不支持）、`-32003` 状态不允许（含样板槽占用/无空槽/存储无法接收/合成提交失败/服务器未运行）、`-32004` 找不到（含未知配方/任务、样板槽为空、无空白样板）、`-32005` 合成目标物品查询歧义（`data` 为候选 StackView 数组）、`-32006` 合成不可行/失败、`-32099` 内部错误。
+- 业务码：`-32000` 未知句柄/网络/节点/CPU/范围起点、`-32001` 区块未加载/节点未加载、`-32002` 不支持（含调试命令未开启、`agentChat.enabled=false` 时的 `chat.*`、节点非样板供应器、部件字段/能力不支持、不可兑换的工具类型/电动或 Unbreakable 工具）、`-32003` 状态不允许（含样板槽占用/无空槽/存储无法接收/合成提交失败/服务器未运行、工具槽为空/不可提取/耐久不足或目标容量不足）、`-32004` 找不到（含未知配方/任务、样板槽为空、无空白样板）、`-32005` 合成目标物品查询歧义（`data` 为候选 StackView 数组）、`-32006` 合成不可行/失败、`-32099` 内部错误。
 
 ## v3 边界（调用方视角）
 

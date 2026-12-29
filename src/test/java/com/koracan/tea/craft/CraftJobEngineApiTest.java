@@ -98,6 +98,80 @@ public class CraftJobEngineApiTest {
         assertTrue(h.api.methods.containsKey("job.status"));
         assertTrue(h.api.methods.containsKey("job.list"));
         assertTrue(h.api.methods.containsKey("job.cancel"));
+        assertTrue(h.api.methods.containsKey("tool.redeem"));
+    }
+
+    private static JsonObject longTag(long value) {
+        JsonObject tag = new JsonObject();
+        tag.addProperty("type", "long");
+        tag.addProperty("value", Long.toString(value));
+        return tag;
+    }
+
+    private static com.koracan.tea.model.ItemStackData gtSaw(long maxDamage, long damage) {
+        JsonObject statsValue = new JsonObject();
+        statsValue.add("MaxDamage", longTag(maxDamage));
+        statsValue.add("Damage", longTag(damage));
+        JsonObject stats = new JsonObject();
+        stats.addProperty("type", "compound");
+        stats.add("value", statsValue);
+        JsonObject rootValue = new JsonObject();
+        rootValue.add("GT.ToolStats", stats);
+        JsonObject root = new JsonObject();
+        root.addProperty("type", "compound");
+        root.add("value", rootValue);
+        return new com.koracan.tea.model.ItemStackData(ToolRedemption.GT_TOOL_ITEM, 10, 1, "", root, "digest");
+    }
+
+    @Test
+    public void toolRedeemRpcConvertsToolAndValidatesParams() throws Exception {
+        final Harness h = new Harness(simpleCatalog("item:x", "item:z"));
+        h.chest.slot(2).stack = gtSaw(10000L, 1000L);
+        JsonObject params = new JsonObject();
+        JsonObject from = new JsonObject();
+        from.addProperty("handle", "c-chest");
+        from.addProperty("slot", 2);
+        params.add("from", from);
+        params.addProperty("dryRun", true);
+        JsonObject dry = h.call("tool.redeem", params);
+        assertTrue(
+            dry.get("dryRun")
+                .getAsBoolean());
+        assertEquals(
+            45,
+            dry.get("uses")
+                .getAsInt());
+        assertEquals(ToolRedemption.GT_TOOL_ITEM, h.chest.slot(2).stack.item);
+        params.remove("dryRun");
+        JsonObject done = h.call("tool.redeem", params);
+        assertFalse(
+            done.get("dryRun")
+                .getAsBoolean());
+        assertEquals(ToolRedemption.SINGLE_USE_TOOL_ITEM, h.chest.slot(2).stack.item);
+        assertEquals(45, h.chest.slot(2).stack.count);
+        JsonObject missingSlot = new JsonObject();
+        JsonObject badFrom = new JsonObject();
+        badFrom.addProperty("handle", "c-chest");
+        missingSlot.add("from", badFrom);
+        expectCode(-32602, new RunnableWithException() {
+
+            @Override
+            public void run() throws Exception {
+                h.call("tool.redeem", missingSlot);
+            }
+        });
+        JsonObject portParams = new JsonObject();
+        JsonObject portFrom = new JsonObject();
+        portFrom.addProperty("handle", "c-chest");
+        portFrom.addProperty("port", 0);
+        portParams.add("from", portFrom);
+        expectCode(-32602, new RunnableWithException() {
+
+            @Override
+            public void run() throws Exception {
+                h.call("tool.redeem", portParams);
+            }
+        });
     }
 
     @Test

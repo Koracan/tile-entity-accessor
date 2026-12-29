@@ -10,6 +10,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.koracan.tea.core.JsonParams;
+import com.koracan.tea.core.SlotSelector;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.EventSink;
@@ -57,6 +59,7 @@ public final class CraftJobEngine implements ApiModule {
     private final RecipePool pool;
     private final CraftPlanner planner;
     private final ItemDropSink dropSink;
+    private final ToolRedemptionService toolRedemption;
 
     private final LinkedHashMap<String, Job> jobs = new LinkedHashMap<String, Job>();
     private final List<Job> queue = new ArrayList<Job>();
@@ -78,6 +81,7 @@ public final class CraftJobEngine implements ApiModule {
         this.pool = pool;
         this.planner = planner == null ? new CraftPlanner() : planner;
         this.dropSink = dropSink == null ? new WorldItemDropSink() : dropSink;
+        this.toolRedemption = new ToolRedemptionService(this.gateway);
     }
 
     @Override
@@ -164,6 +168,13 @@ public final class CraftJobEngine implements ApiModule {
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handleJobCancel(params);
+            }
+        });
+        registry.register("tool.redeem", new RpcMethod() {
+
+            @Override
+            public Object invoke(JsonObject params, RpcContext ctx) {
+                return handleToolRedeem(params);
             }
         });
     }
@@ -373,6 +384,43 @@ public final class CraftJobEngine implements ApiModule {
         JsonObject out = new JsonObject();
         out.addProperty("cancelled", cancelled);
         return out;
+    }
+
+    JsonObject handleToolRedeem(JsonObject params) {
+        JsonObject p = params == null ? new JsonObject() : params;
+        SlotSelector from = parseToolSlotSelector(p, "from");
+        if (from.slot == null) {
+            throw JsonParams.invalid("parameter 'from.slot' is required for tool redemption");
+        }
+        SlotSelector to = JsonParams.has(p, "to") ? parseToolSlotSelector(p, "to") : null;
+        boolean dryRun = JsonParams.optionalBoolean(p, "dryRun", "dryRun", false);
+        try {
+            return toolRedemption.redeem(from, to, dryRun)
+                .toJson();
+        } catch (TeaException e) {
+            throw new RpcException(e.code, e.getMessage());
+        }
+    }
+
+    private static SlotSelector parseToolSlotSelector(JsonObject params, String key) {
+        JsonObject obj = JsonParams.requireObject(params, key, key);
+        String handle = JsonParams.requireNonEmptyString(obj, "handle", key + ".handle");
+        if (JsonParams.has(obj, "port")) {
+            throw JsonParams.invalid("parameter '" + key + ".port' is not supported for tool redemption");
+        }
+        Integer slot = JsonParams.optionalInt(obj, "slot", key + ".slot");
+        if (slot != null && slot.intValue() < 0) {
+            throw JsonParams.invalid("parameter '" + key + ".slot' must be >= 0");
+        }
+        String role = JsonParams.optionalString(obj, "role", key + ".role");
+        if (role != null && role.isEmpty()) {
+            throw JsonParams.invalid("parameter '" + key + ".role' must not be empty");
+        }
+        String owner = JsonParams.optionalString(obj, "owner", key + ".owner");
+        if (owner != null && owner.isEmpty()) {
+            throw JsonParams.invalid("parameter '" + key + ".owner' must not be empty");
+        }
+        return new SlotSelector(handle, slot, role, owner);
     }
 
     // ------------------------------------------------------------------

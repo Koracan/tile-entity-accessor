@@ -18,6 +18,11 @@ public interface SlotAccess {
     /** Maximum stack size for this slot. */
     int capacity();
 
+    /** Maximum stack size for this slot when it is empty (for example after removing its current item). */
+    default int emptyCapacity() {
+        return capacity();
+    }
+
     /** Whether the mod may put items into this slot. */
     boolean canInsert();
 

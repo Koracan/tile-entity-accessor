@@ -124,13 +124,20 @@ public final class VanillaRecipeSource implements RecipeCatalog {
     /** Adds one ingredient slot occurrence; null cells mean an empty shaped grid cell and are ignored. */
     private static boolean addCell(Object cell, List<Ingredient> inputs) {
         if (cell == null) return true;
-        // Recipes that use a tool/durable item or an item that returns a container item (GT saw/hammer/file
-        // crafting recipes, buckets, ...) are treated as guarded crafting recipes: in GTNH the tool is typically a
-        // catalyst whose durability is consumed instead of being consumed outright. The planner has no
-        // tool/durability concept, so skip these recipes instead of consuming the whole tool.
-        if (containsToolOrContainerItem(cell)) return false;
+        // A recipe cell may be a single stack (must be safely consumable) or an ore-dictionary/choice list (unsafe
+        // alternatives such as durable GT tools are filtered out, leaving consumable alternatives such as GigaGramFab
+        // single-use tools; if no safe alternative remains the whole recipe is skipped).
+        boolean single = !(cell instanceof List) && !(cell instanceof Object[]);
+        List<ItemStack> rawOptions = new ArrayList<ItemStack>();
+        if (!collectRawOptions(cell, rawOptions, single)) return false;
         LinkedHashMap<String, ItemPattern> options = new LinkedHashMap<String, ItemPattern>();
-        if (!collectOptions(cell, options)) return false;
+        for (ItemStack raw : rawOptions) {
+            if (raw == null) continue;
+            ItemStackData data = McItemCodec.fromStack(raw, true);
+            if (data == null) return false;
+            ItemPattern pattern = new ItemPattern(data.item, data.meta);
+            if (!options.containsKey(pattern.key())) options.put(pattern.key(), pattern);
+        }
         if (options.isEmpty()) return false;
         inputs.add(new Ingredient(new ArrayList<ItemPattern>(options.values()), 1));
         return true;
@@ -171,24 +178,27 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         }
     }
 
-    private static boolean collectOptions(Object value, LinkedHashMap<String, ItemPattern> out) {
+    /**
+     * Collects usable consumable stacks from a recipe cell. When {@code rejectUnsafe} is true a tool/container stack
+     * fails the cell; otherwise such alternatives are filtered out and remaining safe alternatives are kept.
+     */
+    static boolean collectRawOptions(Object value, List<ItemStack> out, boolean rejectUnsafe) {
         if (value == null) return true;
         if (value instanceof ItemStack) {
-            ItemStackData data = McItemCodec.fromStack((ItemStack) value, true);
-            if (data == null) return false;
-            ItemPattern pattern = new ItemPattern(data.item, data.meta);
-            if (!out.containsKey(pattern.key())) out.put(pattern.key(), pattern);
+            ItemStack stack = (ItemStack) value;
+            if (isToolOrContainerItem(stack)) return !rejectUnsafe;
+            out.add(stack);
             return true;
         }
         if (value instanceof List) {
             for (Object child : (List<?>) value) {
-                if (!collectOptions(child, out)) return false;
+                if (!collectRawOptions(child, out, false)) return false;
             }
             return true;
         }
         if (value instanceof Object[]) {
             for (Object child : (Object[]) value) {
-                if (!collectOptions(child, out)) return false;
+                if (!collectRawOptions(child, out, false)) return false;
             }
             return true;
         }
@@ -201,15 +211,15 @@ public final class VanillaRecipeSource implements RecipeCatalog {
             }
             if (ores == null) return false;
             for (ItemStack ore : ores) {
-                if (!collectOptions(ore, out)) return false;
+                if (!collectRawOptions(ore, out, false)) return false;
             }
             return true;
         }
         if (value instanceof Item) {
-            return collectOptions(new ItemStack((Item) value), out);
+            return collectRawOptions(new ItemStack((Item) value), out, rejectUnsafe);
         }
         if (value instanceof Block) {
-            return collectOptions(new ItemStack((Block) value), out);
+            return collectRawOptions(new ItemStack((Block) value), out, rejectUnsafe);
         }
         return false;
     }
