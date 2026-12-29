@@ -1,6 +1,6 @@
 ---
 name: bea
-description: 通过 bea（Block Entity Accessor）控制 Minecraft/GTNH 服务器：查询与检查容器/机器、搬运物品和流体、AE 存储与合成、样板与部件配置、等待事件，以及向 Minecraft 公共聊天发送或领取消息。当玩家要求查看/整理/搬运/合成服务器物品、处理 AE 网络，或需要回复 Minecraft 公共聊天时使用。
+description: Use when the user asks about or wants to inspect, transfer, craft, or configure items, fluids, machines, or AE2 networks on a GTNH / Minecraft server managed by bea (Block Entity Accessor).
 ---
 
 # bea（Minecraft 服务器控制）
