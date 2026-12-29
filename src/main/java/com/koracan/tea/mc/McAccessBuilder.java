@@ -41,6 +41,7 @@ import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.common.tileentities.machines.multi.MTECokeOven;
+import gtPlusPlus.xmod.gregtech.api.metatileentity.implementations.base.MTESteamMultiBlockBase;
 
 /** Builds live {@link ContainerAccess} views from Minecraft/GT tile entities. Tick thread only. */
 final class McAccessBuilder {
@@ -265,6 +266,38 @@ final class McAccessBuilder {
             }
         }
 
+        if (mb instanceof MTESteamMultiBlockBase) {
+            MTESteamMultiBlockBase<?> steam = (MTESteamMultiBlockBase<?>) mb;
+            int steamInputBusIndex = 0;
+            if (steam.mSteamInputs != null) {
+                for (MTEHatchInputBus bus : steam.mSteamInputs) {
+                    if (bus == null) continue;
+                    addBusSlots(parts, slots, pos.dim, bus, steamInputBusIndex, true);
+                    steamInputBusIndex++;
+                }
+            }
+            int steamInputHatchIndex = 0;
+            if (steam.mSteamInputFluids != null) {
+                for (MTEHatch hatch : steam.mSteamInputFluids) {
+                    if (hatch == null) continue;
+                    String hHandle = hatchHandle(pos, hatch);
+                    if (hHandle == null) continue;
+                    addPartIfMissing(parts, new PartInfo(hHandle, gtName(hatch), "hatch"));
+                    McMteFluidPorts
+                        .appendMtePorts(fluidPorts, hHandle, Roles.INPUT, "input hatch " + steamInputHatchIndex, hatch);
+                    steamInputHatchIndex++;
+                }
+            }
+            int steamOutputBusIndex = 0;
+            if (steam.mSteamOutputs != null) {
+                for (MTEHatchOutputBus bus : steam.mSteamOutputs) {
+                    if (bus == null) continue;
+                    addBusSlots(parts, slots, pos.dim, bus, steamOutputBusIndex, false);
+                    steamOutputBusIndex++;
+                }
+            }
+        }
+
         if (mb instanceof MTECokeOven) {
             int hatchIndex = 0;
             for (MTEHatchCokeOven hatch : cokeOvenHatches((MTECokeOven) mb)) {
@@ -472,6 +505,14 @@ final class McAccessBuilder {
             if (mb.mOutputHatches != null) {
                 for (MTEHatchOutput hatch : mb.mOutputHatches) {
                     if (hatch != null) addFluid(fluids, hatch.getFluid(), hatch.getCapacity());
+                }
+            }
+            if (mb instanceof MTESteamMultiBlockBase) {
+                MTESteamMultiBlockBase<?> steam = (MTESteamMultiBlockBase<?>) mb;
+                if (steam.mSteamInputFluids != null) {
+                    for (MTEHatch hatch : steam.mSteamInputFluids) {
+                        if (hatch != null) addFluid(fluids, hatch.getFluid(), hatch.getCapacity());
+                    }
                 }
             }
         }
