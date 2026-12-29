@@ -253,11 +253,19 @@ function resolveConfig(parsed, secrets) {
   const env = process.env;
   const config = {};
 
+  let jsonCfgError;
+  const applyJson = (json) => {
+    try {
+      applyJsonConfig(config, json, secrets);
+    } catch (error) {
+      if (!jsonCfgError) jsonCfgError = error;
+    }
+  };
   const homeConfig = readJsonConfig(path.join(os.homedir(), '.bea.json'), false);
-  applyJsonConfig(config, homeConfig, secrets);
+  applyJson(homeConfig);
 
   const cwdConfig = readJsonConfig(path.resolve(process.cwd(), '.bea.json'), false);
-  applyJsonConfig(config, cwdConfig, secrets);
+  applyJson(cwdConfig);
 
   const cfgPath = flags.cfg !== undefined ? flags.cfg : (env.BEA_CFG || '');
   if (cfgPath) {
@@ -284,6 +292,7 @@ function resolveConfig(parsed, secrets) {
 
   const rawUrl = config.url || DEFAULT_URL;
   const token = config.token || '';
+  if (!token && jsonCfgError) throw jsonCfgError;
   if (token) secrets.add(token);
   let url;
   try {
