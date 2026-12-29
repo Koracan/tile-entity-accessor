@@ -37,6 +37,7 @@ const USAGE = [
   'Config precedence (per field): --url/--token > BEA_WS_URL/BEA_TOKEN >',
   '  --cfg/BEA_CFG > ./.bea.json > ~/.bea.json > default URL.',
   'JSON config: {"url":"ws://127.0.0.1:25580/","token":"..."}',
+  '             or {"url":"...","cfg":"path/to/bea.cfg"} (reads S:token=...)',
   '',
   'Output: result JSON on stdout; errors as {"code","message","data"} JSON on stderr, exit 1.',
   'The token is never written to output or logs.',
@@ -153,6 +154,13 @@ function readJsonConfig(file, required) {
     }
     if (parsed.token) out.token = parsed.token;
   }
+  const cfg = parsed.cfg !== undefined ? parsed.cfg : parsed.cfgPath;
+  if (cfg !== undefined) {
+    if (typeof cfg !== 'string' || !cfg.trim()) {
+      throw new CliError('E_CONFIG', 'config "cfg" must be a non-empty path: ' + file, { path: file });
+    }
+    out.cfg = path.resolve(path.dirname(file), cfg);
+  }
   return out;
 }
 
@@ -182,6 +190,19 @@ function mergeConfig(target, source) {
   if (!source) return;
   if (typeof source.url === 'string' && source.url) target.url = source.url;
   if (typeof source.token === 'string' && source.token) target.token = source.token;
+}
+
+function applyJsonConfig(target, json, secrets) {
+  if (!json) return;
+  if (json.cfg) {
+    const fromCfg = readBeaCfg(json.cfg);
+    if (fromCfg.token) {
+      secrets.add(fromCfg.token);
+      target.token = fromCfg.token;
+    }
+  }
+  if (json.token) secrets.add(json.token);
+  mergeConfig(target, json);
 }
 
 function redactString(text, secrets) {
@@ -233,12 +254,10 @@ function resolveConfig(parsed, secrets) {
   const config = {};
 
   const homeConfig = readJsonConfig(path.join(os.homedir(), '.bea.json'), false);
-  if (homeConfig && homeConfig.token) secrets.add(homeConfig.token);
-  mergeConfig(config, homeConfig);
+  applyJsonConfig(config, homeConfig, secrets);
 
   const cwdConfig = readJsonConfig(path.resolve(process.cwd(), '.bea.json'), false);
-  if (cwdConfig && cwdConfig.token) secrets.add(cwdConfig.token);
-  mergeConfig(config, cwdConfig);
+  applyJsonConfig(config, cwdConfig, secrets);
 
   const cfgPath = flags.cfg !== undefined ? flags.cfg : (env.BEA_CFG || '');
   if (cfgPath) {
