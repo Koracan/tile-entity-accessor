@@ -29,6 +29,9 @@ agentChat {
 debug {
     B:enableTestCommands=false
 }
+itemNames {
+    S:itemPanelCsv=itempanel.csv
+}
 server {
     B:auditLog=true
     S:bindAddress=127.0.0.1
@@ -49,6 +52,7 @@ server {
 - `agentChat.leaseTicks`：`chat.next` 返回给某连接的消息租约 tick 数，默认 600；未 `ack` 到期后回到队列。
 - `agentChat.replyChunkLength`：`chat.send` 每行切块的最大字符数，默认 400。
 - `agentChat.maxMessageLength`：`/teabot` 单条消息最大字符数，默认 512；超长拒绝并给发送者错误反馈。
+- `itemNames.itemPanelCsv`：NEI 物品面板 CSV 路径，相对服务端 `config/` 目录解析（也可写绝对路径），默认 `itempanel.csv`；留空禁用中文物品名索引。
 
 安装后启动日志应出现：
 
@@ -73,6 +77,26 @@ Tile Entity Accessor control server listening on 127.0.0.1:25580
 - 收藏顺序就是同一产出多条配方时的候选优先级。
 - 无法解析的旧 id 会保留在文件里并在 `recipe.pool.list` 的 `unresolved` 中报告，不影响其余配方。
 - 详细流程和接口见 [protocol.md](protocol.md)。
+
+## 中文物品名（NEI 物品面板转储）
+
+tea 用 NEI 物品面板转储的 `itempanel.csv` 建立中文物品名索引；该 CSV 是唯一词典来源，**不**合并语言文件或其它来源，也**不**进仓库。没有这个文件时仍可使用注册名和英文显示名，`items.resolve` 返回 `-32002`。
+
+生成步骤（在安装了 GTNH 2.9.3 中文语言包的客户端上）：
+
+1. 启动客户端，确认语言为简体中文且 NEI 物品面板已完整加载（能按 `F3+T` 重载语言后再次确认）。
+2. 在 NEI 物品面板打开选项菜单，进入“工具 → 数据存储 → 物品面板”（英文为 `Tools → Dump → Item Panel`）。
+3. 将导出模式选为 **CSV**，点击导出；文件写入客户端实例的 `dumps/itempanel.csv`，例如：
+
+   ```text
+   .minecraft/versions/GT New Horizons 2.9.3/dumps/itempanel.csv
+   ```
+
+4. 把这个文件复制到服务端 `config/itempanel.csv`（或在 `tea.cfg` 的 `itemNames.itemPanelCsv` 指定路径），重启服务器。启动日志出现 `Loaded <N> item panel entries from ...` 表示加载成功。
+
+CSV 需要包含表头 `Item Name,Item ID,Item meta,Has NBT,Display Name`，其中 `Display Name` 为中文显示名。整合包或语言包更新后应重新导出并替换该文件。
+
+Agent 可调用 `items.resolve` 用中文、注册名查询候选；`search`/`transfer`/`ae.storage.list`/`recipe.find`/`craft.plan` 等查询串以及 AE `ResourceSpec` 的 `item` 也接受中文名（歧义时 `ResourceSpec` 返回 `-32005` 和候选，需要先解析或确认）。
 
 ## 调试/测试命令（需 `enableTestCommands=true`）
 

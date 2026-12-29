@@ -124,10 +124,11 @@ public final class VanillaRecipeSource implements RecipeCatalog {
     /** Adds one ingredient slot occurrence; null cells mean an empty shaped grid cell and are ignored. */
     private static boolean addCell(Object cell, List<Ingredient> inputs) {
         if (cell == null) return true;
-        // Recipes that use a tool/durable item (GT saw/ hammer/ file crafting recipes, armor dyeing, ...) are treated
-        // as guarded crafting recipes: in GTNH the tool is typically a catalyst whose durability is consumed. The
-        // planner has no tool/durability concept in v1, so skip these recipes instead of trying to craft the tool.
-        if (containsDamageable(cell)) return false;
+        // Recipes that use a tool/durable item or an item that returns a container item (GT saw/hammer/file
+        // crafting recipes, buckets, ...) are treated as guarded crafting recipes: in GTNH the tool is typically a
+        // catalyst whose durability is consumed instead of being consumed outright. The planner has no
+        // tool/durability concept, so skip these recipes instead of consuming the whole tool.
+        if (containsToolOrContainerItem(cell)) return false;
         LinkedHashMap<String, ItemPattern> options = new LinkedHashMap<String, ItemPattern>();
         if (!collectOptions(cell, options)) return false;
         if (options.isEmpty()) return false;
@@ -135,26 +136,39 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         return true;
     }
 
-    private static boolean containsDamageable(Object value) {
+    static boolean containsToolOrContainerItem(Object value) {
         if (value == null) return false;
         if (value instanceof ItemStack) {
-            ItemStack stack = (ItemStack) value;
-            return stack.getItem() != null && stack.getItem()
-                .isDamageable();
+            return isToolOrContainerItem((ItemStack) value);
         }
         if (value instanceof List) {
             for (Object child : (List<?>) value) {
-                if (containsDamageable(child)) return true;
+                if (containsToolOrContainerItem(child)) return true;
             }
             return false;
         }
         if (value instanceof Object[]) {
             for (Object child : (Object[]) value) {
-                if (containsDamageable(child)) return true;
+                if (containsToolOrContainerItem(child)) return true;
             }
             return false;
         }
         return false;
+    }
+
+    static boolean isToolOrContainerItem(ItemStack stack) {
+        if (stack == null) return false;
+        Item item = stack.getItem();
+        if (item == null) return false;
+        try {
+            if (item.isDamageable()) return true;
+            // GT and other modded tools store durability in NBT/meta and rely on Forge's container-item hook to
+            // return a damaged copy; Item.isDamageable() is false for them (for example any item with subtypes).
+            return item.hasContainerItem(stack);
+        } catch (Throwable t) {
+            // Unknown broken item: be conservative and treat the recipe as guarded instead of eating a tool.
+            return true;
+        }
     }
 
     private static boolean collectOptions(Object value, LinkedHashMap<String, ItemPattern> out) {

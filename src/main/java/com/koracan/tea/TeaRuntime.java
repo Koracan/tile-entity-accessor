@@ -10,6 +10,7 @@ import com.koracan.tea.ae.patterns.AePatternsApi;
 import com.koracan.tea.ae.storage.AeStorageApi;
 import com.koracan.tea.chat.ChatService;
 import com.koracan.tea.core.ContainerApi;
+import com.koracan.tea.core.ItemApi;
 import com.koracan.tea.craft.CraftJobEngine;
 import com.koracan.tea.craft.RecipeCatalog;
 import com.koracan.tea.craft.RecipePool;
@@ -19,6 +20,7 @@ import com.koracan.tea.events.EventService;
 import com.koracan.tea.events.MachineWatcher;
 import com.koracan.tea.mc.DebugApi;
 import com.koracan.tea.mc.McWorldGateway;
+import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.rpc.RpcDispatcher;
 import com.koracan.tea.rpc.ServerTickQueue;
 import com.koracan.tea.rpc.SessionApi;
@@ -49,6 +51,7 @@ public final class TeaRuntime {
     private final WebSocketRpcServer rpcServer;
 
     private TeaRuntime() {
+        ItemNameIndex.install(loadItemNameIndex());
         this.tickQueue = new ServerTickQueue();
         this.dispatcher = new RpcDispatcher(tickQueue);
         this.gateway = new McWorldGateway();
@@ -76,6 +79,7 @@ public final class TeaRuntime {
         dispatcher.registerModule(eventService);
         dispatcher.registerModule(chatService);
         dispatcher.registerModule(new ContainerApi(gateway));
+        dispatcher.registerModule(new ItemApi());
         dispatcher.registerModule(craftEngine);
         dispatcher.registerModule(aeApi);
         dispatcher.registerModule(aeStorageApi);
@@ -105,6 +109,7 @@ public final class TeaRuntime {
         }
         TeaRuntime runtime = current;
         current = null;
+        ItemNameIndex.install(null);
         try {
             runtime.rpcServer.stop();
         } catch (Exception e) {
@@ -132,5 +137,33 @@ public final class TeaRuntime {
 
     public ChatService chatService() {
         return chatService;
+    }
+
+    private static ItemNameIndex loadItemNameIndex() {
+        String configured = TeaConfig.itemPanelCsv;
+        if (configured == null || configured.trim()
+            .isEmpty()) {
+            TeaMod.LOG.info("Item panel CSV disabled (itemNames.itemPanelCsv is empty)");
+            return ItemNameIndex.empty();
+        }
+        File file = new File(configured.trim());
+        if (!file.isAbsolute() && TeaMod.configDirectory() != null) {
+            file = new File(TeaMod.configDirectory(), configured.trim());
+        }
+        if (!file.isFile()) {
+            TeaMod.LOG.info("Item panel CSV not found at {}; Chinese item name queries disabled", file.getPath());
+            return ItemNameIndex.empty();
+        }
+        try {
+            ItemNameIndex index = ItemNameIndex.load(file);
+            TeaMod.LOG.info("Loaded {} item panel entries from {}", Integer.valueOf(index.size()), file.getPath());
+            return index;
+        } catch (Exception e) {
+            TeaMod.LOG.warn(
+                "Could not load item panel CSV {}: {}; Chinese item name queries disabled",
+                file.getPath(),
+                e.getMessage());
+            return ItemNameIndex.empty();
+        }
     }
 }

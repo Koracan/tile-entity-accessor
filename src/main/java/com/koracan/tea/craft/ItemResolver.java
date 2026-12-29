@@ -7,6 +7,7 @@ import java.util.List;
 
 import com.google.gson.JsonArray;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.rpc.RpcException;
@@ -72,6 +73,10 @@ public final class ItemResolver {
         }
         if (!stack.display.isEmpty() && stack.display.toLowerCase()
             .equals(q)) {
+            return 2;
+        }
+        if (ItemNameIndex.current()
+            .matchesExactDisplay(stack.item, stack.meta, query)) {
             return 2;
         }
         return 1;

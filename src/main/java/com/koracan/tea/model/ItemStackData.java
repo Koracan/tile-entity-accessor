@@ -42,6 +42,9 @@ public final class ItemStackData {
         if (meta != 0) o.addProperty("meta", meta);
         o.addProperty("count", count);
         if (!display.isEmpty()) o.addProperty("display", display);
+        String displayZh = ItemNameIndex.current()
+            .displayZhFor(item, meta, nbt != null || (nbtDigest != null && !nbtDigest.isEmpty()));
+        if (!displayZh.isEmpty()) o.addProperty("displayZh", displayZh);
         if (nbt != null) {
             if (includeNbt) o.add("nbt", nbt);
             if (!nbtDigest.isEmpty()) o.addProperty("nbtDigest", nbtDigest);

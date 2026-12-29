@@ -19,6 +19,8 @@ public final class ItemQuery {
             .equals(q)) return true;
         String d = stack.display.toLowerCase();
         if (!d.isEmpty() && (d.equals(q) || d.contains(q))) return true;
+        if (ItemNameIndex.current()
+            .matchesDisplay(stack.item, stack.meta, query)) return true;
         return false;
     }
 }

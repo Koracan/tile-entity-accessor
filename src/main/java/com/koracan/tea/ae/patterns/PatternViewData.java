@@ -9,6 +9,7 @@ import java.util.Locale;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.ae.AeStoredResource;
+import com.koracan.tea.model.ItemNameIndex;
 
 /** Decoded, condensed view of one encoded pattern stored in a provider slot. */
 public final class PatternViewData {
@@ -75,7 +76,9 @@ public final class PatternViewData {
             if (name.contains(q)) return true;
             if ((name + "@" + resource.item.meta).contains(q)) return true;
             String display = resource.item.display == null ? "" : resource.item.display.toLowerCase(Locale.ROOT);
-            return !display.isEmpty() && display.contains(q);
+            if (!display.isEmpty() && display.contains(q)) return true;
+            return ItemNameIndex.current()
+                .matchesDisplay(resource.item.item, resource.item.meta, query);
         }
         if (resource.isFluid() && resource.fluid != null) {
             String name = resource.fluid.fluid == null ? "" : resource.fluid.fluid.toLowerCase(Locale.ROOT);

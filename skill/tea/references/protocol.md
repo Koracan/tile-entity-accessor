@@ -26,10 +26,10 @@
 
 `search`/`inspect`/`transfer` 返回的世界物品沿用 v1 形状（**没有** `kind` 字段）：
 
-`{item:"minecraft:coal", meta?, count, display?, nbtDigest?, nbt?}`
+`{item:"minecraft:coal", meta?, count, display?, displayZh?, nbtDigest?, nbt?}`
 
-- `meta` 为 0 时省略；`nbt` 仅在相应方法要求/传入 `nbt:true` 时返回；`nbtDigest` 是规范化 NBT JSON 的摘要，仅在物品有 NBT 时出现。
-- 物品查询串（搜索/搬运过滤）：匹配注册名、`注册名@meta` 精确，或显示名精确/包含（均不区分大小写）。
+- `meta` 为 0 时省略；`display` 为服务端英文显示名；`displayZh` 仅在服务端加载了 `itempanel.csv` 且该物品身份有唯一中文名时出现；`nbt` 仅在相应方法要求/传入 `nbt:true` 时返回；`nbtDigest` 是规范化 NBT JSON 的摘要，仅在物品有 NBT 时出现。
+- 物品查询串（搜索/搬运过滤）：匹配注册名、`注册名@meta` 精确，或英文显示名/CSV 中文显示名精确与包含（忽略大小写、全角半角差异和空白）。
 - 流体查询串：匹配 Forge 流体名精确，或显示名包含（不区分大小写）。
 
 ### AE 统一资源视图
@@ -42,12 +42,14 @@
   - 流体：`{kind:"fluid", fluid}`。
   - 对物品，省略 `nbtDigest` 或给空串时匹配无 NBT 变体（不是歧义错误）。
 - **ResourceSpec**（输入，如样板/过滤槽/合成目标）：ResourceStack 形状但 `count`/`amount` 可省略（默认 1）。物品用 `count`；流体优先用 `amount`，也接受 `count` 作为别名。物品 NBT 只能用类型化 JSON 对象 `nbt` 给出；只给非空 `nbtDigest` 无法重建物品栈，返回 `-32602`。省略 `kind` 时可由唯一出现的 `item`/`fluid` 推断类型。
+- **物品名索引**：服务端加载 `config/itempanel.csv`（NEI 物品面板 CSV；配置项 `itemNames.itemPanelCsv`）后，`ResourceSpec`/`ResourceKey` 的 `item` 除注册名外也接受 CSV 中文名或注册名查询；若解析出多个不同 `item`/`meta` 候选，返回 `-32005` 且 `data` 为候选数组；省略 `meta` 时使用唯一候选的 meta，显式给出 `meta` 时按该 meta 过滤候选。
 
 ## 方法总览
 
 | 方法 | 参数 | 返回 |
 | --- | --- | --- |
 | `session.info` | `{}` | `{modVersion, protocolVersion:3, port, gameTime, connections}` |
+| `items.resolve` | `{query, limit?=50(最大200), cursor?}` | `{query, candidates:[{item, meta?, displayZh, hasNbt?, match}], total, nextCursor?}` |
 | `search` | `{kind?, dim?, box?:{min,max}, item?, name?, summary?, limit?=50(最大200), cursor?}` | `{results:[{handle,kind,name,pos,machine?,matches?,items?}], nextCursor?}` |
 | `inspect` | `{handle, nbt?}` | `{handle, kind, name, pos, machine?, parts, slots, fluidPorts}` |
 | `transfer` | `{from:Select, to:Select, item?, fluid?, count?\|"max", dryRun?}` | 物品：`{moved,dryRun,items,toCapacityLeft}`；流体：`{moved,dryRun,fluid,toCapacityLeft}` |
@@ -90,6 +92,27 @@
 | `ae.part.update` | `{node, settings?, priority?, filterSlots?, oreFilter?, levelEmitter?}` | 与 `ae.part.get` 相同形状 |
 | `debug.command` | `{command}`（仅 `tea debug ...` / `teadebug ...`） | `{command, result, lines:[...]}`；需 `enableTestCommands` |
 | `debug.stop` | `{}` | `{stopping:true}`；需 `enableTestCommands` |
+
+### items.resolve
+
+用物品名索引解析物品查询串，按精确注册名/`注册名@meta`、中文名精确、中文名前缀、中文名包含的优先级返回候选，适合 Agent 在搜索或操作前确认标准物品规格。候选的 `match` 为 `item`、`exact`、`prefix` 或 `contains`；`meta` 为 0 时省略；`hasNbt` 仅在 CSV 对应行为 `true` 时出现（表示该显示名属于 NBT 变体，CSV 不包含 NBT 内容）。索引未加载时返回 `-32002`；`query` 为空、`limit`/`cursor` 非法返回 `-32602`。
+
+返回示例：
+
+```json
+{
+  "query": "钢锭",
+  "candidates": [
+    {"item": "gregtech:gt.metaitem.01", "meta": 11305, "displayZh": "钢锭", "match": "exact"},
+    {"item": "Botania:manaResource", "displayZh": "魔力钢锭", "match": "contains"}
+  ],
+  "total": 2
+}
+```
+
+### `displayZh` 与中文查询
+
+物品 JSON（世界 `StackView`、AE `ResourceStack`、配方/合成结果中的物品）在索引加载且中文名唯一时带 `displayZh`。`search` 的 `item`、`transfer` 的 `item`、`ae.storage.list` 的 `query`、`ae.patterns.list` 的 `query`、`recipe.find`/`craft.plan`/`craft.order` 的 `item` 都可直接使用中文名；写操作或 `ResourceSpec` 遇到多个候选时先按 `-32005` 的候选或 `items.resolve` 消歧，不要猜测。
 
 ## 容器、机器与流体
 
@@ -153,7 +176,7 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 - `craft.plan.steps[]`：`{recipe, kind, crafts, durationTicks, consumes:[StackView], produces:[StackView]}`，依赖在前。
 - 执行是虚拟工作台（无需世界中有工作台方块）：普通容器 → 空闲机器输出 → 空闲机器输入取料，不碰运行中的机器；只支持 `kind:"vanilla"` 的工作台步骤。
 - 成品与多余中间产物投递到 `to`；若放不下则尝试其他普通容器，最后以掉落物形式掉在 `to` 位置。结果见 `job.status.result = {delivered, produced, leftoverDropped}`。
-- 只支持从 `CraftingManager` 可内省的有序/无序/矿物词典配方；带耐久工具作为原料的配方以及自定义 `IRecipe` 会被跳过。
+- 只支持从 `CraftingManager` 可内省的有序/无序/矿物词典配方；使用耐久工具或会返还容器物品（例如桶、GT 工具）作为原料的配方以及自定义 `IRecipe` 会被跳过。
 - 不收集机器配方；机器的操作只有 `inspect`/`transfer`/`events`。
 - `job.status` 状态：`queued | running | done | failed | cancelled`；同一时间只有一个 job 运行，其余 FIFO 排队。`job.cancel` 对排队任务立即取消，对运行中任务在当前 tick 边界停止并尽力投递缓冲区内已有物品。
 

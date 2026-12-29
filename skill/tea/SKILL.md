@@ -36,6 +36,7 @@ node skill/tea/scripts/tea.mjs info
 
 # 调用任意方法：参数为内联 JSON、@文件，或 - 从 stdin 读取；省略参数时为 {}
 node skill/tea/scripts/tea.mjs call search '{"kind":"container","limit":20}'
+node skill/tea/scripts/tea.mjs call items.resolve '{"query":"钢锭"}'
 node skill/tea/scripts/tea.mjs call transfer @params.json
 echo '{"handle":"c-0123456789abcdef"}' | node skill/tea/scripts/tea.mjs call inspect -
 
@@ -52,9 +53,19 @@ node skill/tea/scripts/tea.mjs wait --types ae.craft.state --handles n-012345678
 
 ## 常见流程
 
+### 0. 中文物品名解析
+
+玩家用中文说物品名时，**不要猜英文名**。服务端加载了 `config/itempanel.csv` 时：
+
+1. 先调用 `items.resolve {"query":"<中文名或别名>"}`，从 `candidates` 中找标准规格（`item`、`meta`、`displayZh`、`hasNbt`）；多个候选时列出中文名/物品 ID 向玩家确认，或结合所在容器/AE 存储/配方结果选择。
+2. 也可以直接把中文名传给 `search.item`、`transfer.item`、`ae.storage.list.query`、`ae.patterns.list.query`、`recipe.find.item`、`craft.plan/order.item`；只要返回中包含 `displayZh` 就可以用它向玩家核对。
+3. AE/样板/部件过滤的 `ResourceSpec`/`ResourceKey` 也接受中文 `item`，但出现多个候选时会返回 `-32005` 且 `data` 是候选数组，此时先用 `items.resolve` 消歧或让玩家选择。
+4. 若 `items.resolve` 返回 `-32002`，说明服务端未加载 `itempanel.csv`（见服务端文档），此时退回使用注册名/英文名搜索并向调用方说明。
+5. 候选带 `"hasNbt":true` 表示该中文名对应 NBT 变体，CSV 不含 NBT 内容；优先从容器/AE 的实际物品或 `ae.storage.list {"query":"..."}` 结果中取 `nbtDigest`/完整资源，再执行操作。
+
 ### 1. 搜索 → 检查 → dryRun 搬运
 
-1. 用 `search` 找句柄：按 `kind`（`container|chest|machine|multiblock|fluid|any`）、`box`、`item`、`name`、`summary` 过滤，注意 `limit`/`cursor` 分页。结果给出 `handle`、`kind`、`name`、`pos` 等。
+1. 用 `search` 找句柄：按 `kind`（`container|chest|machine|multiblock|fluid|any`）、`box`、`item`（支持中文名）、`name`、`summary` 过滤，注意 `limit`/`cursor` 分页。结果给出 `handle`、`kind`、`name`、`pos` 等。
 2. 用 `inspect {"handle":"..."}` 查看 `slots`、`fluidPorts`、`parts`、`machine`。机器/多方块物品搬运必须显式指定 `role:"input"` 或 `"output"`（不能指定 `slot`）；流体用 `port`（来自 `fluidPorts[].index`）或 `role`。
 3. 先 `transfer` 带 `"dryRun":true`（物品或流体二选一，`count` 为正整数或 `"max"`，省略即尽量多），检查 `moved`、`items`/`fluid`、`toCapacityLeft` 是否符合预期。
 4. 确认后对**同一参数**把 `"dryRun":false`（或省略）再执行一次完成搬运。
@@ -95,6 +106,7 @@ node skill/tea/scripts/tea.mjs wait --types ae.craft.state --handles n-012345678
 
 - **token = 全部权限**：服务端每次请求都写审计日志。永不打印、复述或发送 token；CLI 已做输出脱敏，但仍不要在命令文本/文件中传播它。
 - **先检查再改动**：任何世界或网络变更（`transfer`、`ae.storage.extract/inject`、样板/部件写入、合成下单）前先 `inspect`/查询确认句柄与资源，支持 `dryRun` 的操作先 dryRun。句柄由位置/UUID 派生，不要编造或跨维度猜测句柄。
+- **不要猜英文物品名**：玩家说中文物品名时先用 `items.resolve` 或直接中文查询；多个候选先确认，不要按英文翻译猜测注册名。
 - **不要调用 `debug.*`**（`debug.command` / `debug.stop`）：它们会改世界、推进机器或关闭服务器，仅用于显式测试服务器；正常玩家请求只用正常 RPC。
 - **只对已加载区块生效**：tea 不会加载区块；`-32000` 未知句柄/对象、`-32001` 区块或节点未加载是常见结果。不要用调试命令强制加载来绕过。
 - 所有方法在服务端 tick 线程执行，阻塞调用（`events.poll`、`ae.craft.plan/order`、合成计划）可能耗时数秒；给 `--timeout-ms` 留足时间。工作台合成任务串行；`transfer` 是原子的，`moved:0` 正常。

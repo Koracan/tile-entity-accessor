@@ -19,6 +19,7 @@ public class TeaConfig {
     public static int agentChatLeaseTicks = 600;
     public static int agentChatReplyChunkLength = 400;
     public static int agentChatMaxMessageLength = 512;
+    public static String itemPanelCsv = "itempanel.csv";
 
     private static String randomToken() {
         byte[] bytes = new byte[24];
@@ -100,6 +101,12 @@ public class TeaConfig {
             1,
             10000,
             "Maximum characters accepted from a player message");
+        itemPanelCsv = configuration.getString(
+            "itemPanelCsv",
+            "itemNames",
+            itemPanelCsv,
+            "Path to the NEI Item Panel CSV dump, relative to the server config directory (absolute paths allowed). Empty disables localized item names.");
+        if (itemPanelCsv == null) itemPanelCsv = "";
 
         if (configuration.hasChanged()) {
             configuration.save();
