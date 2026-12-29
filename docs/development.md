@@ -18,7 +18,7 @@ scripts/gradle build           # spotlessCheck + test + reobfJar -> build/libs/t
 
 Forge 1.7.10 不支持安全热替换 mod 类：Java 代码改动仍需要一次重建 + 重启常驻测试服。除此之外的所有迭代（脚本、断言、配方池、世界状态、事件和 RPC 调用）都在常驻服务器上完成，不需要重启。
 
-前置条件：GTNH 2.9.3 测试服务端已解压在 `.tmp/server`（已配置端口 25665、离线模式、测试存档 `TestWorld`、`enableTestCommands=true`）。测试服**不能**使用正式服的 25565 端口；控制端口固定为 25580。
+前置条件：GTNH 2.9.3 测试服务端已解压在 `.tmp/server`（已配置端口 25665、离线模式、测试存档 `TestWorld`、`enableTestCommands=true`）。测试服**不能**使用正式服的 25565 端口；控制端口固定为 25581（与正式服默认的 25580 分开）；检测到控制端口或游戏端口被占用时启动会立即报错退出，不会挂起等待。
 
 ### 1. 启动/管理常驻测试服
 

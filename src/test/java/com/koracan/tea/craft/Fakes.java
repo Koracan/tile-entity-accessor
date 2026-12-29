@@ -310,8 +310,18 @@ final class Fakes {
         }
 
         @Override
+        public List<RecipeDef> recipesUsing(ItemStackData target) {
+            return index.recipesUsing(target);
+        }
+
+        @Override
         public java.util.Collection<ItemStackData> knownItems() {
             return index.knownItems();
+        }
+
+        @Override
+        public java.util.Collection<ItemStackData> knownInputItems() {
+            return index.knownInputItems();
         }
 
         @Override

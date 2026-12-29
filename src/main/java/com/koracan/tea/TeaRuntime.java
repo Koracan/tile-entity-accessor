@@ -11,9 +11,11 @@ import com.koracan.tea.ae.storage.AeStorageApi;
 import com.koracan.tea.chat.ChatService;
 import com.koracan.tea.core.ContainerApi;
 import com.koracan.tea.core.ItemApi;
+import com.koracan.tea.craft.CompositeRecipeCatalog;
 import com.koracan.tea.craft.CraftJobEngine;
 import com.koracan.tea.craft.RecipeCatalog;
 import com.koracan.tea.craft.RecipePool;
+import com.koracan.tea.craft.gt.GtRecipeSource;
 import com.koracan.tea.craft.vanilla.VanillaRecipeSource;
 import com.koracan.tea.events.EventLog;
 import com.koracan.tea.events.EventService;
@@ -61,8 +63,9 @@ public final class TeaRuntime {
         this.machineWatcher = new MachineWatcher(gateway, eventLog);
         tickQueue.addTickTask(machineWatcher::onTick);
 
-        // Recursive crafting only uses crafting-table recipes explicitly favorited in tea-pool.json.
-        RecipeCatalog catalog = new VanillaRecipeSource();
+        // Recipe browsing covers crafting-table and GT machine recipes. Recursive crafting still only uses
+        // crafting-table recipes explicitly favorited in tea-pool.json.
+        RecipeCatalog catalog = new CompositeRecipeCatalog(new VanillaRecipeSource(), new GtRecipeSource());
         RecipePool pool = new RecipePool(catalog, new File(TeaMod.configDirectory(), "tea-pool.json"));
         this.craftEngine = new CraftJobEngine(gateway, eventLog, catalog, pool);
         tickQueue.addTickTask(craftEngine::onTick);

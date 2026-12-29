@@ -1,8 +1,11 @@
 package com.koracan.tea.craft;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.koracan.tea.model.ItemStackData;
 
@@ -15,9 +18,44 @@ public interface RecipeCatalog {
      */
     List<RecipeDef> recipesFor(ItemStackData target);
 
+    /** Recipes that consume an item matching the target as an input (NEI uses lookup). */
+    default List<RecipeDef> recipesUsing(ItemStackData target) {
+        if (target == null) return Collections.emptyList();
+        List<RecipeDef> out = new ArrayList<RecipeDef>();
+        Collection<RecipeDef> all = allRecipes();
+        if (all != null) {
+            for (RecipeDef recipe : all) {
+                if (recipe != null && recipe.uses(target)) out.add(recipe);
+            }
+        }
+        return Collections.unmodifiableList(out);
+    }
+
     /** All item prototypes this catalog can produce (used to resolve item queries). */
     default Collection<ItemStackData> knownItems() {
         return Collections.emptyList();
+    }
+
+    /** All item prototypes that appear as recipe inputs (used to resolve uses queries). */
+    default Collection<ItemStackData> knownInputItems() {
+        Map<String, ItemStackData> known = new LinkedHashMap<String, ItemStackData>();
+        Collection<RecipeDef> all = allRecipes();
+        if (all != null) {
+            for (RecipeDef recipe : all) {
+                if (recipe == null) continue;
+                for (Ingredient ingredient : recipe.inputs) {
+                    if (ingredient == null) continue;
+                    for (ItemPattern pattern : ingredient.options) {
+                        if (pattern == null) continue;
+                        String key = pattern.item + "\u0000" + pattern.meta;
+                        if (!known.containsKey(key)) {
+                            known.put(key, new ItemStackData(pattern.item, pattern.meta, 1, "", null, ""));
+                        }
+                    }
+                }
+            }
+        }
+        return new ArrayList<ItemStackData>(known.values());
     }
 
     /** All recipes known to this catalog, in catalog order. */

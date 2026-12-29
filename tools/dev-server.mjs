@@ -11,7 +11,7 @@ const LOG_FILE = path.join(ROOT, '.tmp', 'dev-server.log');
 const PID_FILE = path.join(ROOT, '.tmp', 'dev-server.pid');
 const JAR_SRC = path.join(ROOT, 'build', 'libs', 'tea-0.1.0.jar');
 const JAR_DST = path.join(SERVER_DIR, 'mods', 'tea-0.1.0.jar');
-const WS_PORT = Number(process.env.TEA_WS_PORT || 25580);
+const WS_PORT = Number(process.env.TEA_WS_PORT || 25581);
 const GAME_PORT = 25665;
 
 function log(msg) { console.log('[dev-server] ' + msg); }
@@ -80,13 +80,22 @@ export async function startServer(opts = {}) {
   if (!fs.existsSync(JAR_SRC)) throw new Error('missing mod jar ' + JAR_SRC + ' (run scripts/gradle build)');
   if (!fs.existsSync(SERVER_DIR)) throw new Error('missing test server directory ' + SERVER_DIR);
 
-  const info = await wsInfo(1000);
-  if (info) {
+  if (await tcpOpen('127.0.0.1', WS_PORT, 500)) {
+    const info = await wsInfo(1000);
+    if (!info) {
+      throw new Error('control port ' + WS_PORT + ' is already in use; set TEA_WS_PORT to a free port');
+    }
     if (!fresh) {
       log('already running on ws://127.0.0.1:' + WS_PORT + ' ' + JSON.stringify(info));
       return info;
     }
     await stopServer();
+  }
+  if (await tcpOpen('127.0.0.1', WS_PORT, 500)) {
+    throw new Error('control port ' + WS_PORT + ' is still in use after stopping the test server');
+  }
+  if (await tcpOpen('127.0.0.1', GAME_PORT, 300)) {
+    throw new Error('game port ' + GAME_PORT + ' is already in use');
   }
 
   fs.copyFileSync(JAR_SRC, JAR_DST);
@@ -121,9 +130,20 @@ export async function startServer(opts = {}) {
     if (!pidAlive(child.pid)) {
       throw new Error('test server process exited early; see ' + LOG_FILE);
     }
+    let currentLog = '';
+    try {
+      currentLog = fs.readFileSync(LOG_FILE, 'utf8');
+    } catch (e) { /* ignore */ }
+    if (currentLog.includes('Failed to bind TEA WebSocket RPC') || currentLog.includes('FAILED TO BIND TO PORT')) {
+      try {
+        if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+        else process.kill(child.pid, 'SIGKILL');
+      } catch (e) { /* ignore */ }
+      throw new Error('test server failed to bind its ports; see ' + LOG_FILE);
+    }
     if (!done) {
       try {
-        done = fs.readFileSync(LOG_FILE, 'utf8').includes('Done (');
+        done = currentLog.includes('Done (');
       } catch (e) { /* ignore */ }
     }
     if (done && await tcpOpen('127.0.0.1', WS_PORT, 300)) {

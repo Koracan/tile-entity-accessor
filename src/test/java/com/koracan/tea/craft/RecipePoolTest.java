@@ -127,4 +127,36 @@ public class RecipePoolTest {
         RecipePool seeded = RecipePool.withAllRecipes(catalog());
         assertEquals(java.util.Arrays.asList("r1", "r2"), seeded.ids());
     }
+
+    @Test
+    public void machineFavoritesAreListedButExcludedFromCraftingCatalog() {
+        Fakes.TestCatalog lookup = catalog().add(
+            new RecipeDef(
+                "gt:press:0",
+                RecipeDef.KIND_MACHINE,
+                "gt.recipe.press",
+                Collections.singletonList(new Ingredient(new ItemPattern("item:c", 0), 1)),
+                Collections.singletonList(stack("item:d", 0, 1)),
+                20));
+        RecipePool pool = new RecipePool(lookup, null);
+        assertTrue(pool.add("gt:press:0"));
+        assertTrue(pool.add("r1"));
+        assertEquals(java.util.Arrays.asList("gt:press:0", "r1"), pool.ids());
+        assertEquals(
+            2,
+            pool.resolvedRecipes()
+                .size());
+        assertTrue(
+            pool.unresolvedIds()
+                .isEmpty());
+
+        RecipeCatalog favorites = pool.catalog();
+        List<RecipeDef> all = new java.util.ArrayList<RecipeDef>(favorites.allRecipes());
+        assertEquals(1, all.size());
+        assertEquals("r1", all.get(0).id);
+        assertTrue(
+            favorites.recipesFor(stack("item:d", 0, 1))
+                .isEmpty());
+        assertTrue(favorites.recipeById("gt:press:0") == null);
+    }
 }

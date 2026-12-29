@@ -15,6 +15,7 @@ import com.koracan.tea.core.SlotSelector;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.EventSink;
+import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Pos;
@@ -52,6 +53,8 @@ public final class CraftJobEngine implements ApiModule {
 
     private static final int DEFAULT_RECIPE_FIND_LIMIT = 50;
     private static final int MAX_RECIPE_FIND_LIMIT = 200;
+    private static final String DIRECTION_PRODUCES = "produces";
+    private static final String DIRECTION_USES = "uses";
 
     private final WorldGateway gateway;
     private final EventSink events;
@@ -187,16 +190,29 @@ public final class CraftJobEngine implements ApiModule {
         String query = requireString(params, "item");
         int limit = optionalPositiveInt(params, "limit", DEFAULT_RECIPE_FIND_LIMIT);
         if (limit > MAX_RECIPE_FIND_LIMIT) limit = MAX_RECIPE_FIND_LIMIT;
+        String direction = optionalString(params, "direction", DIRECTION_PRODUCES);
+        if (!DIRECTION_PRODUCES.equals(direction) && !DIRECTION_USES.equals(direction)) {
+            throw invalid("Parameter 'direction' must be '" + DIRECTION_PRODUCES + "' or '" + DIRECTION_USES + "'");
+        }
+        String kind = optionalString(params, "kind", null);
+        if (kind != null && !RecipeDef.KIND_VANILLA.equals(kind) && !RecipeDef.KIND_MACHINE.equals(kind)) {
+            throw invalid(
+                "Parameter 'kind' must be '" + RecipeDef.KIND_VANILLA + "' or '" + RecipeDef.KIND_MACHINE + "'");
+        }
+        String mapId = optionalString(params, "mapId", null);
+        boolean uses = DIRECTION_USES.equals(direction);
 
         LinkedHashMap<String, RecipeDef> found = new LinkedHashMap<String, RecipeDef>();
-        Collection<ItemStackData> known = lookupCatalog.knownItems();
+        Collection<ItemStackData> known = uses ? lookupCatalog.knownInputItems() : lookupCatalog.knownItems();
         if (known != null) {
             for (ItemStackData proto : known) {
-                if (proto == null || !ItemQuery.matches(proto, query)) continue;
-                List<RecipeDef> recipes = lookupCatalog.recipesFor(proto.withCount(1));
+                if (proto == null || !matchesRecipeQuery(proto.withCount(1), query)) continue;
+                List<RecipeDef> recipes = uses ? lookupCatalog.recipesUsing(proto.withCount(1))
+                    : lookupCatalog.recipesFor(proto.withCount(1));
                 if (recipes == null) continue;
                 for (RecipeDef recipe : recipes) {
-                    if (recipe != null && !found.containsKey(recipe.id)) found.put(recipe.id, recipe);
+                    if (recipe == null || !matchesRecipeFilter(recipe, kind, mapId)) continue;
+                    if (!found.containsKey(recipe.id)) found.put(recipe.id, recipe);
                 }
             }
         }
@@ -213,6 +229,20 @@ public final class CraftJobEngine implements ApiModule {
         out.addProperty("total", found.size());
         out.addProperty("limit", limit);
         return out;
+    }
+
+    private static boolean matchesRecipeQuery(ItemStackData proto, String query) {
+        if (ItemQuery.matches(proto, query)) return true;
+        if (proto.meta != ItemPattern.WILDCARD_META) return false;
+        String q = query.toLowerCase();
+        String item = proto.item.toLowerCase();
+        return q.equals(item) || q.startsWith(item + "@");
+    }
+
+    private static boolean matchesRecipeFilter(RecipeDef recipe, String kind, String mapId) {
+        if (kind != null && !kind.equals(recipe.kind)) return false;
+        if (mapId != null && !mapId.equals(recipe.mapId)) return false;
+        return true;
     }
 
     JsonObject handleRecipeGet(JsonObject params) {
@@ -285,7 +315,7 @@ public final class CraftJobEngine implements ApiModule {
             if (e.code == ErrorCodes.NOT_FOUND) {
                 throw new RpcException(
                     ErrorCodes.NOT_FOUND,
-                    "No recipe in the favorite recipe pool produces item matching '" + query
+                    "No crafting-table recipe in the favorite recipe pool produces item matching '" + query
                         + "'. Use recipe.find and recipe.pool.add first.");
             }
             throw e;
@@ -617,18 +647,32 @@ public final class CraftJobEngine implements ApiModule {
         for (Ingredient ingredient : recipe.inputs) {
             JsonObject ing = new JsonObject();
             ing.addProperty("count", ingredient.count);
+            if (!ingredient.consumed) ing.addProperty("consumed", false);
             JsonArray options = new JsonArray();
             for (ItemPattern pattern : ingredient.options) {
                 JsonObject option = new JsonObject();
                 option.addProperty("item", pattern.item);
                 option.addProperty("meta", pattern.meta);
+                String displayZh = ItemNameIndex.current()
+                    .displayZhFor(pattern.item, pattern.meta, false);
+                if (!displayZh.isEmpty()) option.addProperty("displayZh", displayZh);
                 options.add(option);
             }
             ing.add("options", options);
             inputs.add(ing);
         }
         o.add("inputs", inputs);
+        if (!recipe.fluidInputs.isEmpty()) {
+            JsonArray fluidInputs = new JsonArray();
+            for (com.koracan.tea.model.FluidStackData fluid : recipe.fluidInputs) fluidInputs.add(fluid.toJson());
+            o.add("fluidInputs", fluidInputs);
+        }
         o.add("outputs", CraftPlan.stacksToJson(recipe.outputs));
+        if (!recipe.fluidOutputs.isEmpty()) {
+            JsonArray fluidOutputs = new JsonArray();
+            for (com.koracan.tea.model.FluidStackData fluid : recipe.fluidOutputs) fluidOutputs.add(fluid.toJson());
+            o.add("fluidOutputs", fluidOutputs);
+        }
         o.addProperty("favorite", pool.contains(recipe.id));
         return o;
     }
@@ -699,6 +743,20 @@ public final class CraftJobEngine implements ApiModule {
         if (el == null || !el.isJsonPrimitive()
             || !el.getAsJsonPrimitive()
                 .isString()) {
+            throw invalid("Parameter '" + name + "' must be a string");
+        }
+        String value = el.getAsString();
+        if (value.trim()
+            .isEmpty()) throw invalid("Parameter '" + name + "' must not be empty");
+        return value;
+    }
+
+    private static String optionalString(JsonObject params, String name, String fallback) {
+        if (params == null || !params.has(name)) return fallback;
+        JsonElement el = params.get(name);
+        if (el == null || el.isJsonNull()) return fallback;
+        if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive()
+            .isString()) {
             throw invalid("Parameter '" + name + "' must be a string");
         }
         String value = el.getAsString();

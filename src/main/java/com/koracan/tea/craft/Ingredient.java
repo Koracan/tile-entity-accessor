@@ -11,16 +11,27 @@ public final class Ingredient {
 
     public final List<ItemPattern> options;
     public final int count;
+    /** False for catalysts/molds that are required but not consumed by the recipe. */
+    public final boolean consumed;
 
     public Ingredient(List<ItemPattern> options, int count) {
+        this(options, count, true);
+    }
+
+    public Ingredient(List<ItemPattern> options, int count, boolean consumed) {
         if (options == null || options.isEmpty()) throw new IllegalArgumentException("options must not be empty");
         if (count <= 0) throw new IllegalArgumentException("count must be positive");
         this.options = Collections.unmodifiableList(new ArrayList<ItemPattern>(options));
         this.count = count;
+        this.consumed = consumed;
     }
 
     public Ingredient(ItemPattern option, int count) {
         this(Collections.singletonList(option), count);
+    }
+
+    public Ingredient(ItemPattern option, int count, boolean consumed) {
+        this(Collections.singletonList(option), count, consumed);
     }
 
     public static Ingredient of(int count, ItemPattern... options) {

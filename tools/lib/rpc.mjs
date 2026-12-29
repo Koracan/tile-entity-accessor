@@ -8,7 +8,7 @@ export function token() {
 
 export function wsUrl() {
   if (process.env.TEA_WS_URL) return process.env.TEA_WS_URL;
-  const port = process.env.TEA_WS_PORT || '25580';
+  const port = process.env.TEA_WS_PORT || '25581';
   return 'ws://127.0.0.1:' + port + '/?token=' + encodeURIComponent(token());
 }
 

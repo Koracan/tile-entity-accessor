@@ -53,6 +53,14 @@ public class CompositeRecipeCatalogTest {
         assertTrue(
             composite.knownRecipeMaps()
                 .isEmpty());
+        assertEquals(
+            3,
+            composite.recipesUsing(stack("item:x", 0, 1))
+                .size());
+        assertEquals(
+            1,
+            composite.knownInputItems()
+                .size());
     }
 
     @Test
@@ -101,5 +109,17 @@ public class CompositeRecipeCatalogTest {
             Collections.singletonList(
                 index.recipesFor(stack("minecraft:planks", 0, 1))
                     .get(0).id));
+        assertEquals(
+            2,
+            index.recipesUsing(stack("item:x", -1, 1))
+                .size());
+        assertEquals(
+            0,
+            index.recipesUsing(stack("item:x", 7, 1))
+                .size());
+        assertEquals(
+            0,
+            index.recipesUsing(stack("item:nope", 0, 1))
+                .size());
     }
 }

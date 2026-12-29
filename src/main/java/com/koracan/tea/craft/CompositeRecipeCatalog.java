@@ -58,6 +58,34 @@ public final class CompositeRecipeCatalog implements RecipeCatalog {
     }
 
     @Override
+    public Collection<ItemStackData> knownInputItems() {
+        LinkedHashMap<String, ItemStackData> known = new LinkedHashMap<String, ItemStackData>();
+        for (RecipeCatalog c : catalogs) {
+            Collection<ItemStackData> items = c.knownInputItems();
+            if (items == null) continue;
+            for (ItemStackData s : items) {
+                if (s == null) continue;
+                String key = s.item + "\u0000" + s.meta;
+                if (!known.containsKey(key)) known.put(key, s);
+            }
+        }
+        return new ArrayList<ItemStackData>(known.values());
+    }
+
+    @Override
+    public List<RecipeDef> recipesUsing(ItemStackData target) {
+        LinkedHashMap<String, RecipeDef> out = new LinkedHashMap<String, RecipeDef>();
+        for (RecipeCatalog c : catalogs) {
+            List<RecipeDef> list = c.recipesUsing(target);
+            if (list == null) continue;
+            for (RecipeDef r : list) {
+                if (r != null && !out.containsKey(r.id)) out.put(r.id, r);
+            }
+        }
+        return Collections.unmodifiableList(new ArrayList<RecipeDef>(out.values()));
+    }
+
+    @Override
     public List<String> knownRecipeMaps() {
         List<String> out = new ArrayList<String>();
         for (RecipeCatalog c : catalogs) {

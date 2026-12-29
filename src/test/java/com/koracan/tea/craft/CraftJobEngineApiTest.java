@@ -6,6 +6,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 import org.junit.Test;
@@ -13,6 +14,8 @@ import org.junit.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.Roles;
 import com.koracan.tea.rpc.RpcException;
@@ -518,5 +521,240 @@ public class CraftJobEngineApiTest {
             h.call("recipe.pool.list", new JsonObject())
                 .getAsJsonArray("recipes")
                 .size());
+    }
+
+    @Test
+    public void recipeGetIncludesChineseNamesAndKeepsItemIdentity() throws Exception {
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
+            new RecipeDef(
+                "vanilla:gt",
+                RecipeDef.KIND_VANILLA,
+                null,
+                Collections.singletonList(
+                    new Ingredient(
+                        java.util.Arrays.asList(
+                            new ItemPattern("gregtech:gt.metaitem.01", 17305),
+                            new ItemPattern("minecraft:stick", 0)),
+                        1)),
+                Collections.singletonList(
+                    new com.koracan.tea.model.ItemStackData("gregtech:gt.metaitem.01", 11305, 1, "", null, "")),
+                0));
+        ItemNameIndex.install(
+            ItemNameIndex.parse(
+                "Item Name,Item ID,Item meta,Has NBT,Display Name\n" + "gregtech:gt.metaitem.01,1,17305,false,测试输入\n"
+                    + "minecraft:stick,1,0,false,木棍\n"
+                    + "gregtech:gt.metaitem.01,1,11305,false,测试输出\n"));
+        try {
+            Harness h = new Harness(catalog, new RecipePool(catalog, null));
+            JsonObject params = new JsonObject();
+            params.addProperty("recipeId", "vanilla:gt");
+            JsonObject recipe = h.call("recipe.get", params);
+            JsonArray options = recipe.getAsJsonArray("inputs")
+                .get(0)
+                .getAsJsonObject()
+                .getAsJsonArray("options");
+            JsonObject first = options.get(0)
+                .getAsJsonObject();
+            assertEquals(
+                "gregtech:gt.metaitem.01",
+                first.get("item")
+                    .getAsString());
+            assertEquals(
+                17305,
+                first.get("meta")
+                    .getAsInt());
+            assertEquals(
+                "测试输入",
+                first.get("displayZh")
+                    .getAsString());
+            JsonObject second = options.get(1)
+                .getAsJsonObject();
+            assertEquals(
+                "木棍",
+                second.get("displayZh")
+                    .getAsString());
+            JsonObject output = recipe.getAsJsonArray("outputs")
+                .get(0)
+                .getAsJsonObject();
+            assertEquals(
+                "测试输出",
+                output.get("displayZh")
+                    .getAsString());
+        } finally {
+            ItemNameIndex.install(null);
+        }
+    }
+
+    @Test
+    public void recipeFindSupportsUsesMachineFiltersAndFluids() throws Exception {
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
+            new RecipeDef(
+                "vanilla:convert",
+                RecipeDef.KIND_VANILLA,
+                null,
+                Collections.singletonList(new Ingredient(new ItemPattern("item:x", 0), 1)),
+                Collections.singletonList(stack("item:z", 0, 1)),
+                0),
+            new RecipeDef(
+                "gt:press:0",
+                RecipeDef.KIND_MACHINE,
+                "gt.recipe.press",
+                Arrays.asList(
+                    new Ingredient(new ItemPattern("item:x", 0), 2),
+                    new Ingredient(new ItemPattern("item:mold", 0), 1, false)),
+                Collections.singletonList(stack("item:y", 0, 1)),
+                Collections.singletonList(new FluidStackData("water", 100, "Water")),
+                Collections.singletonList(new FluidStackData("steam", 100, "Steam")),
+                20));
+        Harness h = new Harness(catalog, new RecipePool(catalog, null));
+
+        JsonObject usesParams = new JsonObject();
+        usesParams.addProperty("item", "item:x");
+        usesParams.addProperty("direction", "uses");
+        JsonObject uses = h.call("recipe.find", usesParams);
+        assertEquals(
+            2,
+            uses.get("total")
+                .getAsInt());
+        JsonArray usedRecipes = uses.getAsJsonArray("recipes");
+        assertEquals(
+            "vanilla:convert",
+            usedRecipes.get(0)
+                .getAsJsonObject()
+                .get("id")
+                .getAsString());
+        assertEquals(
+            "gt:press:0",
+            usedRecipes.get(1)
+                .getAsJsonObject()
+                .get("id")
+                .getAsString());
+
+        JsonObject machineUsesParams = new JsonObject();
+        machineUsesParams.addProperty("item", "item:x");
+        machineUsesParams.addProperty("direction", "uses");
+        machineUsesParams.addProperty("kind", "machine");
+        assertEquals(
+            1,
+            h.call("recipe.find", machineUsesParams)
+                .get("total")
+                .getAsInt());
+
+        JsonObject mapUsesParams = new JsonObject();
+        mapUsesParams.addProperty("item", "item:x");
+        mapUsesParams.addProperty("direction", "uses");
+        mapUsesParams.addProperty("mapId", "gt.recipe.other");
+        assertEquals(
+            0,
+            h.call("recipe.find", mapUsesParams)
+                .get("total")
+                .getAsInt());
+
+        JsonObject moldUsesParams = new JsonObject();
+        moldUsesParams.addProperty("item", "item:mold");
+        moldUsesParams.addProperty("direction", "uses");
+        JsonObject moldUses = h.call("recipe.find", moldUsesParams);
+        assertEquals(
+            1,
+            moldUses.get("total")
+                .getAsInt());
+        assertEquals(
+            "gt:press:0",
+            moldUses.getAsJsonArray("recipes")
+                .get(0)
+                .getAsJsonObject()
+                .get("id")
+                .getAsString());
+
+        JsonObject machineProducesParams = new JsonObject();
+        machineProducesParams.addProperty("item", "item:y");
+        machineProducesParams.addProperty("kind", "machine");
+        assertEquals(
+            1,
+            h.call("recipe.find", machineProducesParams)
+                .get("total")
+                .getAsInt());
+
+        JsonObject getParams = new JsonObject();
+        getParams.addProperty("recipeId", "gt:press:0");
+        JsonObject recipe = h.call("recipe.get", getParams);
+        assertEquals(
+            "machine",
+            recipe.get("kind")
+                .getAsString());
+        assertEquals(
+            "gt.recipe.press",
+            recipe.get("mapId")
+                .getAsString());
+        assertEquals(
+            20,
+            recipe.get("durationTicks")
+                .getAsInt());
+        assertEquals(
+            "water",
+            recipe.getAsJsonArray("fluidInputs")
+                .get(0)
+                .getAsJsonObject()
+                .get("fluid")
+                .getAsString());
+        assertEquals(
+            "steam",
+            recipe.getAsJsonArray("fluidOutputs")
+                .get(0)
+                .getAsJsonObject()
+                .get("fluid")
+                .getAsString());
+        assertFalse(
+            recipe.getAsJsonArray("inputs")
+                .get(1)
+                .getAsJsonObject()
+                .get("consumed")
+                .getAsBoolean());
+
+        JsonObject addParams = new JsonObject();
+        addParams.addProperty("recipeId", "gt:press:0");
+        assertTrue(
+            h.call("recipe.pool.add", addParams)
+                .get("added")
+                .getAsBoolean());
+        JsonObject listed = h.call("recipe.pool.list", new JsonObject());
+        assertEquals(
+            1,
+            listed.getAsJsonArray("recipes")
+                .size());
+        assertEquals(
+            "gt:press:0",
+            listed.getAsJsonArray("recipes")
+                .get(0)
+                .getAsJsonObject()
+                .get("id")
+                .getAsString());
+        try {
+            h.call("craft.plan", orderParams("item:y", Integer.valueOf(1), null));
+            fail("machine recipes must not be used by recursive crafting");
+        } catch (RpcException e) {
+            assertEquals(ErrorCodes.NOT_FOUND, e.code);
+        }
+
+        JsonObject badDirection = new JsonObject();
+        badDirection.addProperty("item", "item:x");
+        badDirection.addProperty("direction", "sideways");
+        expectCode(-32602, new RunnableWithException() {
+
+            @Override
+            public void run() throws Exception {
+                h.call("recipe.find", badDirection);
+            }
+        });
+        JsonObject badKind = new JsonObject();
+        badKind.addProperty("item", "item:x");
+        badKind.addProperty("kind", "furnace");
+        expectCode(-32602, new RunnableWithException() {
+
+            @Override
+            public void run() throws Exception {
+                h.call("recipe.find", badKind);
+            }
+        });
     }
 }

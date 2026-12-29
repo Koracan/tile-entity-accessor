@@ -16,12 +16,15 @@ import com.koracan.tea.model.ItemStackData;
 public final class RecipeIndex {
 
     private final Map<String, List<RecipeDef>> byItem = new LinkedHashMap<String, List<RecipeDef>>();
+    private final Map<String, List<RecipeDef>> byInputItem = new LinkedHashMap<String, List<RecipeDef>>();
     private final Map<String, RecipeDef> byId = new LinkedHashMap<String, RecipeDef>();
     private final Map<String, ItemStackData> known = new LinkedHashMap<String, ItemStackData>();
+    private final Map<String, ItemStackData> knownInputs = new LinkedHashMap<String, ItemStackData>();
     private final Map<String, List<RecipeDef>> queryCache = new HashMap<String, List<RecipeDef>>();
+    private final Map<String, List<RecipeDef>> usesCache = new HashMap<String, List<RecipeDef>>();
 
     public void add(RecipeDef recipe) {
-        if (recipe == null || recipe.outputs.isEmpty()) return;
+        if (recipe == null) return;
         if (byId.containsKey(recipe.id)) return;
         byId.put(recipe.id, recipe);
         Set<String> itemNames = new HashSet<String>();
@@ -36,6 +39,26 @@ public final class RecipeIndex {
             if (list == null) {
                 list = new ArrayList<RecipeDef>();
                 byItem.put(item, list);
+            }
+            list.add(recipe);
+        }
+        Set<String> inputNames = new HashSet<String>();
+        for (Ingredient ingredient : recipe.inputs) {
+            if (ingredient == null) continue;
+            for (ItemPattern pattern : ingredient.options) {
+                if (pattern == null) continue;
+                inputNames.add(pattern.item);
+                String key = pattern.item + "\u0000" + pattern.meta;
+                if (!knownInputs.containsKey(key)) {
+                    knownInputs.put(key, new ItemStackData(pattern.item, pattern.meta, 1, "", null, ""));
+                }
+            }
+        }
+        for (String item : inputNames) {
+            List<RecipeDef> list = byInputItem.get(item);
+            if (list == null) {
+                list = new ArrayList<RecipeDef>();
+                byInputItem.put(item, list);
             }
             list.add(recipe);
         }
@@ -74,6 +97,27 @@ public final class RecipeIndex {
 
     public Collection<ItemStackData> knownItems() {
         return new ArrayList<ItemStackData>(known.values());
+    }
+
+    public Collection<ItemStackData> knownInputItems() {
+        return new ArrayList<ItemStackData>(knownInputs.values());
+    }
+
+    public List<RecipeDef> recipesUsing(ItemStackData target) {
+        if (target == null) return Collections.emptyList();
+        String cacheKey = target.item + "|" + target.meta;
+        List<RecipeDef> cached = usesCache.get(cacheKey);
+        if (cached != null) return cached;
+        List<RecipeDef> result = new ArrayList<RecipeDef>();
+        List<RecipeDef> candidates = byInputItem.get(target.item);
+        if (candidates != null) {
+            for (RecipeDef recipe : candidates) {
+                if (recipe.uses(target)) result.add(recipe);
+            }
+        }
+        List<RecipeDef> frozen = Collections.unmodifiableList(result);
+        usesCache.put(cacheKey, frozen);
+        return frozen;
     }
 
     public Collection<RecipeDef> allRecipes() {

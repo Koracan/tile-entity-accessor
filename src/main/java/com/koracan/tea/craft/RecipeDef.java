@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemStackData;
 
 /** A crafting or machine recipe description, independent of Minecraft. */
@@ -20,10 +21,27 @@ public final class RecipeDef {
     public final List<Ingredient> inputs;
     /** Output prototypes with per-craft counts. */
     public final List<ItemStackData> outputs;
+    /** Fluid inputs in mB; empty for vanilla recipes. */
+    public final List<FluidStackData> fluidInputs;
+    /** Fluid outputs in mB; empty for vanilla recipes. */
+    public final List<FluidStackData> fluidOutputs;
     public final int durationTicks;
 
     public RecipeDef(String id, String kind, String mapId, List<Ingredient> inputs, List<ItemStackData> outputs,
         int durationTicks) {
+        this(
+            id,
+            kind,
+            mapId,
+            inputs,
+            outputs,
+            Collections.<FluidStackData>emptyList(),
+            Collections.<FluidStackData>emptyList(),
+            durationTicks);
+    }
+
+    public RecipeDef(String id, String kind, String mapId, List<Ingredient> inputs, List<ItemStackData> outputs,
+        List<FluidStackData> fluidInputs, List<FluidStackData> fluidOutputs, int durationTicks) {
         if (id == null || id.isEmpty()) throw new IllegalArgumentException("id must not be empty");
         if (kind == null) throw new IllegalArgumentException("kind must not be null");
         this.id = id;
@@ -33,11 +51,29 @@ public final class RecipeDef {
             : Collections.unmodifiableList(new ArrayList<Ingredient>(inputs));
         this.outputs = outputs == null ? Collections.<ItemStackData>emptyList()
             : Collections.unmodifiableList(new ArrayList<ItemStackData>(outputs));
+        this.fluidInputs = fluidInputs == null ? Collections.<FluidStackData>emptyList()
+            : Collections.unmodifiableList(new ArrayList<FluidStackData>(fluidInputs));
+        this.fluidOutputs = fluidOutputs == null ? Collections.<FluidStackData>emptyList()
+            : Collections.unmodifiableList(new ArrayList<FluidStackData>(fluidOutputs));
         this.durationTicks = Math.max(0, durationTicks);
     }
 
     public boolean isMachine() {
         return KIND_MACHINE.equals(kind);
+    }
+
+    /** True when any item input option matches the target item identity (meta -1 is a wildcard on either side). */
+    public boolean uses(ItemStackData target) {
+        if (target == null) return false;
+        for (Ingredient ingredient : inputs) {
+            if (ingredient == null) continue;
+            for (ItemPattern pattern : ingredient.options) {
+                if (pattern == null || !pattern.item.equals(target.item)) continue;
+                if (pattern.meta == ItemPattern.WILDCARD_META || target.meta == ItemPattern.WILDCARD_META
+                    || pattern.meta == target.meta) return true;
+            }
+        }
+        return false;
     }
 
     @Override

@@ -118,9 +118,16 @@ public final class RecipePool {
         return unresolved;
     }
 
-    /** A catalog view that only exposes the resolved favorite recipes. */
+    /**
+     * A catalog view exposing only the resolved crafting-table favorite recipes. Machine recipes may remain in the
+     * pool for browsing, but recursive crafting is restricted to workbench recipes.
+     */
     public synchronized RecipeCatalog catalog() {
-        return new FavoriteCatalog(resolvedRecipes());
+        List<RecipeDef> workbench = new ArrayList<RecipeDef>();
+        for (RecipeDef recipe : resolvedRecipes()) {
+            if (!recipe.isMachine()) workbench.add(recipe);
+        }
+        return new FavoriteCatalog(workbench);
     }
 
     private void load() {
@@ -185,6 +192,16 @@ public final class RecipePool {
         @Override
         public Collection<ItemStackData> knownItems() {
             return index.knownItems();
+        }
+
+        @Override
+        public Collection<ItemStackData> knownInputItems() {
+            return index.knownInputItems();
+        }
+
+        @Override
+        public List<RecipeDef> recipesUsing(ItemStackData target) {
+            return index.recipesUsing(target);
         }
 
         @Override
