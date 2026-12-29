@@ -1,0 +1,16 @@
+# dsh-bea bundle patch
+#
+# Inserts the bea host plugin. It provides the `bea` service; the
+# mc_send_message tool is registered separately by the agent preset through
+# `@local/dsh-bea/tools` (see README.md).
+#
+# Fill in `bind` with the shared QQ session to inject Minecraft messages into:
+#   bind: 'group:<targetId>'   or   bind: 'c2c:<targetId>'
+# Leave it empty to keep the plugin idle without connecting.
+- insert:
+    - id: bea
+      name: '@local/dsh-bea'
+      config:
+        url: 'ws://127.0.0.1:25580/'
+        bind: ''
+        serverName: 'minecraft'
