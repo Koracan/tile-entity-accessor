@@ -258,6 +258,9 @@ public final class AeStorageMoveService {
         } else if (fromSpec.slot != null) {
             itemFrom = itemSelector(fromSpec, "from");
             fluidFrom = null;
+        } else if (fromSpec.owner != null) {
+            itemFrom = itemSelector(fromSpec, "from");
+            fluidFrom = null;
         } else {
             itemFrom = new SlotSelector(fromSpec.handle, null, fromSpec.role);
             fluidFrom = new FluidSelector(fromSpec.handle, null, fromSpec.role);
@@ -271,6 +274,8 @@ public final class AeStorageMoveService {
         } else if (fromSpec.port != null) {
             itemChannel = false;
         } else if (fromSpec.slot != null) {
+            itemChannel = true;
+        } else if (fromSpec.owner != null) {
             itemChannel = true;
         } else {
             itemChannel = hasSelectableSlots(source, fromSpec.role);
@@ -900,19 +905,26 @@ public final class AeStorageMoveService {
         if (role != null && role.isEmpty()) {
             throw JsonParams.invalid("parameter '" + key + ".role' must not be empty");
         }
-        return new SelectSpec(handle, slot, port, role);
+        String owner = JsonParams.optionalString(obj, "owner", key + ".owner");
+        if (owner != null && owner.isEmpty()) {
+            throw JsonParams.invalid("parameter '" + key + ".owner' must not be empty");
+        }
+        return new SelectSpec(handle, slot, port, role, owner);
     }
 
     private static SlotSelector itemSelector(SelectSpec select, String key) {
         if (select.port != null) {
             throw JsonParams.invalid("parameter '" + key + ".port' is only supported for fluid resources");
         }
-        return new SlotSelector(select.handle, select.slot, select.role);
+        return new SlotSelector(select.handle, select.slot, select.role, select.owner);
     }
 
     private static FluidSelector fluidSelector(SelectSpec select, String key) {
         if (select.slot != null) {
             throw JsonParams.invalid("parameter '" + key + ".slot' is only supported for item resources");
+        }
+        if (select.owner != null) {
+            throw JsonParams.invalid("parameter '" + key + ".owner' is only supported for item resources");
         }
         return new FluidSelector(select.handle, select.port, select.role);
     }
@@ -974,12 +986,14 @@ public final class AeStorageMoveService {
         final Integer slot;
         final Integer port;
         final String role;
+        final String owner;
 
-        SelectSpec(String handle, Integer slot, Integer port, String role) {
+        SelectSpec(String handle, Integer slot, Integer port, String role, String owner) {
             this.handle = handle;
             this.slot = slot;
             this.port = port;
             this.role = role;
+            this.owner = owner;
         }
     }
 

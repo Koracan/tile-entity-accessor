@@ -287,6 +287,30 @@ public class ContainerApiTest {
     }
 
     @Test
+    public void transferSupportsMachineOwnerPartSlotSelection() {
+        ContainerApi api = new ContainerApi(sampleGateway());
+        JsonObject moved = api.transfer(
+            TestData.json(
+                "{\"from\":{\"handle\":\"m-oven\",\"owner\":\"c-ctrl\",\"slot\":1},\"to\":{\"handle\":\"c-dst\"}}"));
+        assertEquals(
+            8,
+            moved.get("moved")
+                .getAsInt());
+        expectTransferRpc(
+            -32602,
+            api,
+            "{\"from\":{\"handle\":\"m-oven\",\"owner\":\"\",\"slot\":1},\"to\":{\"handle\":\"c-dst\"}}");
+        expectTransferRpc(
+            -32602,
+            api,
+            "{\"from\":{\"handle\":\"m-oven\",\"owner\":\"c-nope\",\"slot\":1},\"to\":{\"handle\":\"c-dst\"}}");
+        expectTransferRpc(
+            -32602,
+            api,
+            "{\"from\":{\"handle\":\"c-src\",\"owner\":\"c-src\"},\"to\":{\"handle\":\"c-dst\"},\"fluid\":\"water\"}");
+    }
+
+    @Test
     public void transferMapsGatewayErrorsAndRejectsInvalidParams() {
         ContainerApi api = new ContainerApi(sampleGateway());
         expectTransferRpc(

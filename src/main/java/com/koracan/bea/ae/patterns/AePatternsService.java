@@ -339,7 +339,11 @@ public final class AePatternsService {
         if (role != null && role.isEmpty()) {
             throw JsonParams.invalid("parameter '" + path + ".role' must not be empty");
         }
-        return new SlotSelector(handle, slot, role);
+        String owner = JsonParams.optionalString(obj, "owner", path + ".owner");
+        if (owner != null && owner.isEmpty()) {
+            throw JsonParams.invalid("parameter '" + path + ".owner' must not be empty");
+        }
+        return new SlotSelector(handle, slot, role, owner);
     }
 
     // ---------------------------------------------------------------------

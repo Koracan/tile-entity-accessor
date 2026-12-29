@@ -179,6 +179,35 @@ public class AeStorageMoveServiceTest {
     }
 
     @Test
+    public void extractItemsSupportsOwnerPartSlotSelection() {
+        Fixture f = new Fixture();
+        f.ae.addItem(coal(1), 20L);
+        FakeWorldSlot partA = f.chest.addSlot(new FakeWorldSlot("c-part-a", 0, Roles.STORAGE, 64, null));
+        FakeWorldSlot partB = f.chest.addSlot(new FakeWorldSlot("c-part-b", 0, Roles.STORAGE, 64, null));
+        String request = "{\"handle\":\"" + NET
+            + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\"},\"to\":{\"handle\":\""
+            + CHEST
+            + "\",\"owner\":\"c-part-b\",\"slot\":0},\"count\":10}";
+
+        JsonObject result = f.service.extract(json(request));
+        assertEquals(
+            10L,
+            result.get("moved")
+                .getAsLong());
+        assertNull(partA.get());
+        assertNotNull(partB.get());
+        assertEquals(10, partB.get().count);
+        assertRpcCode(
+            -32602,
+            () -> f.service.extract(
+                json(
+                    "{\"handle\":\"" + NET
+                        + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\"},\"to\":{\"handle\":\""
+                        + CHEST
+                        + "\",\"owner\":\"c-nope\",\"slot\":0}}")));
+    }
+
+    @Test
     public void extractItemsMatchesExactNbtKeyAndPreservesNbt() {
         Fixture f = new Fixture();
         ItemStackData tagged = nbtCoal(1);

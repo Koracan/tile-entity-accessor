@@ -116,7 +116,11 @@ public final class ContainerApi implements ApiModule {
         if (role != null && role.isEmpty()) {
             throw JsonParams.invalid("parameter '" + key + ".role' must not be empty");
         }
-        return new SlotSelector(handle, slot, role);
+        String owner = JsonParams.optionalString(obj, "owner", key + ".owner");
+        if (owner != null && owner.isEmpty()) {
+            throw JsonParams.invalid("parameter '" + key + ".owner' must not be empty");
+        }
+        return new SlotSelector(handle, slot, role, owner);
     }
 
     private static FluidSelector parseFluidSelector(JsonObject params, String key) {
@@ -129,6 +133,9 @@ public final class ContainerApi implements ApiModule {
         }
         if (hasSlot) {
             throw JsonParams.invalid("parameter '" + key + ".slot' is not supported for fluid transfers");
+        }
+        if (JsonParams.has(obj, "owner")) {
+            throw JsonParams.invalid("parameter '" + key + ".owner' is only supported for item transfers");
         }
         Integer port = JsonParams.optionalInt(obj, "port", key + ".port");
         if (port != null && port.intValue() < 0) {

@@ -611,14 +611,6 @@ public class TransferServiceTest {
         assertRpcCode(
             -32602,
             () -> service.transfer(
-                SlotSelector.byRole("m-oven", Roles.STORAGE),
-                SlotSelector.all("c-chest"),
-                null,
-                Integer.MAX_VALUE,
-                false));
-        assertRpcCode(
-            -32602,
-            () -> service.transfer(
                 SlotSelector.byRole("m-oven", Roles.OTHER),
                 SlotSelector.all("c-chest"),
                 null,
@@ -651,6 +643,114 @@ public class TransferServiceTest {
             ((FakeSlot) chest.slots()
                 .get(0)).stack);
         assertEquals(2, gw.openCalls);
+    }
+
+    @Test
+    public void machineStorageRoleSelectsStorageSlots() {
+        FakeWorldGateway gw = new FakeWorldGateway();
+        FakeContainer machine = machine("m-buffer");
+        FakeSlot input = machine.addSlot("c-ctrl", 0, Roles.INPUT, coal(5));
+        FakeSlot storage = machine.addSlot("c-ctrl", 1, Roles.STORAGE, coal(10));
+        FakeSlot other = machine.addSlot("c-ctrl", 2, Roles.OTHER, coke(3));
+        FakeContainer chest = TestData.chest("c-chest", 0, 0, 64, 0, coal(7), (ItemStackData) null);
+        gw.add(machine)
+            .add(chest);
+        TransferService service = new TransferService(gw);
+
+        TransferResult extracted = service.transfer(
+            SlotSelector.byRole("m-buffer", Roles.STORAGE),
+            SlotSelector.all("c-chest"),
+            "minecraft:coal",
+            Integer.MAX_VALUE,
+            false);
+        assertEquals(10, extracted.moved);
+        assertNull(storage.stack);
+        assertStack(coal(5), input.stack);
+        assertStack(coke(3), other.stack);
+        assertStack(
+            coal(17),
+            ((FakeSlot) chest.slots()
+                .get(0)).stack);
+
+        TransferResult inserted = service.transfer(
+            SlotSelector.all("c-chest"),
+            SlotSelector.byRole("m-buffer", Roles.STORAGE),
+            "minecraft:coal",
+            4,
+            false);
+        assertEquals(4, inserted.moved);
+        assertStack(coal(4), storage.stack);
+        assertStack(
+            coal(13),
+            ((FakeSlot) chest.slots()
+                .get(0)).stack);
+        assertStack(coal(5), input.stack);
+        assertStack(coke(3), other.stack);
+    }
+
+    @Test
+    public void machinePartSlotSelection() {
+        FakeWorldGateway gw = new FakeWorldGateway();
+        FakeContainer machine = machine("m-oven");
+        FakeSlot input = machine.addSlot("c-ctrl", 0, Roles.INPUT, coal(10));
+        FakeSlot output = machine.addSlot("c-hatch", 0, Roles.OUTPUT, coke(4));
+        FakeSlot storageCtrl = machine.addSlot("c-ctrl", 1, Roles.STORAGE, iron(3));
+        FakeSlot storageHatch = machine.addSlot("c-hatch", 1, Roles.STORAGE, iron(2));
+        FakeContainer chest = TestData.chest("c-chest", 0, 0, 64, 0, coal(7), (ItemStackData) null);
+        gw.add(machine)
+            .add(chest);
+        TransferService service = new TransferService(gw);
+
+        TransferResult fromPart = service.transfer(
+            SlotSelector.byOwnerSlot("m-oven", "c-hatch", 0),
+            SlotSelector.all("c-chest"),
+            null,
+            Integer.MAX_VALUE,
+            false);
+        assertEquals(4, fromPart.moved);
+        assertNull(output.stack);
+        assertStack(coal(10), input.stack);
+        assertStack(
+            coke(4),
+            ((FakeSlot) chest.slots()
+                .get(1)).stack);
+
+        TransferResult intoPart = service.transfer(
+            SlotSelector.all("c-chest"),
+            SlotSelector.byOwnerSlot("m-oven", "c-ctrl", 0),
+            "minecraft:coal",
+            Integer.MAX_VALUE,
+            false);
+        assertEquals(7, intoPart.moved);
+        assertStack(coal(17), input.stack);
+        assertNull(output.stack);
+
+        TransferResult scopedRole = service.transfer(
+            new SlotSelector("m-oven", null, Roles.STORAGE, "c-hatch"),
+            SlotSelector.all("c-chest"),
+            null,
+            Integer.MAX_VALUE,
+            false);
+        assertEquals(2, scopedRole.moved);
+        assertNull(storageHatch.stack);
+        assertStack(iron(3), storageCtrl.stack);
+
+        assertRpcCode(
+            -32602,
+            () -> service.transfer(
+                SlotSelector.byOwnerSlot("m-oven", "c-nope", 0),
+                SlotSelector.all("c-chest"),
+                null,
+                Integer.MAX_VALUE,
+                false));
+        assertRpcCode(
+            -32602,
+            () -> service.transfer(
+                SlotSelector.byOwnerSlot("m-oven", "c-ctrl", 9),
+                SlotSelector.all("c-chest"),
+                null,
+                Integer.MAX_VALUE,
+                false));
     }
 
     @Test

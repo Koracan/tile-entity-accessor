@@ -109,13 +109,14 @@
 
 ### Select（世界容器/槽位/流体端口选择）
 
-`Select = {handle, role?, slot?, port?}`：
+`Select = {handle, owner?, role?, slot?, port?}`：
 
 - `slot` 与 `port` 在同一 Select 中互斥（同时给返回 `-32602`）；
-- 物品操作只能用 `slot` 或 `role`，传 `port` 返回 `-32602`；
-- 流体操作只能用 `port` 或 `role`，传 `slot` 返回 `-32602`；
-- 普通容器物品：`slot` 指定槽位，否则 `role` 默认 `all`；
-- 机器/多方块物品：必须显式给 `role:"input"` 或 `"output"`，不能指定 `slot`；
+- 物品操作只能用 `owner`、`slot` 或 `role`，传 `port` 返回 `-32602`；
+- 流体操作只能用 `port` 或 `role`，传 `slot` 或 `owner` 返回 `-32602`；
+- `owner` 是 `inspect.slots[].owner` 返回的 part 物理句柄，不存在返回 `-32602`；
+- 普通容器物品：`slot` 指定槽位（可带 `owner`），否则 `role` 默认 `all`（可带 `owner` 限定范围）；
+- 机器/多方块物品：可用 `owner` + `slot` 精确选择某个 part 内的槽位（`slot` 取 `inspect.slots[].index`，不存在返回 `-32602`）；也可显式给 `role:"input"`、`"output"` 或 `"storage"`（存储型机器的存储槽用 `"storage"`，可再带 `owner` 限定到某个 part）；机器上只给 `slot` 不给 `owner`，或不给 `role`/精确槽，或给 `"all"`/`"other"` 均返回 `-32602`；
 - 流体：`port` 用 `inspect.fluidPorts` 的 `index` 精确选择一个逻辑端口（不存在返回 `-32602`）；否则 `role` 过滤，默认 `all`；已知角色为 `all|input|output|storage|other`，未知角色返回 `-32602`。
 
 ### transfer
@@ -276,8 +277,8 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 
 - `extract {handle, resource:ResourceKey, count?: long|"max", to: Select, dryRun?}`：把 AE 存储中的资源移动到世界容器的物品槽/流体端口 → `{moved: long, dryRun}`。
 - `inject {handle, from: Select, resource?: ResourceKey, count?: long|"max", dryRun?}`：把世界容器物品槽/流体端口中的资源注入 AE 存储 → `{moved: long, dryRun}`。
-  - `resource` 省略时通道按 `from` 推断：有 `port` → 流体；有 `slot` → 物品；否则若该 `role` 有槽位则物品，否则流体。
-  - 给了 `resource` 时，`to`/`from` 的选中类型必须与资源类型匹配（物品资源不能给 `port`，流体资源不能给 `slot`）。
+  - `resource` 省略时通道按 `from` 推断：有 `port` → 流体；有 `slot` 或 `owner` → 物品；否则若该 `role` 有槽位则物品，否则流体。
+  - 给了 `resource` 时，`to`/`from` 的选中类型必须与资源类型匹配（物品资源不能给 `port`，流体资源不能给 `slot` 或 `owner`）。
 - `count` 为正整数或 `"max"`（省略同 max，AE 侧为 64 位数量）；`moved:0` 是正常结果；`dryRun:true` 只模拟。
 - 两端先模拟（AE `Actionable.SIMULATE` + 世界槽位/流体端口模拟），计算最大可移动量后再应用；失败时补偿/回滚，不静默复制或销毁资源。
 - 只通过 AE 的 `IMEInventory.injectItems/extractItems` 和物品/流体 `IMEMonitor` 操作，动作为非玩家、非机器的系统 `BaseActionSource`；AE 规则（存储元件、优先级、存储总线、虚空元件、容量）全部生效。
@@ -326,7 +327,7 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 `{provider:nodeHandle, slot:int, to?:Select}` → `{removed: PatternView}`。
 
 - `to` 省略：编码样板回收到同一 AE 网络物品存储；
-- 给了 `to`：必须是物品选择（`handle` + 可选 `slot`/`role`，不允许 `port`），先模拟能否接收，再把编码样板投递到该世界容器；
+ - 给了 `to`：必须是物品选择（`handle` + 可选 `owner`/`slot`/`role`，不允许 `port`），先模拟能否接收，再把编码样板投递到该世界容器；
 - 空槽位返回 `-32004`；槽位越界 `-32602`；目标/AE 存储无法接收返回 `-32003` 且槽位保持不变；未知提供者 `-32000`，非供应器 `-32002`。
 - 清空槽位后需通过 AE 变更路径刷新供应器合成列表并校验，失败则回滚。
 

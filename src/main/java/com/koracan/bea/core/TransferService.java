@@ -19,6 +19,7 @@ import com.koracan.bea.model.FluidQuery;
 import com.koracan.bea.model.FluidStackData;
 import com.koracan.bea.model.ItemQuery;
 import com.koracan.bea.model.ItemStackData;
+import com.koracan.bea.model.PartInfo;
 import com.koracan.bea.model.Roles;
 import com.koracan.bea.model.SlotAccess;
 import com.koracan.bea.model.WorldGateway;
@@ -183,43 +184,81 @@ public final class TransferService {
 
     /**
      * Resolves a selector against a container. Plain containers accept an explicit slot index or a role (default
-     * {@code all}); machines and physical machine parts require role {@code input} or {@code output} and reject
-     * explicit slot indices.
+     * {@code all}); machines and physical machine parts accept an explicit owner part handle plus slot index, or a
+     * role ({@code input}, {@code output} or {@code storage}), optionally scoped to an owner part.
      */
     public static List<SlotAccess> selectSlots(ContainerAccess access, SlotSelector selector) {
         if (access == null) throw new IllegalArgumentException("access");
         if (selector == null) throw new IllegalArgumentException("selector");
+        String owner = selector.owner == null || selector.owner.isEmpty() ? null : selector.owner;
+        if (owner != null) validateOwner(access, owner);
         if (isMachineKind(access.kind())) {
             if (selector.slot != null) {
-                throw JsonParams
-                    .invalid("explicit slot selection is not supported for machines; use role 'input' or 'output'");
+                if (owner == null) {
+                    throw JsonParams.invalid(
+                        "explicit slot selection on machines requires 'owner' (use owner + slot, or role 'input', 'output' or 'storage')");
+                }
+                return selectExactSlot(access, owner, selector.slot.intValue());
             }
             String role = selector.role;
             if (role == null || role.isEmpty()) {
-                throw JsonParams.invalid("role is required for machines ('input' or 'output')");
+                throw JsonParams.invalid("role is required for machines ('input', 'output' or 'storage')");
             }
-            if (!Roles.INPUT.equals(role) && !Roles.OUTPUT.equals(role)) {
-                throw JsonParams.invalid("role for machines must be 'input' or 'output', got '" + role + "'");
+            if (!isMachineRole(role)) {
+                throw JsonParams
+                    .invalid("role for machines must be 'input', 'output' or 'storage', got '" + role + "'");
             }
             List<SlotAccess> slots = access.slotsByRole(role);
-            return slots == null ? new ArrayList<SlotAccess>() : new ArrayList<SlotAccess>(slots);
+            return filterByOwner(slots == null ? new ArrayList<SlotAccess>() : slots, owner);
         }
         if (selector.slot != null) {
-            List<SlotAccess> out = new ArrayList<SlotAccess>();
-            for (SlotAccess slot : safeSlots(access)) {
-                if (slot.index() == selector.slot.intValue()) out.add(slot);
-            }
-            if (out.isEmpty()) {
-                throw JsonParams.invalid("slot " + selector.slot + " does not exist on " + access.handle());
-            }
-            return out;
+            return selectExactSlot(access, owner, selector.slot.intValue());
         }
         String role = selector.role == null || selector.role.isEmpty() ? Roles.ALL : selector.role;
         if (!isKnownRole(role)) {
             throw JsonParams.invalid("unknown role '" + role + "'");
         }
         List<SlotAccess> slots = access.slotsByRole(role);
-        return slots == null ? new ArrayList<SlotAccess>() : new ArrayList<SlotAccess>(slots);
+        return filterByOwner(slots == null ? new ArrayList<SlotAccess>() : slots, owner);
+    }
+
+    private static List<SlotAccess> selectExactSlot(ContainerAccess access, String owner, int slotIndex) {
+        List<SlotAccess> out = new ArrayList<SlotAccess>();
+        for (SlotAccess slot : safeSlots(access)) {
+            if (slot == null) continue;
+            if (owner != null && !owner.equals(slot.ownerHandle())) continue;
+            if (slot.index() == slotIndex) out.add(slot);
+        }
+        if (out.isEmpty()) {
+            String where = owner == null ? "" : " on owner '" + owner + "'";
+            throw JsonParams.invalid("slot " + slotIndex + where + " does not exist on " + access.handle());
+        }
+        return out;
+    }
+
+    private static List<SlotAccess> filterByOwner(List<SlotAccess> slots, String owner) {
+        if (owner == null) return new ArrayList<SlotAccess>(slots);
+        List<SlotAccess> out = new ArrayList<SlotAccess>();
+        for (SlotAccess slot : slots) {
+            if (slot != null && owner.equals(slot.ownerHandle())) out.add(slot);
+        }
+        return out;
+    }
+
+    private static void validateOwner(ContainerAccess access, String owner) {
+        if (access.parts() != null) {
+            for (PartInfo part : access.parts()) {
+                if (part != null && owner.equals(part.handle)) return;
+            }
+        }
+        for (SlotAccess slot : safeSlots(access)) {
+            if (slot != null && owner.equals(slot.ownerHandle())) return;
+        }
+        throw JsonParams.invalid("owner '" + owner + "' does not exist on " + access.handle());
+    }
+
+    private static boolean isMachineRole(String role) {
+        return Roles.INPUT.equals(role) || Roles.OUTPUT.equals(role) || Roles.STORAGE.equals(role);
     }
 
     /**
