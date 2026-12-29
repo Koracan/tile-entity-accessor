@@ -22,11 +22,14 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.koracan.bea.BeaConfig;
 import com.koracan.bea.BeaMod;
+import com.koracan.bea.BeaRuntime;
+import com.koracan.bea.chat.ChatMessage;
 import com.koracan.bea.model.ContainerAccess;
 import com.koracan.bea.model.ItemStackData;
 import com.koracan.bea.model.PartInfo;
 import com.koracan.bea.model.Pos;
 import com.koracan.bea.model.SlotAccess;
+import com.koracan.bea.rpc.RpcException;
 
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.ItemList;
@@ -51,6 +54,7 @@ import gregtech.common.tileentities.storage.MTEDigitalTankBase;
  * /bea debug dump &lt;x&gt; &lt;y&gt; &lt;z&gt;
  * /bea debug clear &lt;x&gt; &lt;y&gt; &lt;z&gt;
  * /bea debug finish &lt;x&gt; &lt;y&gt; &lt;z&gt;
+ * /bea debug chat &lt;playerName&gt; &lt;text...&gt;
  * </pre>
  * 
  * Item arguments accept an optional {@code @meta} suffix (for example {@code minecraft:wool@14}).
@@ -70,7 +74,8 @@ public class BeaDebugCommand extends CommandBase {
             + "/bea debug tank <x> <y> <z> <fluid> <amount> | "
             + "/bea debug dump <x> <y> <z> | "
             + "/bea debug clear <x> <y> <z> | "
-            + "/bea debug finish <x> <y> <z>";
+            + "/bea debug finish <x> <y> <z> | "
+            + "/bea debug chat <playerName> <text...>";
     }
 
     @Override
@@ -90,7 +95,7 @@ public class BeaDebugCommand extends CommandBase {
             return Arrays.asList("debug");
         }
         if (args.length == 2 && "debug".equalsIgnoreCase(args[0])) {
-            return Arrays.asList("cokeoven", "chest", "fill", "tank", "dump", "clear", "finish");
+            return Arrays.asList("cokeoven", "chest", "fill", "tank", "dump", "clear", "finish", "chat");
         }
         if (args.length == 6 && "debug".equalsIgnoreCase(args[0]) && "cokeoven".equalsIgnoreCase(args[1])) {
             return Arrays.asList("north", "south", "east", "west");
@@ -129,6 +134,8 @@ public class BeaDebugCommand extends CommandBase {
                 commandClear(sender, args);
             } else if ("finish".equals(sub)) {
                 commandFinish(sender, args);
+            } else if ("chat".equals(sub)) {
+                commandChat(sender, args);
             } else {
                 sendError(sender, "Unknown subcommand '" + args[1] + "'. Usage: " + getCommandUsage(sender));
             }
@@ -790,6 +797,33 @@ public class BeaDebugCommand extends CommandBase {
     // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
+
+    private void commandChat(ICommandSender sender, String[] args) {
+        if (args.length < 5) {
+            throw new IllegalArgumentException("Usage: /bea debug chat <playerName> <text...>");
+        }
+        String playerName = args[2];
+        if (playerName.trim()
+            .isEmpty()) {
+            throw new IllegalArgumentException("playerName must not be empty");
+        }
+        StringBuilder text = new StringBuilder();
+        for (int i = 3; i < args.length; i++) {
+            if (text.length() > 0) text.append(' ');
+            text.append(args[i]);
+        }
+        BeaRuntime runtime = BeaRuntime.get();
+        if (runtime == null || runtime.chatService() == null) {
+            throw new IllegalStateException("Server runtime is not running");
+        }
+        try {
+            ChatMessage message = runtime.chatService()
+                .enqueueTest(playerName, text.toString());
+            sendInfo(sender, "Queued chat message " + message.id + " from " + message.playerName);
+        } catch (RpcException e) {
+            sendError(sender, e.getMessage());
+        }
+    }
 
     private void commandClear(ICommandSender sender, String[] args) {
         if (args.length != 5) {
