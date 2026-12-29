@@ -88,7 +88,7 @@
 | `ae.part.list` | `{handle, box?, cursor?, limit?=100(最大1000)}` | `{parts, nextCursor?}` |
 | `ae.part.get` | `{node}` | 部件配置快照（见下） |
 | `ae.part.update` | `{node, settings?, priority?, filterSlots?, oreFilter?, levelEmitter?}` | 与 `ae.part.get` 相同形状 |
-| `debug.command` | `{command}`（仅 `bea debug ...` / `beadebug ...`） | `{command, result, lines:[...]}`；需 `enableTestCommands` |
+| `debug.command` | `{command}`（仅 `tea debug ...` / `teadebug ...`） | `{command, result, lines:[...]}`；需 `enableTestCommands` |
 | `debug.stop` | `{}` | `{stopping:true}`；需 `enableTestCommands` |
 
 ## 容器、机器与流体
@@ -129,14 +129,14 @@
 
 ## 收藏配方池与工作台合成
 
-递归合成只使用 `config/bea-pool.json` 中收藏的工作台配方；全局配方目录只用于 `recipe.find`/`recipe.get`。
+递归合成只使用 `config/tea-pool.json` 中收藏的工作台配方；全局配方目录只用于 `recipe.find`/`recipe.get`。
 
 典型流程：
 
 ```js
 // 1. 浏览候选工作台配方（类似 NEI 配方列表）
 const found = await rpc.call('recipe.find', { item: 'minecraft:stick' });
-// 2. 收藏（顺序即优先级，自动写入 config/bea-pool.json）
+// 2. 收藏（顺序即优先级，自动写入 config/tea-pool.json）
 await rpc.call('recipe.pool.add', { recipeId: 'vanilla:56392' });
 await rpc.call('recipe.pool.add', { recipeId: 'vanilla:29154' });
 // 3. 规划/下单（只能使用池中的配方递归）
@@ -172,9 +172,9 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 
 面向外部 agent 的玩家消息队列：玩家用游戏内命令显式入队，agent 通过 `chat.next/ack/send` 消费并回复公共聊天。普通聊天不会被捕获。
 
-### /beabot
+### /teabot
 
-- `/beabot <message...>`：仅玩家可执行（控制台执行报错）；把消息加入全局单一队列，并只向发送者发私有反馈（`[bea] Sent to agent`）。请求本身不广播。
+- `/teabot <message...>`：仅玩家可执行（控制台执行报错）；把消息加入全局单一队列，并只向发送者发私有反馈（`[tea] Sent to agent`）。请求本身不广播。
 - 消息超过 `agentChat.maxMessageLength`（默认 512 字符）或队列已满（`agentChat.queueMax`，默认 64 条未确认消息）时只给发送者明确错误反馈，不入队。
 - 消息只保存在内存，不落盘；入队后 `agentChat.queueTtlSeconds`（默认 300 秒）未确认则过期丢弃。
 
@@ -213,7 +213,7 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 ```
 
 - `id`/`seq` 在本次服务器运行内全局递增；`time` 为入队 Unix 毫秒时间戳，`tick` 为入队时的服务器世界 tick。
-- `pos` 在来源不是玩家（测试注入 `/bea debug chat`）时省略；`/bea debug chat` 与真实玩家走同一入队路径（无位置字段，UUID 由玩家名确定性合成）。
+- `pos` 在来源不是玩家（测试注入 `/tea debug chat`）时省略；`/tea debug chat` 与真实玩家走同一入队路径（无位置字段，UUID 由玩家名确定性合成）。
 - `agentChat.enabled=false` 时 `chat.next/ack/send` 返回 `-32002`；参数非法返回 `-32602`。
 
 ## AE 拓扑
@@ -312,7 +312,7 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 - `inputs`：crafting 必须恰好 9 项（3x3 行优先，`null` 为空槽，仅物品 ResourceSpec）；processing 为 1..9 项物品/流体 ResourceSpec，不允许 `null`；
 - `outputs`：crafting 可省略（省略时由配方结果生成）；若给出必须恰好 1 项且与工作台配方结果匹配；processing 必填 1..9 项；
 - `substitutes?: bool`（默认 false，NBT `substitute`）、`beSubstitute?: bool`（默认 false）；
-- 可选 `author?: string`（默认 `"bea"`）和 `encodedAt?: long`（0..，默认当前毫秒时间戳）。
+- 可选 `author?: string`（默认 `"tea"`）和 `encodedAt?: long`（0..，默认当前毫秒时间戳）。
 
 行为与错误：
 
@@ -391,25 +391,25 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 
 仅在服务端配置 `enableTestCommands=true` 时可用（见 [server-setup.md](server-setup.md)）。
 
-- `debug.command {command}`：只接受 `/bea debug ...` 或 `/beadebug ...`（可带或不带前导 `/`；返回的 `command` 已去掉前导 `/`），在服务器主线程执行并返回 `{command, result, lines:[...]}`。
+- `debug.command {command}`：只接受 `/tea debug ...` 或 `/teadebug ...`（可带或不带前导 `/`；返回的 `command` 已去掉前导 `/`），在服务器主线程执行并返回 `{command, result, lines:[...]}`。
 - `debug.stop {}`：请求服务器正常关闭 → `{stopping:true}`。
 - 未开启测试命令返回 `-32002`；服务器未运行返回 `-32003`；参数/命令格式非法返回 `-32602`。
 
-命令语法（`/bea debug` 仅需 `enableTestCommands`；`/beadebug` 在游戏内还要求权限等级 2/OP，经 `debug.command` 调用时以允许的调试发送者执行）：
+命令语法（`/tea debug` 仅需 `enableTestCommands`；`/teadebug` 在游戏内还要求权限等级 2/OP，经 `debug.command` 调用时以允许的调试发送者执行）：
 
 | 命令 | 作用 |
 | --- | --- |
-| `/bea debug cokeoven <x> <y> <z> <north\|south\|east\|west>` | 搭建 3x3x3 测试焦炉（控制器 + 焦炉仓室），可重复执行 |
-| `/bea debug chest <x> <y> <z> <item[@meta]> <count>` | 在空气位置放箱子并填入物品（如 `minecraft:coal 64`、`minecraft:wool@14 16`） |
-| `/bea debug fill <x> <y> <z> <item[@meta]> <count>` | 向已有容器填物品 |
-| `/bea debug tank <x> <y> <z> <fluid> <amount>` | 放置 GT Super Tank LV 并注入指定 Forge 流体（如 `water 1000`，容量上限内） |
-| `/bea debug dump <x> <y> <z>` | 打印该方块实体在模组中的视图、句柄、槽位与流体端口 |
-| `/bea debug clear <x> <y> <z>` | 清空该位置方块/方块实体 |
-| `/bea debug finish <x> <y> <z>` | 把运行中的 GT 多方块推进到最后 1 tick（测试加速） |
-| `/bea debug chat <playerName> <text...>` | 以指定玩家名走与玩家 `/beabot` 相同的入队路径（无 `pos` 字段）；需 `enableTestCommands` |
-| `/beadebug setup <x> <y> <z>` | 搭建 AE2 测试网络（见 server-setup.md 布局；y 范围 1..252） |
-| `/beadebug addpart <x> <y> <z> <up\|down\|north\|south\|east\|west> <part>` | 在已有线缆总线/IPartHost 的指定面添加或替换部件；`part` ∈ `storage_bus\|fluid_storage_bus\|import_bus\|export_bus\|interface\|level_emitter\|advanced_level_emitter` |
-| `/beadebug addfluidcell <x> <y> <z> [tier]` | 向 ME 驱动器空槽插入 AE2FC 流体存储元件；`tier` ∈ `1k\|4k\|16k\|64k\|256k\|1024k\|4096k\|16384k`，省略默认 `4k` |
+| `/tea debug cokeoven <x> <y> <z> <north\|south\|east\|west>` | 搭建 3x3x3 测试焦炉（控制器 + 焦炉仓室），可重复执行 |
+| `/tea debug chest <x> <y> <z> <item[@meta]> <count>` | 在空气位置放箱子并填入物品（如 `minecraft:coal 64`、`minecraft:wool@14 16`） |
+| `/tea debug fill <x> <y> <z> <item[@meta]> <count>` | 向已有容器填物品 |
+| `/tea debug tank <x> <y> <z> <fluid> <amount>` | 放置 GT Super Tank LV 并注入指定 Forge 流体（如 `water 1000`，容量上限内） |
+| `/tea debug dump <x> <y> <z>` | 打印该方块实体在模组中的视图、句柄、槽位与流体端口 |
+| `/tea debug clear <x> <y> <z>` | 清空该位置方块/方块实体 |
+| `/tea debug finish <x> <y> <z>` | 把运行中的 GT 多方块推进到最后 1 tick（测试加速） |
+| `/tea debug chat <playerName> <text...>` | 以指定玩家名走与玩家 `/teabot` 相同的入队路径（无 `pos` 字段）；需 `enableTestCommands` |
+| `/teadebug setup <x> <y> <z>` | 搭建 AE2 测试网络（见 server-setup.md 布局；y 范围 1..252） |
+| `/teadebug addpart <x> <y> <z> <up\|down\|north\|south\|east\|west> <part>` | 在已有线缆总线/IPartHost 的指定面添加或替换部件；`part` ∈ `storage_bus\|fluid_storage_bus\|import_bus\|export_bus\|interface\|level_emitter\|advanced_level_emitter` |
+| `/teadebug addfluidcell <x> <y> <z> [tier]` | 向 ME 驱动器空槽插入 AE2FC 流体存储元件；`tier` ∈ `1k\|4k\|16k\|64k\|256k\|1024k\|4096k\|16384k`，省略默认 `4k` |
 
 ## 错误码
 
@@ -419,7 +419,7 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 ## v3 边界（调用方视角）
 
 - 只对已加载区块生效；不自动加载区块（调试命令会强制加载测试区域）。
-- v3 聊天桥为全局单队列、仅内存；只接受显式 `/beabot`，不捕获普通聊天，不支持 @ 前缀、私聊、权限分级、限流冷却、多队列或持久化；需要外部 agent 主动消费 `chat.next` 并用 `chat.send` 回复。
+- v3 聊天桥为全局单队列、仅内存；只接受显式 `/teabot`，不捕获普通聊天，不支持 @ 前缀、私聊、权限分级、限流冷却、多队列或持久化；需要外部 agent 主动消费 `chat.next` 并用 `chat.send` 回复。
 - AE 操作遵守 AE 规则：空白样板消耗、网络/元件/存储总线容量、CPU 规则等；不直接编辑 NBT 或存储单元内容；AE 合成任务记录仅内存保存。
 - 不支持升级卡编辑、存储元件分区/工作台 UI、P2P 配置、空间 IO、样板隧道创建、无线终端、网络可视化覆盖层。
 - 工作台递归合成仅限收藏池且任务串行；AE 合成使用 AE 合成 CPU，无代表玩家、无权限分级。

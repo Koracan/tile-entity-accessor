@@ -1,8 +1,8 @@
 # 06: AE part configuration: list, get, update
 
 **What to build:** the methods from `docs/spec/v2.md` "AE part configuration": `ae.part.list`, `ae.part.get`,
-`ae.part.update`. Blocked by 01 and 02. Work only in new files under `com.koracan.bea.ae.config` and tests under
-`src/test/java/com/koracan/bea/ae/config`. Do not edit `BeaRuntime`, shared ae files, core, or other packages;
+`ae.part.update`. Blocked by 01 and 02. Work only in new files under `com.koracan.tea.ae.config` and tests under
+`src/test/java/com/koracan/tea/ae/config`. Do not edit `TeaRuntime`, shared ae files, core, or other packages;
 report wiring to lead.
 
 Requirements:

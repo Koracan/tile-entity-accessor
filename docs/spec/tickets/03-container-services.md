@@ -1,7 +1,7 @@
 # 03: Transfer / search / inspect services and container API module
 
-**What to build:** pure services in package `com.koracan.bea.core` that operate only on `WorldGateway` /
-`ContainerAccess` / `SlotAccess` abstractions (from `com.koracan.bea.model`), plus an `ApiModule` exposing
+**What to build:** pure services in package `com.koracan.tea.core` that operate only on `WorldGateway` /
+`ContainerAccess` / `SlotAccess` abstractions (from `com.koracan.tea.model`), plus an `ApiModule` exposing
 `search`, `inspect`, `transfer`. Read `docs/spec/v1.md` sections Protocol (methods) and World gateway semantics.
 Everything runs on the server tick thread; no Minecraft classes needed (tests use fakes).
 
@@ -29,7 +29,7 @@ Everything runs on the server tick thread; no Minecraft classes needed (tests us
   - inspect: open handle, serialize parts and slots with StackView (nbt only when `nbt:true`).
   - `summary` aggregation: combine identical item types (`sameItem`) summing counts.
 - `ContainerApi implements ApiModule`: registers `search`, `inspect`, `transfer`. Parse/validate params strictly:
-  missing required fields or wrong types -> `RpcException(-32602, ...)`. Map `BeaException` to `RpcException` with the
+  missing required fields or wrong types -> `RpcException(-32602, ...)`. Map `TeaException` to `RpcException` with the
   same code (the dispatcher also maps it; both fine).
 - Unit tests with a `FakeWorldGateway` + in-memory slots covering: move multiple stacks and partial stack merge; item
   filter; count limit; capacity limits; source slot roles output vs input; machine role requirements; dryRun;
@@ -40,6 +40,6 @@ Everything runs on the server tick thread; no Minecraft classes needed (tests us
 
 **Status:** ready-for-agent
 
-- [ ] `scripts/gradle test --tests 'com.koracan.bea.core.*'` passes
+- [ ] `scripts/gradle test --tests 'com.koracan.tea.core.*'` passes
 - [ ] `scripts/gradle build` succeeds after `spotlessApply`
-- [ ] Only new files under `com.koracan.bea.core` and tests; no edits to `model/` or `BeaMod`
+- [ ] Only new files under `com.koracan.tea.core` and tests; no edits to `model/` or `TeaMod`

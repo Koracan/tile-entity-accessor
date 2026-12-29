@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Sync docs/protocol.md into skill/bea/references/protocol.md.
+// Sync docs/protocol.md into skill/tea/references/protocol.md.
 // Usage: node scripts/sync-skill-protocol.mjs [--check]
 
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = path.join(root, 'docs', 'protocol.md');
-const target = path.join(root, 'skill', 'bea', 'references', 'protocol.md');
+const target = path.join(root, 'skill', 'tea', 'references', 'protocol.md');
 const check = process.argv.includes('--check');
 
 try {
@@ -28,7 +28,7 @@ try {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, text);
     const lines = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
-    console.log('[sync-skill-protocol] synced docs/protocol.md -> skill/bea/references/protocol.md (' + lines + ' lines)');
+    console.log('[sync-skill-protocol] synced docs/protocol.md -> skill/tea/references/protocol.md (' + lines + ' lines)');
   }
 } catch (err) {
   console.error('[sync-skill-protocol] ' + (err && err.message ? err.message : String(err)));

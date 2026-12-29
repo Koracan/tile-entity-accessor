@@ -39,7 +39,7 @@ async function main() {
   }
   if (cmd === 'debug') {
     const command = args.slice(1).join(' ').replace(/^\//, '');
-    if (!command) throw new Error('usage: node tools/dev.mjs debug "<bea debug ...>"');
+    if (!command) throw new Error('usage: node tools/dev.mjs debug "<tea debug ...>"');
     const result = await withRpc((rpc) => rpc.call('debug.command', { command }, 120000));
     if (result.lines && result.lines.length) console.log(result.lines.join('\n'));
     console.log('[debug result=' + result.result + ']');
@@ -75,6 +75,6 @@ async function main() {
 
 main().catch((e) => {
   console.error('[dev] ' + (e && e.message || e));
-  if (process.env.BEA_DEBUG_STACK) console.error(e && e.stack || e);
+  if (process.env.TEA_DEBUG_STACK) console.error(e && e.stack || e);
   process.exit(1);
 });

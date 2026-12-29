@@ -1,8 +1,8 @@
 # 05: AE crafting: plan, order, status, list, cancel, events
 
 **What to build:** the crafting methods from `docs/spec/v2.md` "AE crafting" plus `ae.craft.state` events. Blocked
-by 01 and 02. Work only in new files under `com.koracan.bea.ae.craft` and tests under
-`src/test/java/com/koracan/bea/ae/craft`. Do not edit `BeaRuntime`, other ae packages, core, or events; report
+by 01 and 02. Work only in new files under `com.koracan.tea.ae.craft` and tests under
+`src/test/java/com/koracan/tea/ae/craft`. Do not edit `TeaRuntime`, other ae packages, core, or events; report
 wiring (ApiModule + tick task + EventSink/gameTime deps) to lead.
 
 Requirements:

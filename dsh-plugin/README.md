@@ -1,27 +1,27 @@
-# @local/dsh-bea
+# @local/dsh-tea
 
-DeepSeek Harness (DSH) 插件：把 Minecraft 服务器的 `/beabot` 公共聊天消息接入现有 QQ 会话，并让 Agent 用 `mc_send_message` 在 Minecraft 公共聊天中回复。
+DeepSeek Harness (DSH) 插件：把 Minecraft 服务器的 `/teabot` 公共聊天消息接入现有 QQ 会话，并让 Agent 用 `mc_send_message` 在 Minecraft 公共聊天中回复。
 
 ## 功能
 
-- 通过 bea mod 的 WebSocket JSON-RPC（协议 v3）连接 Minecraft 服务器。
+- 通过 tea mod 的 WebSocket JSON-RPC（协议 v3）连接 Minecraft 服务器。
 - 轮询 `chat.next`，把每条 Minecraft 消息格式化为带来源标注的模型可见文本，调用 `qqbot.submitInbound({ channel: 'minecraft', ... })` 注入到指定的 QQ 会话（群聊或私聊）。
 - 注入成功后才 `chat.ack`；注入失败不 ack，短暂等待后断开重连以释放租约并重试。
-- 提供宿主服务 `bea`：`connected` 状态与 `sendMessage(texts)`（逐条 `chat.send` 广播到 Minecraft 公共聊天）。
-- `@local/dsh-bea/tools` 子入口在 agent preset 作用域内注册 `mc_send_message` 工具。
+- 提供宿主服务 `tea`：`connected` 状态与 `sendMessage(texts)`（逐条 `chat.send` 广播到 Minecraft 公共聊天）。
+- `@local/dsh-tea/tools` 子入口在 agent preset 作用域内注册 `mc_send_message` 工具。
 - token 不进入日志，URL 中的 `?token=` 在日志中脱敏为 `token=***`。
 
 ## 安装
 
-在 DSH 中把本目录作为本地插件 bundle 安装/链接进目标 profile（例如 **Plugins → Add plugin** 选择本 `dsh-plugin/` 目录，或由部署方把本包链接进 profile）。安装后 `cordis.patch.yml` 会插入 `id: bea` 的主插件行。
+在 DSH 中把本目录作为本地插件 bundle 安装/链接进目标 profile（例如 **Plugins → Add plugin** 选择本 `dsh-plugin/` 目录，或由部署方把本包链接进 profile）。安装后 `cordis.patch.yml` 会插入 `id: tea` 的主插件行。
 
 ## 配置
 
 `cordis.patch.yml` 中默认配置：
 
 ```yaml
-- id: bea
-  name: '@local/dsh-bea'
+- id: tea
+  name: '@local/dsh-tea'
   config:
     url: 'ws://127.0.0.1:25580/'
     bind: ''                # 'group:<targetId>' / 'c2c:<targetId>'，或 { scope, targetId }
@@ -30,20 +30,20 @@ DeepSeek Harness (DSH) 插件：把 Minecraft 服务器的 `/beabot` 公共聊�
 
 可选字段：
 
-- `bind`：共享 QQ 会话。字符串 `group:<targetId>` 或 `c2c:<targetId>`，也可以写对象 `{ scope: 'group' | 'c2c', targetId: '<id>' }`。留空时插件不连接、只打印日志提示，不影响 DSH 其他功能；`bea` 服务仍存在，但 `sendMessage` 会报未连接错误。
-- `token`：bea 的鉴权 token（与服务端 `bea.cfg` 的 `S:token=` 一致）。
-- `configPath`：不直接写 `token` 时，填写 `bea.cfg` 路径；每次连接时读取并解析其中的 `S:token=...`。显式 `token` 优先于 `configPath`。
+- `bind`：共享 QQ 会话。字符串 `group:<targetId>` 或 `c2c:<targetId>`，也可以写对象 `{ scope: 'group' | 'c2c', targetId: '<id>' }`。留空时插件不连接、只打印日志提示，不影响 DSH 其他功能；`tea` 服务仍存在，但 `sendMessage` 会报未连接错误。
+- `token`：tea 的鉴权 token（与服务端 `tea.cfg` 的 `S:token=` 一致）。
+- `configPath`：不直接写 `token` 时，填写 `tea.cfg` 路径；每次连接时读取并解析其中的 `S:token=...`。显式 `token` 优先于 `configPath`。
 - `serverName`：显示在模型文本来源标注里的服务器名，默认 `minecraft`。
 - `pollTimeoutTicks`：`chat.next` 的等待 tick 数，默认 `100`（5 秒）。
 
-示例（从 bea.cfg 读取 token、绑定现有 QQ 群）：
+示例（从 tea.cfg 读取 token、绑定现有 QQ 群）：
 
 ```yaml
-- id: bea
-  name: '@local/dsh-bea'
+- id: tea
+  name: '@local/dsh-tea'
   config:
     url: 'ws://127.0.0.1:25580/'
-    configPath: 'C:/path/to/server/config/bea.cfg'
+    configPath: 'C:/path/to/server/config/tea.cfg'
     bind: 'group:123456789'
     serverName: 'GTNH'
 ```
@@ -63,11 +63,11 @@ Steve: 帮我看下箱子
 在 QQ 会话使用的 agent preset 的 `plugins` 列表里增加工具行：
 
 ```yaml
-- id: bea-tools
-  name: '@local/dsh-bea/tools'
+- id: tea-tools
+  name: '@local/dsh-tea/tools'
 ```
 
-该子入口 `inject: ['bea']`，只在声明它的 preset 作用域内注册 `mc_send_message`，宿主其他会话看不到这个工具。
+该子入口 `inject: ['tea']`，只在声明它的 preset 作用域内注册 `mc_send_message`，宿主其他会话看不到这个工具。
 
 ## `mc_send_message` 工具
 
@@ -79,7 +79,7 @@ Steve: 帮我看下箱子
 ## 限制
 
 - 仅绑定单个 Minecraft 服务器和单个 QQ 会话（`bind`），不支持多服务器/多会话绑定。
-- 仅支持显式 `/beabot` 消息，不抓取普通公共聊天。
+- 仅支持显式 `/teabot` 消息，不抓取普通公共聊天。
 - 只能发到 Minecraft 公共聊天，不支持私聊。
 - 不自动回传 Agent 最终回复，必须调用 `mc_send_message`。
 - DSH 的问题/审批等交互仍走 QQ 渠道。
@@ -93,4 +93,4 @@ cd dsh-plugin
 npm test        # node --test
 ```
 
-测试使用 fake WebSocket、fake qqbot 与 fake ctx 对象，不访问真实网络，覆盖配置解析、`bea.cfg` token 读取与日志脱敏、消息格式化、连接/chat.next/chat.ack/chat.send、请求失败与注入失败重试、重连退避、最近 id 去重、`ctx.effect` 清理以及 `mc_send_message` 参数校验与调用。
+测试使用 fake WebSocket、fake qqbot 与 fake ctx 对象，不访问真实网络，覆盖配置解析、`tea.cfg` token 读取与日志脱敏、消息格式化、连接/chat.next/chat.ack/chat.send、请求失败与注入失败重试、重连退避、最近 id 去重、`ctx.effect` 清理以及 `mc_send_message` 参数校验与调用。

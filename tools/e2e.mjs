@@ -100,7 +100,7 @@ async function main() {
     check(info.protocolVersion === 3, 'bad protocolVersion ' + info.protocolVersion);
 
     // =====================================================================
-    // Chat bridge v3: /bea debug chat -> chat.next/ack/send
+    // Chat bridge v3: /tea debug chat -> chat.next/ack/send
     // =====================================================================
     for (let i = 0; i < 10; i++) {
       const drain = await call('chat.next', { timeoutTicks: 0, limit: 1000 });
@@ -114,10 +114,10 @@ async function main() {
     const badSend = await call('chat.send', { text: 42 }).catch((e) => e);
     check(badSend && badSend.code === -32602, 'chat.send invalid text should be -32602, got ' + JSON.stringify(badSend));
 
-    const tooLong = await debug('/bea debug chat Steve ' + 'x'.repeat(513));
-    check((tooLong.lines || []).some((l) => l.includes('ERROR:') && l.includes('Message too long')), 'too long /bea debug chat should be rejected: ' + JSON.stringify(tooLong.lines));
+    const tooLong = await debug('/tea debug chat Steve ' + 'x'.repeat(513));
+    check((tooLong.lines || []).some((l) => l.includes('ERROR:') && l.includes('Message too long')), 'too long /tea debug chat should be rejected: ' + JSON.stringify(tooLong.lines));
 
-    await cmd('/bea debug chat Steve 帮我看下箱子');
+    await cmd('/tea debug chat Steve 帮我看下箱子');
     const next1 = await call('chat.next', { timeoutTicks: 0, limit: 8 });
     check(next1.timedOut === false && next1.messages.length === 1, 'chat.next expected one message: ' + JSON.stringify(next1));
     const msg = next1.messages[0];
@@ -144,7 +144,7 @@ async function main() {
 
     const pendingNext = call('chat.next', { timeoutTicks: 200, limit: 4 });
     await sleep(300);
-    await cmd('/bea debug chat Alex hello from long poll');
+    await cmd('/tea debug chat Alex hello from long poll');
     const polled = await pendingNext;
     check(polled.timedOut === false && polled.messages.length === 1 && polled.messages[0].player.name === 'Alex' && polled.messages[0].text === 'hello from long poll', 'chat.next long poll mismatch: ' + JSON.stringify(polled));
     const ack2 = await call('chat.ack', { ids: polled.messages.map((m) => m.id) });
@@ -155,10 +155,10 @@ async function main() {
     // Existing v1 flows: coke oven, transfers, recipe-pool crafting
     // =====================================================================
     await call('recipe.pool.clear', {});
-    for (const p of [CHEST_A, CHEST_B]) await cmd('/bea debug clear ' + p.join(' '));
-    await cmd('/bea debug cokeoven ' + OVEN.join(' ') + ' north');
-    await cmd('/bea debug chest ' + CHEST_A.join(' ') + ' minecraft:coal 64');
-    await cmd('/bea debug chest ' + CHEST_B.join(' ') + ' minecraft:log 4');
+    for (const p of [CHEST_A, CHEST_B]) await cmd('/tea debug clear ' + p.join(' '));
+    await cmd('/tea debug cokeoven ' + OVEN.join(' ') + ' north');
+    await cmd('/tea debug chest ' + CHEST_A.join(' ') + ' minecraft:coal 64');
+    await cmd('/tea debug chest ' + CHEST_B.join(' ') + ' minecraft:log 4');
 
     const chestSearch = await call('search', { kind: 'chest', limit: 100 });
     const chestA = chestSearch.results.find((r) => nearPos(r, CHEST_A));
@@ -190,13 +190,13 @@ async function main() {
       if (ov.machine && ov.machine.running) { sawRunning = true; return true; }
       return false;
     }, 15000, 200, 'oven running');
-    if (process.env.BEA_E2E_REALTIME) {
+    if (process.env.TEA_E2E_REALTIME) {
       await waitForAsync(async () => {
         ov = await call('inspect', { handle: ovenHandle });
         return ov.slots.some((s) => s.item && s.role === 'output');
       }, 150000, 1000, 'oven finish (realtime)');
     } else {
-      await cmd('/bea debug finish ' + OVEN.join(' '));
+      await cmd('/tea debug finish ' + OVEN.join(' '));
       await waitForAsync(async () => {
         ov = await call('inspect', { handle: ovenHandle });
         return ov.slots.some((s) => s.item && s.role === 'output');
@@ -244,8 +244,8 @@ async function main() {
     // =====================================================================
     // AE v2: setup, topology, storage (items + fluids), patterns, crafting, config
     // =====================================================================
-    await cmd('/beadebug setup ' + AE_POS.join(' '));
-    for (const p of [EXT_COAL, EXT_LOG, EXT_BULK, TANK1, TANK2, TANK3]) await cmd('/bea debug clear ' + p.join(' '));
+    await cmd('/teadebug setup ' + AE_POS.join(' '));
+    for (const p of [EXT_COAL, EXT_LOG, EXT_BULK, TANK1, TANK2, TANK3]) await cmd('/tea debug clear ' + p.join(' '));
     let netSummary = null;
     await waitForAsync(async () => {
       const r = await call('ae.list', {});
@@ -318,8 +318,8 @@ async function main() {
     log('storage read OK');
 
     // --- item extract/inject with world chests ---
-    await cmd('/bea debug chest ' + EXT_COAL.join(' ') + ' minecraft:coal 8');
-    await cmd('/bea debug chest ' + EXT_LOG.join(' ') + ' minecraft:log 4');
+    await cmd('/tea debug chest ' + EXT_COAL.join(' ') + ' minecraft:coal 8');
+    await cmd('/tea debug chest ' + EXT_LOG.join(' ') + ' minecraft:log 4');
     const extSearch = await call('search', { kind: 'chest', limit: 200 });
     const extCoal = extSearch.results.find((r) => nearPos(r, EXT_COAL));
     const extLog = extSearch.results.find((r) => nearPos(r, EXT_LOG));
@@ -346,15 +346,15 @@ async function main() {
     log('item AE storage extract/inject OK');
 
     // --- fluid storage: tank via AE2FC fluid storage bus, extract/inject to/from tanks ---
-    await cmd('/bea debug tank ' + TANK1.join(' ') + ' water 1000');
-    await cmd('/beadebug addpart 40 41 40 south fluid_storage_bus');
+    await cmd('/tea debug tank ' + TANK1.join(' ') + ' water 1000');
+    await cmd('/teadebug addpart 40 41 40 south fluid_storage_bus');
     await waitForAsync(async () => {
       const l = await call('ae.list', {});
       return l.networks.some((n) => n.handle === net && n.fluidTypes >= 1);
     }, 20000, 500, 'AE fluid storage visible');
     await waitForAsync(async () => (await networkWater(net)) === 1000, 10000, 250, 'AE water = 1000');
-    await cmd('/bea debug tank ' + TANK2.join(' ') + ' water 500');
-    await cmd('/bea debug tank ' + TANK3.join(' ') + ' water 500');
+    await cmd('/tea debug tank ' + TANK2.join(' ') + ' water 500');
+    await cmd('/tea debug tank ' + TANK3.join(' ') + ' water 500');
     const tank1 = await findTankHandle(TANK1);
     const tank2 = await findTankHandle(TANK2);
     const tank3 = await findTankHandle(TANK3);
@@ -430,7 +430,7 @@ async function main() {
     check(jobEvents1.every((e) => (e.handles || []).includes(net)), 'craft event missing network handle');
 
     // cancel a big order
-    await cmd('/bea debug chest ' + EXT_BULK.join(' ') + ' minecraft:log 64');
+    await cmd('/tea debug chest ' + EXT_BULK.join(' ') + ' minecraft:log 64');
     const bulkSearch = await call('search', { kind: 'chest', limit: 200 });
     const extBulk = bulkSearch.results.find((r) => nearPos(r, EXT_BULK));
     check(extBulk, 'bulk log chest not found');
@@ -478,7 +478,7 @@ async function main() {
     log('patterns add/list/query/remove OK');
 
     // --- part config list/get/update ---
-    await cmd('/beadebug addpart 40 41 40 north level_emitter');
+    await cmd('/teadebug addpart 40 41 40 north level_emitter');
     const partList = await call('ae.part.list', { handle: net, limit: 200 });
     log('part.list ' + JSON.stringify(partList.parts.map((p) => ({ node: p.node, type: p.type, side: p.side, caps: p.capabilities }))));
     const ifacePart = partList.parts.find((p) => p.type === 'TileInterface' && p.capabilities.patternProvider);

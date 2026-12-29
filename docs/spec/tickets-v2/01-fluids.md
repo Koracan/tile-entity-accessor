@@ -4,7 +4,7 @@
 fluids" and "Shared Java seams" for `FluidStackData`, `FluidPortAccess`, `FluidSelector`, `JsonParams`).
 Read the spec first and follow it exactly; also read existing `model/`, `mc/`, `core/` code.
 
-Scope (files under `com.koracan.bea.model`, `mc`, `core` and their tests only; do not touch `ae`, `BeaRuntime`,
+Scope (files under `com.koracan.tea.model`, `mc`, `core` and their tests only; do not touch `ae`, `TeaRuntime`,
 `docs`, or debug commands):
 
 - `model.FluidStackData`, `model.FluidPortAccess`; extend `ContainerAccess` with `fluidPorts()` and

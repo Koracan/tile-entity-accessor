@@ -1,11 +1,11 @@
 /**
- * @local/dsh-bea/tools — preset-scoped `mc_send_message` tool.
+ * @local/dsh-tea/tools — preset-scoped `mc_send_message` tool.
  *
- * The host plugin provides the `bea` service. Declaring this subentry in an
+ * The host plugin provides the `tea` service. Declaring this subentry in an
  * agent preset registers the tool only inside that preset's scope.
  */
-export const name = 'bea-tools';
-export const inject = ['bea'];
+export const name = 'tea-tools';
+export const inject = ['tea'];
 
 export const TOOL_NAME = 'mc_send_message';
 
@@ -29,7 +29,7 @@ function log(ctx, level, message) {
   }
 }
 
-/** Build the mc_send_message tool definition backed by the bea service. */
+/** Build the mc_send_message tool definition backed by the tea service. */
 export function createMcSendMessageTool(service) {
   return {
     name: TOOL_NAME,
@@ -109,16 +109,16 @@ export function createMcSendMessageTool(service) {
 
 export async function apply(ctx) {
   const get = typeof ctx.get === 'function' ? (key) => ctx.get(key) : (key) => ctx[key];
-  const service = get('bea');
+  const service = get('tea');
   if (!service || typeof service.sendMessage !== 'function') {
-    log(ctx, 'warn', 'bea-tools: bea service is unavailable; mc_send_message was not registered');
+    log(ctx, 'warn', 'tea-tools: tea service is unavailable; mc_send_message was not registered');
     return;
   }
   const tools = get('tools');
   if (!tools || typeof tools.register !== 'function') {
-    log(ctx, 'warn', 'bea-tools: tools service is unavailable; mc_send_message was not registered');
+    log(ctx, 'warn', 'tea-tools: tools service is unavailable; mc_send_message was not registered');
     return;
   }
   tools.register(createMcSendMessageTool(service));
-  log(ctx, 'info', 'bea-tools: registered mc_send_message in this scope');
+  log(ctx, 'info', 'tea-tools: registered mc_send_message in this scope');
 }

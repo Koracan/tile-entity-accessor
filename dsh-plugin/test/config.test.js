@@ -7,7 +7,7 @@ import {
   DEFAULT_URL,
   buildWsUrl,
   formatChatMessage,
-  parseBeaCfgToken,
+  parseTeaCfgToken,
   parseBind,
   parseConfig,
   readTokenFromConfig,
@@ -31,12 +31,12 @@ describe('parseBind', () => {
   });
 
   it('rejects malformed binds', () => {
-    assert.throws(() => parseBind('group:'), /invalid bea bind/);
-    assert.throws(() => parseBind('channel:1'), /invalid bea bind/);
-    assert.throws(() => parseBind('group'), /invalid bea bind/);
-    assert.throws(() => parseBind({ scope: 'group', targetId: '' }), /invalid bea bind/);
-    assert.throws(() => parseBind({ scope: 'bad', targetId: 'x' }), /invalid bea bind/);
-    assert.throws(() => parseBind(42), /invalid bea bind/);
+    assert.throws(() => parseBind('group:'), /invalid tea bind/);
+    assert.throws(() => parseBind('channel:1'), /invalid tea bind/);
+    assert.throws(() => parseBind('group'), /invalid tea bind/);
+    assert.throws(() => parseBind({ scope: 'group', targetId: '' }), /invalid tea bind/);
+    assert.throws(() => parseBind({ scope: 'bad', targetId: 'x' }), /invalid tea bind/);
+    assert.throws(() => parseBind(42), /invalid tea bind/);
   });
 });
 
@@ -56,14 +56,14 @@ describe('parseConfig', () => {
     assert.deepEqual(parseConfig({
       url: 'ws://127.0.0.1:25599/',
       token: 'tok',
-      configPath: '/tmp/bea.cfg',
+      configPath: '/tmp/tea.cfg',
       bind: 'group:g1',
       serverName: 'GTNH',
       pollTimeoutTicks: 40,
     }), {
       url: 'ws://127.0.0.1:25599/',
       token: 'tok',
-      configPath: '/tmp/bea.cfg',
+      configPath: '/tmp/tea.cfg',
       bind: { scope: 'group', targetId: 'g1' },
       serverName: 'GTNH',
       pollTimeoutTicks: 40,
@@ -71,15 +71,15 @@ describe('parseConfig', () => {
   });
 
   it('rejects invalid url and pollTimeoutTicks', () => {
-    assert.throws(() => parseConfig({ url: 'not a url' }), /invalid bea url/);
-    assert.throws(() => parseConfig({ url: 'http://127.0.0.1:25580/' }), /invalid bea url protocol/);
-    assert.throws(() => parseConfig({ pollTimeoutTicks: -1 }), /invalid bea pollTimeoutTicks/);
-    assert.throws(() => parseConfig({ pollTimeoutTicks: 1.5 }), /invalid bea pollTimeoutTicks/);
+    assert.throws(() => parseConfig({ url: 'not a url' }), /invalid tea url/);
+    assert.throws(() => parseConfig({ url: 'http://127.0.0.1:25580/' }), /invalid tea url protocol/);
+    assert.throws(() => parseConfig({ pollTimeoutTicks: -1 }), /invalid tea pollTimeoutTicks/);
+    assert.throws(() => parseConfig({ pollTimeoutTicks: 1.5 }), /invalid tea pollTimeoutTicks/);
   });
 });
 
-describe('bea.cfg token', () => {
-  it('parses S:token from bea.cfg content', () => {
+describe('tea.cfg token', () => {
+  it('parses S:token from tea.cfg content', () => {
     const cfg = [
       '# Configuration file',
       'server {',
@@ -88,16 +88,16 @@ describe('bea.cfg token', () => {
       '    S:token=cfg-token-987',
       '}',
     ].join('\r\n');
-    assert.equal(parseBeaCfgToken(cfg), 'cfg-token-987');
-    assert.equal(parseBeaCfgToken('server {\n  S:token = "quoted"\n}\n'), 'quoted');
-    assert.equal(parseBeaCfgToken('server {\n  S:port=25580\n}\n'), null);
-    assert.equal(parseBeaCfgToken(null), null);
+    assert.equal(parseTeaCfgToken(cfg), 'cfg-token-987');
+    assert.equal(parseTeaCfgToken('server {\n  S:token = "quoted"\n}\n'), 'quoted');
+    assert.equal(parseTeaCfgToken('server {\n  S:port=25580\n}\n'), null);
+    assert.equal(parseTeaCfgToken(null), null);
   });
 
-  it('reads token from a bea.cfg file and reports missing files', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'bea-dsh-cfg-'));
+  it('reads token from a tea.cfg file and reports missing files', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tea-dsh-cfg-'));
     try {
-      const cfgPath = join(dir, 'bea.cfg');
+      const cfgPath = join(dir, 'tea.cfg');
       await writeFile(cfgPath, 'server {\n    S:token=file-token-123\n}\n', 'utf8');
       assert.equal(await readTokenFromConfig(cfgPath), 'file-token-123');
       await assert.rejects(readTokenFromConfig(join(dir, 'missing.cfg')), /ENOENT/);

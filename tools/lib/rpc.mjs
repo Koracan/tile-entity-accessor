@@ -3,12 +3,12 @@ import net from 'node:net';
 export const DEFAULT_TOKEN = 'e2e-token-1234567890';
 
 export function token() {
-  return process.env.BEA_TOKEN || DEFAULT_TOKEN;
+  return process.env.TEA_TOKEN || DEFAULT_TOKEN;
 }
 
 export function wsUrl() {
-  if (process.env.BEA_WS_URL) return process.env.BEA_WS_URL;
-  const port = process.env.BEA_WS_PORT || '25580';
+  if (process.env.TEA_WS_URL) return process.env.TEA_WS_URL;
+  const port = process.env.TEA_WS_PORT || '25580';
   return 'ws://127.0.0.1:' + port + '/?token=' + encodeURIComponent(token());
 }
 

@@ -1,9 +1,9 @@
 # 07: Extended debug world setup and debug commands for v2 e2e
 
 **What to build:** test-only world setup needed by the v2 acceptance scenario. Independent of 01/02 (can run in
-parallel). Work in `src/main/java/com/koracan/bea/ae/AeTestSetup.java`, `AeDebugCommand.java`,
-`src/main/java/com/koracan/bea/mc/BeaDebugCommand.java` (and small helper classes in those packages if needed),
-plus `tools` only if needed for command docs. Do not change production AE logic, model/core, or BeaRuntime.
+parallel). Work in `src/main/java/com/koracan/tea/ae/AeTestSetup.java`, `AeDebugCommand.java`,
+`src/main/java/com/koracan/tea/mc/TeaDebugCommand.java` (and small helper classes in those packages if needed),
+plus `tools` only if needed for command docs. Do not change production AE logic, model/core, or TeaRuntime.
 
 Requirements:
 
@@ -22,21 +22,21 @@ Requirements:
     still exposes them.)
   - Optional: add a second cable face free for a fluid storage bus (south face) so e2e can place a tank at
     (0,1,1) and add a storage bus there via debug command.
-- Add debug commands (gated by `enableTestCommands`, reachable via `debug.command` `/beadebug ...` or
-  `/bea debug ...`):
-  - `/bea debug fill` and `/bea debug chest` support `item@meta` optional metadata syntax (existing name-only still
+- Add debug commands (gated by `enableTestCommands`, reachable via `debug.command` `/teadebug ...` or
+  `/tea debug ...`):
+  - `/tea debug fill` and `/tea debug chest` support `item@meta` optional metadata syntax (existing name-only still
     works) and/or a helper to place AE2 blank patterns; document exact usage in command help/error.
-  - `/beadebug addpart <x> <y> <z> <side> <storage_bus|import_bus|export_bus|interface|level_emitter|advanced_level_emitter>`:
+  - `/teadebug addpart <x> <y> <z> <side> <storage_bus|import_bus|export_bus|interface|level_emitter|advanced_level_emitter>`:
     add an AE2 part to the cable bus at pos on side (up/down/north/south/east/west) using existing test setup
     approach (fake player), log result; used by e2e to add a fluid storage bus / emitter on existing cable. Must be
     repeatable (if part exists, report or replace cleanly).
-  - `/bea debug tank <x> <y> <z> <fluid> <amount>`: place a GT fluid tank/container (e.g. Super_Tank_LV or
+  - `/tea debug tank <x> <y> <z> <fluid> <amount>`: place a GT fluid tank/container (e.g. Super_Tank_LV or
     Debug_Fluid_Tank / MTEBasicTank item from ItemList; pick one that places cleanly as top-level tile and exposes
     IFluidHandler/tank) at pos and fill it with `amount` mB of fluid (FluidRegistry.getFluid(name) or GT fluid
     lookup; support `water` etc.); log actual placed MTE/class/capacity/fluid. Reuse placeMetaTile helper pattern
-    in BeaDebugCommand (make it accessible/shared).
-  - Extend `/beadebug setup` usage messages/tab completion as needed.
-- Keep existing v1 debug commands working (oven/chest/fill/dump/clear/finish, beadebug setup). Build must pass.
+    in TeaDebugCommand (make it accessible/shared).
+  - Extend `/teadebug setup` usage messages/tab completion as needed.
+- Keep existing v1 debug commands working (oven/chest/fill/dump/clear/finish, teadebug setup). Build must pass.
 - Tests: unit-test any pure helpers if added; live server verification is done by lead. Provide a clear report of
   coordinates placed, command syntax, item registry/meta for blank pattern, and any setup that could not be built
   programmatically (best effort, but aim for a working crafting CPU + interface + assembler + fluid tank).

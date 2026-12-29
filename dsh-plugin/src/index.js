@@ -1,13 +1,13 @@
 /**
- * @local/dsh-bea host plugin.
+ * @local/dsh-tea host plugin.
  *
- * Connects to the bea mod's WebSocket JSON-RPC endpoint, polls chat.next,
+ * Connects to the tea mod's WebSocket JSON-RPC endpoint, polls chat.next,
  * injects Minecraft chat messages into the shared QQ session through
- * qqbot.submitInbound, and provides the `bea` service used by mc_send_message.
+ * qqbot.submitInbound, and provides the `tea` service used by mc_send_message.
  */
 import { readFile } from 'node:fs/promises';
 
-export const name = 'bea';
+export const name = 'tea';
 export const inject = ['qqbot'];
 
 export const DEFAULT_URL = 'ws://127.0.0.1:25580/';
@@ -28,7 +28,7 @@ function invalidBindError(input) {
     shown = String(input);
   }
   return new Error(
-    `invalid bea bind ${shown}: expected "group:<targetId>", "c2c:<targetId>", `
+    `invalid tea bind ${shown}: expected "group:<targetId>", "c2c:<targetId>", `
     + 'or { scope: "group"|"c2c", targetId: "<targetId>" }',
   );
 }
@@ -64,10 +64,10 @@ export function parseConfig(input) {
   try {
     parsedUrl = new URL(url);
   } catch {
-    throw new Error(`invalid bea url: ${JSON.stringify(url)}`);
+    throw new Error(`invalid tea url: ${JSON.stringify(url)}`);
   }
   if (parsedUrl.protocol !== 'ws:' && parsedUrl.protocol !== 'wss:') {
-    throw new Error(`invalid bea url protocol "${parsedUrl.protocol}" (expected ws: or wss:)`);
+    throw new Error(`invalid tea url protocol "${parsedUrl.protocol}" (expected ws: or wss:)`);
   }
   const token = typeof raw.token === 'string' && raw.token.length > 0 ? raw.token : undefined;
   const configPath = typeof raw.configPath === 'string' && raw.configPath.trim()
@@ -81,15 +81,15 @@ export function parseConfig(input) {
   if (raw.pollTimeoutTicks !== undefined && raw.pollTimeoutTicks !== null) {
     const n = Number(raw.pollTimeoutTicks);
     if (!Number.isInteger(n) || n < 0) {
-      throw new Error(`invalid bea pollTimeoutTicks: ${JSON.stringify(raw.pollTimeoutTicks)}`);
+      throw new Error(`invalid tea pollTimeoutTicks: ${JSON.stringify(raw.pollTimeoutTicks)}`);
     }
     pollTimeoutTicks = n;
   }
   return { url, token, configPath, bind, serverName, pollTimeoutTicks };
 }
 
-/** Parse `S:token=...` from bea.cfg content; returns null when absent. */
-export function parseBeaCfgToken(content) {
+/** Parse `S:token=...` from tea.cfg content; returns null when absent. */
+export function parseTeaCfgToken(content) {
   if (typeof content !== 'string') return null;
   const lines = content.split(/\r?\n/);
   for (const line of lines) {
@@ -104,10 +104,10 @@ export function parseBeaCfgToken(content) {
   return null;
 }
 
-/** Read the token from a bea.cfg file (called on every connection attempt). */
+/** Read the token from a tea.cfg file (called on every connection attempt). */
 export async function readTokenFromConfig(filePath) {
   const content = await readFile(filePath, 'utf8');
-  return parseBeaCfgToken(content);
+  return parseTeaCfgToken(content);
 }
 
 /** Build the WebSocket URL with the token query parameter. */
@@ -183,12 +183,12 @@ function rawMessageText(data) {
   return String(data);
 }
 
-export class BeaRpcError extends Error {
+export class TeaRpcError extends Error {
   constructor(method, error) {
     const code = error && error.code;
     const message = error && error.message !== undefined ? String(error.message) : 'unknown error';
-    super(`bea RPC ${method} failed${code !== undefined ? ` (${code})` : ''}: ${message}`);
-    this.name = 'BeaRpcError';
+    super(`tea RPC ${method} failed${code !== undefined ? ` (${code})` : ''}: ${message}`);
+    this.name = 'TeaRpcError';
     this.code = code;
     this.data = error ? error.data : undefined;
   }
@@ -199,7 +199,7 @@ function createLogger(base, getSecrets) {
   const fallback = console;
   const emit = (level, message) => {
     const secrets = typeof getSecrets === 'function' ? getSecrets() : [];
-    const text = `bea: ${redactSecrets(message, secrets)}`;
+    const text = `tea: ${redactSecrets(message, secrets)}`;
     const method = typeof target[level] === 'function' ? target[level] : fallback[level];
     if (typeof method !== 'function') return;
     try {
@@ -217,12 +217,12 @@ function createLogger(base, getSecrets) {
 }
 
 /**
- * bea service: WebSocket JSON-RPC client + chat.next poll loop.
+ * tea service: WebSocket JSON-RPC client + chat.next poll loop.
  *
  * `connected` and `sendMessage(texts)` are the public surface used by tools;
  * the remaining methods are lifecycle hooks owned by the plugin context.
  */
-export class BeaService {
+export class TeaService {
   constructor(config, options = {}) {
     this.config = config;
     this.qqbot = options.qqbot;
@@ -290,18 +290,18 @@ export class BeaService {
         // already closed
       }
     }
-    this.#rejectPending(null, new Error('bea client stopped'));
+    this.#rejectPending(null, new Error('tea client stopped'));
     this.#clearAllTimers();
     this.reconnectTimer = null;
   }
 
   async sendMessage(texts) {
     if (!Array.isArray(texts) || texts.length === 0) {
-      throw new Error('bea.sendMessage: `texts` must be a non-empty array of strings');
+      throw new Error('tea.sendMessage: `texts` must be a non-empty array of strings');
     }
     for (const [index, text] of texts.entries()) {
       if (typeof text !== 'string' || text.trim().length === 0) {
-        throw new Error(`bea.sendMessage: texts[${index}] must be a non-empty string`);
+        throw new Error(`tea.sendMessage: texts[${index}] must be a non-empty string`);
       }
     }
     if (!this.connected || !this.connection) throw this.#notConnectedError();
@@ -314,7 +314,7 @@ export class BeaService {
       } catch (error) {
         const progress = index === 0 ? 'none delivered' : `${index}/${texts.length} delivered`;
         throw new Error(
-          `bea.sendMessage: message ${index + 1}/${texts.length} failed (${progress}): ${errorMessage(error)}`,
+          `tea.sendMessage: message ${index + 1}/${texts.length} failed (${progress}): ${errorMessage(error)}`,
         );
       }
     }
@@ -322,9 +322,9 @@ export class BeaService {
   }
 
   #notConnectedError() {
-    if (this.idleReason) return new Error(`bea is not connected: ${this.idleReason}`);
-    if (!this.config || !this.config.bind) return new Error('bea is not connected: bind is not configured');
-    return new Error('bea is not connected to the Minecraft server');
+    if (this.idleReason) return new Error(`tea is not connected: ${this.idleReason}`);
+    if (!this.config || !this.config.bind) return new Error('tea is not connected: bind is not configured');
+    return new Error('tea is not connected to the Minecraft server');
   }
 
   #launchConnect() {
@@ -392,7 +392,7 @@ export class BeaService {
         if (this.connection !== conn) return;
         this.connection = null;
         conn.connected = false;
-        this.#rejectPending(conn, new Error('bea WebSocket connection closed'));
+        this.#rejectPending(conn, new Error('tea WebSocket connection closed'));
         const code = event && event.code;
         const reason = event && event.reason;
         const detail = [code !== undefined ? `code ${code}` : '', reason ? String(reason) : '']
@@ -521,14 +521,14 @@ export class BeaService {
     if (message.id === undefined || message.id === null) return;
     const entry = this.pending.get(message.id);
     if (!entry || entry.conn !== conn) return;
-    if (message.error) entry.reject(new BeaRpcError(entry.method, message.error));
+    if (message.error) entry.reject(new TeaRpcError(entry.method, message.error));
     else entry.resolve(message.result);
   }
 
   #request(conn, method, params) {
     return new Promise((resolve, reject) => {
       if (this.stopped || !conn || this.connection !== conn || !conn.connected) {
-        reject(new Error('bea is not connected'));
+        reject(new Error('tea is not connected'));
         return;
       }
       const id = this.nextId++;
@@ -554,13 +554,13 @@ export class BeaService {
       entry.timer = this.#setTimer(() => {
         entry.timer = null;
         if (!this.pending.has(id)) return;
-        entry.reject(new Error(`bea RPC timeout after ${timeoutMs}ms: ${method}`));
+        entry.reject(new Error(`tea RPC timeout after ${timeoutMs}ms: ${method}`));
       }, timeoutMs);
       this.pending.set(id, entry);
       try {
         conn.ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
       } catch (error) {
-        entry.reject(new Error(`bea send failed: ${errorMessage(error)}`));
+        entry.reject(new Error(`tea send failed: ${errorMessage(error)}`));
       }
     });
   }
@@ -592,7 +592,7 @@ export class BeaService {
     } catch {
       // already closed
     }
-    this.#rejectPending(conn, new Error('bea WebSocket disconnected'));
+    this.#rejectPending(conn, new Error('tea WebSocket disconnected'));
   }
 
   #scheduleReconnect(delayMs, advanceBackoff) {
@@ -691,15 +691,15 @@ export async function applyWithDeps(ctx, config, deps = {}) {
     idleReason = 'qqbot.submitInbound is unavailable';
     log.warn(`${idleReason}; plugin is idle and will not connect`);
   }
-  const service = new BeaService(parsed, {
+  const service = new TeaService(parsed, {
     ...deps,
     logger: baseLogger,
     qqbot,
     idleReason,
   });
-  ctx.provide('bea', service);
+  ctx.provide('tea', service);
   ctx.effect(() => {
     if (!idleReason) service.start();
     return () => service.stop();
-  }, 'bea client');
+  }, 'tea client');
 }

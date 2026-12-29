@@ -9,9 +9,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SERVER_DIR = path.join(ROOT, '.tmp', 'server');
 const LOG_FILE = path.join(ROOT, '.tmp', 'dev-server.log');
 const PID_FILE = path.join(ROOT, '.tmp', 'dev-server.pid');
-const JAR_SRC = path.join(ROOT, 'build', 'libs', 'bea-0.1.0.jar');
-const JAR_DST = path.join(SERVER_DIR, 'mods', 'bea-0.1.0.jar');
-const WS_PORT = Number(process.env.BEA_WS_PORT || 25580);
+const JAR_SRC = path.join(ROOT, 'build', 'libs', 'tea-0.1.0.jar');
+const JAR_DST = path.join(SERVER_DIR, 'mods', 'tea-0.1.0.jar');
+const WS_PORT = Number(process.env.TEA_WS_PORT || 25580);
 const GAME_PORT = 25665;
 
 function log(msg) { console.log('[dev-server] ' + msg); }
@@ -30,7 +30,7 @@ function writeConfig() {
     '}',
     ''
   ].join('\n');
-  fs.writeFileSync(path.join(SERVER_DIR, 'config', 'bea.cfg'), cfg);
+  fs.writeFileSync(path.join(SERVER_DIR, 'config', 'tea.cfg'), cfg);
 }
 
 function ensureTestServerPort() {
@@ -96,11 +96,11 @@ export async function startServer(opts = {}) {
   if (fresh) {
     const worldDir = path.join(SERVER_DIR, 'TestWorld');
     if (fs.existsSync(worldDir)) fs.rmSync(worldDir, { recursive: true, force: true });
-    fs.rmSync(path.join(SERVER_DIR, 'config', 'bea-pool.json'), { force: true });
+    fs.rmSync(path.join(SERVER_DIR, 'config', 'tea-pool.json'), { force: true });
     log('fresh test world and recipe pool');
   }
 
-  const java = process.env.BEA_JAVA || execSync('mise where java@25').toString().trim();
+  const java = process.env.TEA_JAVA || execSync('mise where java@25').toString().trim();
   const javaExe = path.join(java, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
   const args = ['-Xms2G', '-Xmx5G', '-Dfml.readTimeout=180', '-Duser.language=en', '@java9args.txt', '-jar', 'lwjgl3ify-forgePatches.jar', 'nogui'];
   const outFd = fs.openSync(LOG_FILE, 'a');

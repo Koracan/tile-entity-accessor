@@ -1,6 +1,6 @@
 # 05: Recursive crafting planner, job engine, vanilla + GT recipe catalog, craft API
 
-**What to build:** packages `com.koracan.bea.craft`, `com.koracan.bea.craft.vanilla`, `com.koracan.bea.craft.gt`
+**What to build:** packages `com.koracan.tea.craft`, `com.koracan.tea.craft.vanilla`, `com.koracan.tea.craft.gt`
 implementing recursive crafting as specified in `docs/spec/v1.md` section Crafting semantics. Read the spec fully
 (Protocol craft.*/job.*, World gateway semantics, Environment). This is the largest ticket; keep pure logic separate
 from MC/GT access so most of it is unit testable with fakes.
@@ -86,7 +86,7 @@ from MC/GT access so most of it is unit testable with fakes.
 
 **Status:** ready-for-agent
 
-- [ ] `scripts/gradle test --tests 'com.koracan.bea.craft.*'` passes
+- [ ] `scripts/gradle test --tests 'com.koracan.tea.craft.*'` passes
 - [ ] `scripts/gradle build` succeeds after `spotlessApply`
-- [ ] Only new files under `com.koracan.bea.craft.*` and tests; no edits to `model/`, `BeaMod`, or other packages
+- [ ] Only new files under `com.koracan.tea.craft.*` and tests; no edits to `model/`, `TeaMod`, or other packages
 - [ ] Report clearly what GT recipe features are supported/skipped (fluid inputs, hidden recipes, single-block map lookup)

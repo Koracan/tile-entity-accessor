@@ -1,6 +1,6 @@
 # 04: Event log, subscriptions, long-poll wait, machine state watcher
 
-**What to build:** package `com.koracan.bea.events`. Read `docs/spec/v1.md` Protocol (events.*, event types) and
+**What to build:** package `com.koracan.tea.events`. Read `docs/spec/v1.md` Protocol (events.*, event types) and
 Environment first.
 
 - `Event` value class: `long seq; String type; long tick; List<String> handles; JsonObject data;` -> `toJson()`
@@ -42,6 +42,6 @@ Environment first.
 
 **Status:** ready-for-agent
 
-- [ ] `scripts/gradle test --tests 'com.koracan.bea.events.*'` passes
+- [ ] `scripts/gradle test --tests 'com.koracan.tea.events.*'` passes
 - [ ] `scripts/gradle build` succeeds after `spotlessApply`
-- [ ] Only new files under `com.koracan.bea.events` and tests; no edits to `model/` or `rpc/` base interfaces
+- [ ] Only new files under `com.koracan.tea.events` and tests; no edits to `model/` or `rpc/` base interfaces

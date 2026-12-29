@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  BeaService,
+  TeaService,
   applyWithDeps,
   formatChatMessage,
   parseConfig,
@@ -112,7 +112,7 @@ function createService(overrides = {}, options = {}) {
   });
   const qqbot = options.qqbot ?? { submitInbound: async () => ({ sessionId: 's1', messageId: 'm1' }) };
   const logger = options.logger ?? createLoggerCapture().logger;
-  const service = new BeaService(config, {
+  const service = new TeaService(config, {
     qqbot,
     logger,
     WebSocketImpl: FakeWebSocket,
@@ -159,7 +159,7 @@ const SAMPLE_MESSAGE = {
   text: '帮我看下箱子',
 };
 
-describe('BeaService WebSocket client', () => {
+describe('TeaService WebSocket client', () => {
   it('connects with token, polls chat.next, injects and acks', async (t) => {
     FakeWebSocket.reset();
     const { logger, logs } = createLoggerCapture();
@@ -391,8 +391,8 @@ describe('BeaService WebSocket client', () => {
 
   it('reads the token from configPath on each connection attempt', async (t) => {
     FakeWebSocket.reset();
-    const dir = await mkdtemp(join(tmpdir(), 'bea-dsh-token-'));
-    const cfgPath = join(dir, 'bea.cfg');
+    const dir = await mkdtemp(join(tmpdir(), 'tea-dsh-token-'));
+    const cfgPath = join(dir, 'tea.cfg');
     t.after(() => rm(dir, { recursive: true, force: true }));
     await writeFile(cfgPath, 'server {\n    S:token=file-token-A\n}\n', 'utf8');
 
@@ -402,7 +402,7 @@ describe('BeaService WebSocket client', () => {
       configPath: cfgPath,
       bind: 'group:g1',
     });
-    const service = new BeaService(config, {
+    const service = new TeaService(config, {
       qqbot: { submitInbound: async () => ({}) },
       logger,
       WebSocketImpl: FakeWebSocket,
@@ -431,11 +431,11 @@ describe('BeaService WebSocket client', () => {
     const qqbot = { submitInbound: async () => ({}) };
     const { ctx, services, disposers } = createFakeCtx({ logger, qqbot });
     await applyWithDeps(ctx, { bind: '' }, { logger, WebSocketImpl: FakeWebSocket });
-    const service = services.get('bea');
-    assert.ok(service, 'bea service is still provided');
+    const service = services.get('tea');
+    assert.ok(service, 'tea service is still provided');
     assert.equal(FakeWebSocket.instances.length, 0);
     assert.ok(logs.some((entry) => entry.level === 'warn' && entry.text.includes('bind is empty')));
-    await assert.rejects(service.sendMessage(['hello']), /bea is not connected: bind is empty/);
+    await assert.rejects(service.sendMessage(['hello']), /tea is not connected: bind is empty/);
     assert.equal(disposers.length, 1);
     disposers[0]();
   });
@@ -458,7 +458,7 @@ describe('BeaService WebSocket client', () => {
       maxReconnectDelayMs: 30,
       injectRetryDelayMs: 5,
     });
-    const service = services.get('bea');
+    const service = services.get('tea');
     assert.ok(service);
     assert.equal(service.connected, false);
 
@@ -485,7 +485,7 @@ describe('BeaService WebSocket client', () => {
     const qqbot = { submitInbound: async () => ({}) };
     const { ctx, services, disposers } = createFakeCtx({ logger, qqbot });
     await applyWithDeps(ctx, { bind: 'invalid-bind' }, { logger, WebSocketImpl: FakeWebSocket });
-    const service = services.get('bea');
+    const service = services.get('tea');
     assert.ok(service);
     assert.equal(FakeWebSocket.instances.length, 0);
     assert.ok(logs.some((entry) => entry.level === 'error' && entry.text.includes('invalid config')));

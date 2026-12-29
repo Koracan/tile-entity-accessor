@@ -2,8 +2,8 @@
 
 **What to build:** the two write methods from `docs/spec/v2.md` "AE storage": `ae.storage.extract` and
 `ae.storage.inject`, including item and fluid channels and dryRun. Blocked by 01 and 02. Work only in new files under
-`com.koracan.bea.ae.storage` (plus tests in `src/test/java/com/koracan/bea/ae/storage`). Do not edit
-`BeaRuntime`, `AeNetworkIndex`, `AeResourceJson`, core, or other AE packages; report needed wiring to lead.
+`com.koracan.tea.ae.storage` (plus tests in `src/test/java/com/koracan/tea/ae/storage`). Do not edit
+`TeaRuntime`, `AeNetworkIndex`, `AeResourceJson`, core, or other AE packages; report needed wiring to lead.
 
 Requirements:
 

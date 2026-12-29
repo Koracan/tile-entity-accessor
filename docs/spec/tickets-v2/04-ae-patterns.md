@@ -2,8 +2,8 @@
 
 **What to build:** the pattern methods from `docs/spec/v2.md` "AE patterns": `ae.providers.list`,
 `ae.patterns.list`, `ae.patterns.add`, `ae.patterns.remove`. Blocked by 01 and 02. Work only in new files under
-`com.koracan.bea.ae.patterns` and tests under `src/test/java/com/koracan/bea/ae/patterns`. Do not edit
-`BeaRuntime`, shared ae files, core, or other packages; report wiring to lead.
+`com.koracan.tea.ae.patterns` and tests under `src/test/java/com/koracan/tea/ae/patterns`. Do not edit
+`TeaRuntime`, shared ae files, core, or other packages; report wiring to lead.
 
 Requirements:
 

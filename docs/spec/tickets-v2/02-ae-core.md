@@ -3,7 +3,7 @@
 **What to build:** implement the v2 AE infrastructure and read-only methods from `docs/spec/v2.md`: sections
 "Ae topology", "AE storage" (list/get only), and "Shared Java seams" (`AeHandles`, `AeNodeRef`, `AeNetworkIndex`,
 `AeResourceJson`). Depends on ticket 01 merged (FluidStackData/Core JsonParams). Work only under
-`com.koracan.bea.ae` (root package/core files), `BeaRuntime` wiring for your modules, and tests; do not implement
+`com.koracan.tea.ae` (root package/core files), `TeaRuntime` wiring for your modules, and tests; do not implement
 pattern/storage-move/craft/config features or touch `model/mc/core` (unless a tiny bugfix is required, report it).
 
 Requirements:
@@ -26,7 +26,7 @@ Requirements:
     sort, paging, nbt flag, craftable flag, totalTypes) and `ae.storage.get` (exact ResourceKey, stored long,
     craftable).
 - Update `session.info` protocolVersion to 2 (in `SessionApi`; report if this file is touched).
-- Update `BeaRuntime` to register your new API module(s) and remove old `AeService` registration. Existing old AE
+- Update `TeaRuntime` to register your new API module(s) and remove old `AeService` registration. Existing old AE
   unit tests may be replaced/updated to cover new logic; keep full test suite green.
 - Keep all AE code tick-thread-only; catch per-node failures defensively; hover huge networks must stay bounded by
   paging and avoid unbounded payloads.

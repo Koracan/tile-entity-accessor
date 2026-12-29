@@ -82,24 +82,24 @@ describe('createMcSendMessageTool', () => {
   });
 
   it('wraps service failures with the tool name', async () => {
-    const service = createFakeService({ error: new Error('bea is not connected to the Minecraft server') });
+    const service = createFakeService({ error: new Error('tea is not connected to the Minecraft server') });
     const tool = createMcSendMessageTool(service);
     await assert.rejects(
       tool.execute({ text: ['hello'] }, { signal: new AbortController().signal }),
-      /mc_send_message: bea is not connected to the Minecraft server/,
+      /mc_send_message: tea is not connected to the Minecraft server/,
     );
   });
 });
 
 describe('tools plugin entry', () => {
   it('exports the preset plugin metadata and registers mc_send_message', async () => {
-    assert.equal(toolsPlugin.name, 'bea-tools');
-    assert.deepEqual(toolsPlugin.inject, ['bea']);
+    assert.equal(toolsPlugin.name, 'tea-tools');
+    assert.deepEqual(toolsPlugin.inject, ['tea']);
     const { logger, logs } = createLoggerCapture();
     const service = createFakeService();
     const registered = [];
     const services = new Map([
-      ['bea', service],
+      ['tea', service],
       ['tools', { register: (definition) => registered.push(definition) }],
     ]);
     const ctx = {
@@ -116,15 +116,15 @@ describe('tools plugin entry', () => {
     assert.deepEqual(service.calls, [['hi']]);
   });
 
-  it('warns without throwing when bea or tools is unavailable', async () => {
+  it('warns without throwing when tea or tools is unavailable', async () => {
     const { logger, logs } = createLoggerCapture();
-    const noBea = { logger, get: () => undefined };
-    await toolsPlugin.apply(noBea);
-    assert.ok(logs.some((entry) => entry.level === 'warn' && entry.text.includes('bea service is unavailable')));
+    const noTea = { logger, get: () => undefined };
+    await toolsPlugin.apply(noTea);
+    assert.ok(logs.some((entry) => entry.level === 'warn' && entry.text.includes('tea service is unavailable')));
 
     const noTools = {
       logger,
-      get: (key) => (key === 'bea' ? createFakeService() : undefined),
+      get: (key) => (key === 'tea' ? createFakeService() : undefined),
     };
     await toolsPlugin.apply(noTools);
     assert.ok(logs.some((entry) => entry.level === 'warn' && entry.text.includes('tools service is unavailable')));
