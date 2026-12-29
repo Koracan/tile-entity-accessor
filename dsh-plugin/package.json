@@ -1,0 +1,23 @@
+{
+  "name": "@local/dsh-bea",
+  "version": "1.0.0",
+  "description": "Connect DeepSeek Harness to a Minecraft server through bea: inject /beabot chat messages into a shared QQ session and send replies with mc_send_message.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./tools": "./src/tools.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
