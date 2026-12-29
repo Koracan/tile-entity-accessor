@@ -85,16 +85,17 @@ tea 用 NEI 物品面板转储的 `itempanel.csv` 建立中文物品名索引；
 生成步骤（在安装了 GTNH 2.9.3 中文语言包的客户端上）：
 
 1. 启动客户端，确认语言为简体中文且 NEI 物品面板已完整加载（能按 `F3+T` 重载语言后再次确认）。
-2. 在 NEI 物品面板打开选项菜单，进入“工具 → 数据存储 → 物品面板”（英文为 `Tools → Dump → Item Panel`）。
-3. 将导出模式选为 **CSV**，点击导出；文件写入客户端实例的 `dumps/itempanel.csv`，例如：
+2. 如果物品面板处于分组折叠状态，先点击面板下方的 **G** 按钮（提示 `Collapse/Expand All Collapsible Items`）展开所有可折叠分组；否则 CSV 只会导出每组的代表物品（例如 `minecraft:wool` 只有 meta 0，没有各颜色变体），中文名搜索会缺条目。
+3. 在 NEI 物品面板打开选项菜单，进入“工具 → 数据存储 → 物品面板”（英文为 `Tools → Dump → Item Panel`）。
+4. 将导出模式选为 **CSV**，点击导出；文件写入客户端实例的 `dumps/itempanel.csv`，例如：
 
    ```text
    .minecraft/versions/GT New Horizons 2.9.3/dumps/itempanel.csv
    ```
 
-4. 把这个文件复制到服务端 `config/itempanel.csv`（或在 `tea.cfg` 的 `itemNames.itemPanelCsv` 指定路径），重启服务器。启动日志出现 `Loaded <N> item panel entries from ...` 表示加载成功。
+5. 把这个文件复制到服务端 `config/itempanel.csv`（或在 `tea.cfg` 的 `itemNames.itemPanelCsv` 指定路径），重启服务器。启动日志出现 `Loaded <N> item panel entries from ...` 表示加载成功。
 
-CSV 需要包含表头 `Item Name,Item ID,Item meta,Has NBT,Display Name`，其中 `Display Name` 为中文显示名。整合包或语言包更新后应重新导出并替换该文件。
+CSV 需要包含表头 `Item Name,Item ID,Item meta,Has NBT,Display Name`，其中 `Display Name` 为中文显示名。整合包或语言包更新后应重新导出并替换该文件。NEI 隐藏的物品不会出现在 CSV 中；对这些物品 `items.resolve` 用精确注册名/`item@meta` 仍可按服务端物品注册表解析（无 `displayZh`），但无法按中文名搜索。
 
 Agent 可调用 `items.resolve` 用中文、注册名查询候选；`search`/`transfer`/`ae.storage.list`/`recipe.find`/`craft.plan` 等查询串以及 AE `ResourceSpec` 的 `item` 也接受中文名（歧义时 `ResourceSpec` 返回 `-32005` 和候选，需要先解析或确认）。
 

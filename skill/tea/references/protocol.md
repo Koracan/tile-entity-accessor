@@ -49,11 +49,11 @@
 | 方法 | 参数 | 返回 |
 | --- | --- | --- |
 | `session.info` | `{}` | `{modVersion, protocolVersion:3, port, gameTime, connections}` |
-| `items.resolve` | `{query, limit?=50(最大200), cursor?}` | `{query, candidates:[{item, meta?, displayZh, hasNbt?, match}], total, nextCursor?}` |
+| `items.resolve` | `{query, limit?=50(最大200), cursor?}` | `{query, candidates:[{item, meta?, displayZh?, display?, hasNbt?, match}], total, nextCursor?}` |
 | `search` | `{kind?, dim?, box?:{min,max}, item?, name?, summary?, limit?=50(最大200), cursor?}` | `{results:[{handle,kind,name,pos,machine?,matches?,items?}], nextCursor?}` |
 | `inspect` | `{handle, nbt?}` | `{handle, kind, name, pos, machine?, parts, slots, fluidPorts}` |
 | `transfer` | `{from:Select, to:Select, item?, fluid?, count?\|"max", dryRun?}` | 物品：`{moved,dryRun,items,toCapacityLeft}`；流体：`{moved,dryRun,fluid,toCapacityLeft}` |
-| `recipe.find` | `{item, limit?=50(最大200)}` | `{recipes:[RecipeView], total, limit}` |
+| `recipe.find` | `{item, direction?="produces"\|"uses", kind?="vanilla"\|"machine", mapId?, limit?=50(最大200)}` | `{recipes:[RecipeView], total, limit}` |
 | `recipe.get` | `{recipeId}` | `RecipeView` |
 | `recipe.pool.list` | `{}` | `{recipes:[RecipeView], unresolved:[recipeId]}` |
 | `recipe.pool.add` | `{recipeId}` | `{recipeId, added, favorite:true}` |
@@ -96,7 +96,7 @@
 
 ### items.resolve
 
-用物品名索引解析物品查询串，按精确注册名/`注册名@meta`、中文名精确、中文名前缀、中文名包含的优先级返回候选，适合 Agent 在搜索或操作前确认标准物品规格。候选的 `match` 为 `item`、`exact`、`prefix` 或 `contains`；`meta` 为 0 时省略；`hasNbt` 仅在 CSV 对应行为 `true` 时出现（表示该显示名属于 NBT 变体，CSV 不包含 NBT 内容）。索引未加载时返回 `-32002`；`query` 为空、`limit`/`cursor` 非法返回 `-32602`。
+用物品名索引解析物品查询串，按精确注册名/`注册名@meta`、中文名精确、中文名前缀、中文名包含的优先级返回候选，适合 Agent 在搜索或操作前确认标准物品规格。精确注册名/`注册名@meta` 即使在 CSV 中没有对应行（例如 NEI 折叠分组里的元数据变体或被 NEI 隐藏的物品），只要服务端物品注册表存在该物品，仍会按 `match:"item"` 返回注册表候选，并带服务端英文 `display`（没有 CSV 中文名时不带 `displayZh`）。候选的 `match` 为 `item`、`exact`、`prefix` 或 `contains`；`meta` 为 0 时省略；`displayZh` 仅在 CSV 有该物品身份的中文显示名时出现；`hasNbt` 仅在 CSV 对应行为 `true` 时出现（表示该显示名属于 NBT 变体，CSV 不包含 NBT 内容）。索引未加载时返回 `-32002`；`query` 为空、`limit`/`cursor` 非法返回 `-32602`。
 
 返回示例：
 
@@ -113,7 +113,7 @@
 
 ### `displayZh` 与中文查询
 
-物品 JSON（世界 `StackView`、AE `ResourceStack`、配方/合成结果中的物品）在索引加载且中文名唯一时带 `displayZh`。`search` 的 `item`、`transfer` 的 `item`、`ae.storage.list` 的 `query`、`ae.patterns.list` 的 `query`、`recipe.find`/`craft.plan`/`craft.order` 的 `item` 都可直接使用中文名；写操作或 `ResourceSpec` 遇到多个候选时先按 `-32005` 的候选或 `items.resolve` 消歧，不要猜测。
+物品 JSON（世界 `StackView`、AE `ResourceStack`、配方输入选项/配方输出/合成结果中的物品）在索引加载且中文名唯一时带 `displayZh`，同时保留 `item`/`meta` 作为精确定位标识。`search` 的 `item`、`transfer` 的 `item`、`ae.storage.list` 的 `query`、`ae.patterns.list` 的 `query`、`recipe.find`/`craft.plan`/`craft.order` 的 `item` 都可直接使用中文名；写操作或 `ResourceSpec` 遇到多个候选时先按 `-32005` 的候选或 `items.resolve` 消歧，不要猜测。`items.resolve` 的 `item@meta` 查询可直接用注册名确认物品；CSV 缺少该行时仍返回注册表候选，但只有 CSV 覆盖的物品才有中文名。
 
 ## 容器、机器与流体
 
@@ -153,7 +153,7 @@
 
 ## 收藏配方池与工作台合成
 
-递归合成只使用 `config/tea-pool.json` 中收藏的工作台配方；全局配方目录只用于 `recipe.find`/`recipe.get`。
+全局配方目录用于 `recipe.find`/`recipe.get`，包含原版工作台配方与 GT 机器配方（来自 `RecipeMap`，隐藏/禁用/假配方不收集）。`recipe.find` 默认查产物（类似 NEI 的 R）；`direction:"uses"` 查把该物品作为输入的配方（类似 NEI 的 U）；`kind` 和 `mapId` 可过滤工作台/机器或具体 GT 配方表。递归合成只使用 `config/tea-pool.json` 中收藏的工作台配方；机器配方可以收藏和浏览，但不会被 `craft.plan`/`craft.order` 使用。
 
 典型流程：
 
@@ -170,15 +170,15 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 
 语义与限制：
 
-- 配方输入（IngredientView）：`{count, options:[{item, meta}]}`；`meta:-1` 表示矿物词典通配任意 meta。
-- 配方视图（RecipeView）：`{id, kind:"vanilla", durationTicks:0, inputs:[IngredientView], outputs:[StackView], favorite:bool}`。
+- 配方输入（IngredientView）：`{count, consumed?:false, options:[{item, meta, displayZh?}]}`；`meta:-1` 表示矿物词典通配任意 meta；`displayZh` 仅在物品名索引已加载且该物品身份有唯一中文名时出现；`consumed:false` 表示模具/催化剂等不消耗的输入（当前仅机器配方）。
+- 配方视图（RecipeView）：`{id, kind:"vanilla"|"machine", mapId?, durationTicks, inputs:[IngredientView], fluidInputs?, outputs:[StackView], fluidOutputs?, favorite:bool}`；`fluidInputs`/`fluidOutputs` 仅在有流体时出现，元素为 `{fluid, amount, display?}`（`amount` 单位 mB）；配方 id 形如 `vanilla:<index>` 或 `gt:<mapId>:<index>`。
 - `craft.plan`/`craft.order` 的目标只在收藏池可产出物中解析；找不到返回 `-32004` 并提示先 `recipe.find` + `recipe.pool.add`；多个候选且查询不够精确返回 `-32005`（`data` 为候选 StackView 数组）。
 - 规划先扣当前库存，再按收藏顺序递归展开配方；缺料返回 `feasible:false` 和聚合后的 `missing`（非错误）。
 - `craft.plan.steps[]`：`{recipe, kind, crafts, durationTicks, consumes:[StackView], produces:[StackView]}`，依赖在前。
 - 执行是虚拟工作台（无需世界中有工作台方块）：普通容器 → 空闲机器输出 → 空闲机器输入取料，不碰运行中的机器；只支持 `kind:"vanilla"` 的工作台步骤。
 - 成品与多余中间产物投递到 `to`；若放不下则尝试其他普通容器，最后以掉落物形式掉在 `to` 位置。结果见 `job.status.result = {delivered, produced, leftoverDropped}`。
 - 只支持从 `CraftingManager` 可内省的有序/无序/矿物词典配方；自定义 `IRecipe` 会被跳过。配方输入中的工具/容器物品选项会逐个过滤：普通耐久工具或会返还容器物品的选项不会被规划消耗，矿物词典中可用的一次性工具（例如 GigaGramFab 一次性工具）会保留，因此带 GT 工具的常见工作台配方可以先用 `tool.redeem` 兑换出一次性工具再合成；没有可用一次性工具选项的配方仍会被跳过。
-- 不收集机器配方；机器的操作只有 `inspect`/`transfer`/`events`。
+- 机器配方只能查询和收藏，不参与递归合成；实际机器操作仍只有 `inspect`/`transfer`/`events`。
 - `job.status` 状态：`queued | running | done | failed | cancelled`；同一时间只有一个 job 运行，其余 FIFO 排队。`job.cancel` 对排队任务立即取消，对运行中任务在当前 tick 边界停止并尽力投递缓冲区内已有物品。
 
 ### tool.redeem

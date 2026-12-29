@@ -49,7 +49,7 @@
 | 方法 | 参数 | 返回 |
 | --- | --- | --- |
 | `session.info` | `{}` | `{modVersion, protocolVersion:3, port, gameTime, connections}` |
-| `items.resolve` | `{query, limit?=50(最大200), cursor?}` | `{query, candidates:[{item, meta?, displayZh, hasNbt?, match}], total, nextCursor?}` |
+| `items.resolve` | `{query, limit?=50(最大200), cursor?}` | `{query, candidates:[{item, meta?, displayZh?, display?, hasNbt?, match}], total, nextCursor?}` |
 | `search` | `{kind?, dim?, box?:{min,max}, item?, name?, summary?, limit?=50(最大200), cursor?}` | `{results:[{handle,kind,name,pos,machine?,matches?,items?}], nextCursor?}` |
 | `inspect` | `{handle, nbt?}` | `{handle, kind, name, pos, machine?, parts, slots, fluidPorts}` |
 | `transfer` | `{from:Select, to:Select, item?, fluid?, count?\|"max", dryRun?}` | 物品：`{moved,dryRun,items,toCapacityLeft}`；流体：`{moved,dryRun,fluid,toCapacityLeft}` |
@@ -96,7 +96,7 @@
 
 ### items.resolve
 
-用物品名索引解析物品查询串，按精确注册名/`注册名@meta`、中文名精确、中文名前缀、中文名包含的优先级返回候选，适合 Agent 在搜索或操作前确认标准物品规格。候选的 `match` 为 `item`、`exact`、`prefix` 或 `contains`；`meta` 为 0 时省略；`hasNbt` 仅在 CSV 对应行为 `true` 时出现（表示该显示名属于 NBT 变体，CSV 不包含 NBT 内容）。索引未加载时返回 `-32002`；`query` 为空、`limit`/`cursor` 非法返回 `-32602`。
+用物品名索引解析物品查询串，按精确注册名/`注册名@meta`、中文名精确、中文名前缀、中文名包含的优先级返回候选，适合 Agent 在搜索或操作前确认标准物品规格。精确注册名/`注册名@meta` 即使在 CSV 中没有对应行（例如 NEI 折叠分组里的元数据变体或被 NEI 隐藏的物品），只要服务端物品注册表存在该物品，仍会按 `match:"item"` 返回注册表候选，并带服务端英文 `display`（没有 CSV 中文名时不带 `displayZh`）。候选的 `match` 为 `item`、`exact`、`prefix` 或 `contains`；`meta` 为 0 时省略；`displayZh` 仅在 CSV 有该物品身份的中文显示名时出现；`hasNbt` 仅在 CSV 对应行为 `true` 时出现（表示该显示名属于 NBT 变体，CSV 不包含 NBT 内容）。索引未加载时返回 `-32002`；`query` 为空、`limit`/`cursor` 非法返回 `-32602`。
 
 返回示例：
 
@@ -113,7 +113,7 @@
 
 ### `displayZh` 与中文查询
 
-物品 JSON（世界 `StackView`、AE `ResourceStack`、配方输入选项/配方输出/合成结果中的物品）在索引加载且中文名唯一时带 `displayZh`，同时保留 `item`/`meta` 作为精确定位标识。`search` 的 `item`、`transfer` 的 `item`、`ae.storage.list` 的 `query`、`ae.patterns.list` 的 `query`、`recipe.find`/`craft.plan`/`craft.order` 的 `item` 都可直接使用中文名；写操作或 `ResourceSpec` 遇到多个候选时先按 `-32005` 的候选或 `items.resolve` 消歧，不要猜测。
+物品 JSON（世界 `StackView`、AE `ResourceStack`、配方输入选项/配方输出/合成结果中的物品）在索引加载且中文名唯一时带 `displayZh`，同时保留 `item`/`meta` 作为精确定位标识。`search` 的 `item`、`transfer` 的 `item`、`ae.storage.list` 的 `query`、`ae.patterns.list` 的 `query`、`recipe.find`/`craft.plan`/`craft.order` 的 `item` 都可直接使用中文名；写操作或 `ResourceSpec` 遇到多个候选时先按 `-32005` 的候选或 `items.resolve` 消歧，不要猜测。`items.resolve` 的 `item@meta` 查询可直接用注册名确认物品；CSV 缺少该行时仍返回注册表候选，但只有 CSV 覆盖的物品才有中文名。
 
 ## 容器、机器与流体
 

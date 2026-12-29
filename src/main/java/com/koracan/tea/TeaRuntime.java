@@ -21,6 +21,7 @@ import com.koracan.tea.events.EventLog;
 import com.koracan.tea.events.EventService;
 import com.koracan.tea.events.MachineWatcher;
 import com.koracan.tea.mc.DebugApi;
+import com.koracan.tea.mc.McItemRegistryLookup;
 import com.koracan.tea.mc.McWorldGateway;
 import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.rpc.RpcDispatcher;
@@ -82,7 +83,7 @@ public final class TeaRuntime {
         dispatcher.registerModule(eventService);
         dispatcher.registerModule(chatService);
         dispatcher.registerModule(new ContainerApi(gateway));
-        dispatcher.registerModule(new ItemApi());
+        dispatcher.registerModule(new ItemApi(McItemRegistryLookup.INSTANCE));
         dispatcher.registerModule(craftEngine);
         dispatcher.registerModule(aeApi);
         dispatcher.registerModule(aeStorageApi);

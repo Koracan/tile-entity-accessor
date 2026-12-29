@@ -13,6 +13,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.model.ItemRegistryLookup;
 import com.koracan.tea.rpc.RpcException;
 
 public class ItemApiTest {
@@ -115,6 +116,99 @@ public class ItemApiTest {
         assertTrue(
             none.getAsJsonArray("candidates")
                 .size() == 0);
+    }
+
+    @Test
+    public void resolveFallsBackToRegistryForItemMetaMissingFromCsv() throws IOException {
+        ItemNameIndex.install(ItemNameIndex.parse(CSV));
+        ItemRegistryLookup lookup = new ItemRegistryLookup() {
+
+            @Override
+            public String canonicalName(String item) {
+                if ("gregtech:gt.blockframes".equals(item)) return "gregtech:gt.blockframes";
+                if ("minecraft:wool".equals(item)) return "minecraft:wool";
+                return null;
+            }
+
+            @Override
+            public String displayName(String item, int meta) {
+                if ("gregtech:gt.blockframes".equals(item) && meta == 809) return "Frame (Steel)";
+                if ("minecraft:wool".equals(item) && meta == 15) return "Black Wool";
+                return "";
+            }
+        };
+        ItemApi api = new ItemApi(lookup);
+
+        JsonObject frame = api.resolve(json("{\"query\":\"gregtech:gt.blockframes@809\"}"));
+        assertEquals(
+            1,
+            frame.get("total")
+                .getAsInt());
+        JsonObject frameCandidate = frame.getAsJsonArray("candidates")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "gregtech:gt.blockframes",
+            frameCandidate.get("item")
+                .getAsString());
+        assertEquals(
+            809,
+            frameCandidate.get("meta")
+                .getAsInt());
+        assertEquals(
+            "item",
+            frameCandidate.get("match")
+                .getAsString());
+        assertEquals(
+            "Frame (Steel)",
+            frameCandidate.get("display")
+                .getAsString());
+        assertTrue(!frameCandidate.has("displayZh"));
+
+        JsonObject wool = api.resolve(json("{\"query\":\"minecraft:wool@15\"}"));
+        assertEquals(
+            1,
+            wool.get("total")
+                .getAsInt());
+        JsonObject woolCandidate = wool.getAsJsonArray("candidates")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            15,
+            woolCandidate.get("meta")
+                .getAsInt());
+        assertEquals(
+            "Black Wool",
+            woolCandidate.get("display")
+                .getAsString());
+        assertTrue(!woolCandidate.has("displayZh"));
+
+        // Exact CSV rows keep their Chinese name and are not duplicated by the registry fallback.
+        JsonObject csvRow = api.resolve(json("{\"query\":\"minecraft:wool@14\"}"));
+        assertEquals(
+            1,
+            csvRow.get("total")
+                .getAsInt());
+        JsonObject csvCandidate = csvRow.getAsJsonArray("candidates")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "红色羊毛",
+            csvCandidate.get("displayZh")
+                .getAsString());
+        assertTrue(!csvCandidate.has("display"));
+
+        // Invalid metadata or unknown items still resolve to no candidates.
+        assertEquals(
+            0,
+            api.resolve(json("{\"query\":\"gregtech:gt.blockframes@x\"}"))
+                .get("total")
+                .getAsInt());
+        assertEquals(
+            0,
+            api.resolve(json("{\"query\":\"missing:item@1\"}"))
+                .get("total")
+                .getAsInt());
     }
 
     private static void assertRpc(int code, Runnable action) {
