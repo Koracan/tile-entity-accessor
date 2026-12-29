@@ -12,6 +12,13 @@ public class BeaConfig {
     public static String token = "";
     public static boolean auditLog = true;
     public static boolean enableTestCommands = false;
+    public static boolean agentChatEnabled = true;
+    public static String agentChatReplyPrefix = "[Agent]";
+    public static int agentChatQueueMax = 64;
+    public static int agentChatQueueTtlSeconds = 300;
+    public static int agentChatLeaseTicks = 600;
+    public static int agentChatReplyChunkLength = 400;
+    public static int agentChatMaxMessageLength = 512;
 
     private static String randomToken() {
         byte[] bytes = new byte[24];
@@ -47,6 +54,52 @@ public class BeaConfig {
         auditLog = configuration.getBoolean("auditLog", "server", auditLog, "Write an audit log of every RPC call");
         enableTestCommands = configuration
             .getBoolean("enableTestCommands", "debug", enableTestCommands, "Enable /bea debug world-setup commands");
+        agentChatEnabled = configuration.getBoolean(
+            "enabled",
+            "agentChat",
+            agentChatEnabled,
+            "Enable the player chat bridge (/beabot and chat.* RPC methods)");
+        agentChatReplyPrefix = configuration.getString(
+            "replyPrefix",
+            "agentChat",
+            agentChatReplyPrefix,
+            "Prefix added to every line broadcast by chat.send");
+        if (agentChatReplyPrefix == null) agentChatReplyPrefix = "[Agent]";
+        agentChatQueueMax = configuration.getInt(
+            "queueMax",
+            "agentChat",
+            agentChatQueueMax,
+            1,
+            10000,
+            "Maximum number of unacknowledged messages in the global chat queue");
+        agentChatQueueTtlSeconds = configuration.getInt(
+            "queueTtlSeconds",
+            "agentChat",
+            agentChatQueueTtlSeconds,
+            0,
+            86400,
+            "Seconds before an unacknowledged queued message expires (0 disables expiry)");
+        agentChatLeaseTicks = configuration.getInt(
+            "leaseTicks",
+            "agentChat",
+            agentChatLeaseTicks,
+            1,
+            72000,
+            "Ticks a message stays leased to a connection after chat.next before returning to the queue");
+        agentChatReplyChunkLength = configuration.getInt(
+            "replyChunkLength",
+            "agentChat",
+            agentChatReplyChunkLength,
+            1,
+            10000,
+            "Maximum characters per broadcast chat chunk");
+        agentChatMaxMessageLength = configuration.getInt(
+            "maxMessageLength",
+            "agentChat",
+            agentChatMaxMessageLength,
+            1,
+            10000,
+            "Maximum characters accepted from a player message");
 
         if (configuration.hasChanged()) {
             configuration.save();

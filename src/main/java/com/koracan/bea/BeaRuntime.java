@@ -8,6 +8,7 @@ import com.koracan.bea.ae.config.AePartConfigApi;
 import com.koracan.bea.ae.craft.AeCraftApi;
 import com.koracan.bea.ae.patterns.AePatternsApi;
 import com.koracan.bea.ae.storage.AeStorageApi;
+import com.koracan.bea.chat.ChatService;
 import com.koracan.bea.core.ContainerApi;
 import com.koracan.bea.craft.CraftJobEngine;
 import com.koracan.bea.craft.RecipeCatalog;
@@ -36,6 +37,7 @@ public final class BeaRuntime {
     private final McWorldGateway gateway;
     private final EventLog eventLog;
     private final EventService eventService;
+    private final ChatService chatService;
     private final MachineWatcher machineWatcher;
     private final CraftJobEngine craftEngine;
     private final AeNetworkIndex aeIndex;
@@ -52,6 +54,7 @@ public final class BeaRuntime {
         this.gateway = new McWorldGateway();
         this.eventLog = new EventLog(gateway::gameTime);
         this.eventService = new EventService(eventLog, tickQueue);
+        this.chatService = new ChatService(gateway, tickQueue, gateway::gameTime, System::currentTimeMillis);
         this.machineWatcher = new MachineWatcher(gateway, eventLog);
         tickQueue.addTickTask(machineWatcher::onTick);
 
@@ -71,6 +74,7 @@ public final class BeaRuntime {
 
         dispatcher.registerModule(new SessionApi(gateway::gameTime, dispatcher::connectionCount));
         dispatcher.registerModule(eventService);
+        dispatcher.registerModule(chatService);
         dispatcher.registerModule(new ContainerApi(gateway));
         dispatcher.registerModule(craftEngine);
         dispatcher.registerModule(aeApi);
@@ -124,5 +128,9 @@ public final class BeaRuntime {
 
     public McWorldGateway gateway() {
         return gateway;
+    }
+
+    public ChatService chatService() {
+        return chatService;
     }
 }

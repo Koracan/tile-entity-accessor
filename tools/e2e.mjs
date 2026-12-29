@@ -97,7 +97,59 @@ async function main() {
   try {
     const info = await call('session.info', {});
     log('session.info ' + JSON.stringify(info));
-    check(info.protocolVersion === 2, 'bad protocolVersion ' + info.protocolVersion);
+    check(info.protocolVersion === 3, 'bad protocolVersion ' + info.protocolVersion);
+
+    // =====================================================================
+    // Chat bridge v3: /bea debug chat -> chat.next/ack/send
+    // =====================================================================
+    for (let i = 0; i < 10; i++) {
+      const drain = await call('chat.next', { timeoutTicks: 0, limit: 1000 });
+      if (!drain.messages || drain.messages.length === 0) break;
+      await call('chat.ack', { ids: drain.messages.map((m) => m.id) });
+    }
+    const badNextLimit = await call('chat.next', { limit: 0 }).catch((e) => e);
+    check(badNextLimit && badNextLimit.code === -32602, 'chat.next invalid limit should be -32602, got ' + JSON.stringify(badNextLimit));
+    const badAck = await call('chat.ack', { ids: 'm-1' }).catch((e) => e);
+    check(badAck && badAck.code === -32602, 'chat.ack invalid ids should be -32602, got ' + JSON.stringify(badAck));
+    const badSend = await call('chat.send', { text: 42 }).catch((e) => e);
+    check(badSend && badSend.code === -32602, 'chat.send invalid text should be -32602, got ' + JSON.stringify(badSend));
+
+    const tooLong = await debug('/bea debug chat Steve ' + 'x'.repeat(513));
+    check((tooLong.lines || []).some((l) => l.includes('ERROR:')), 'too long /bea debug chat should be rejected: ' + JSON.stringify(tooLong.lines));
+
+    await cmd('/bea debug chat Steve 帮我看下箱子');
+    const next1 = await call('chat.next', { timeoutTicks: 0, limit: 8 });
+    check(next1.timedOut === false && next1.messages.length === 1, 'chat.next expected one message: ' + JSON.stringify(next1));
+    const msg = next1.messages[0];
+    check(typeof msg.id === 'string' && /^m-\d+$/.test(msg.id), 'bad chat message id ' + JSON.stringify(msg));
+    check(typeof msg.seq === 'number' && msg.seq >= 1, 'bad chat message seq ' + JSON.stringify(msg));
+    check(typeof msg.time === 'number' && typeof msg.tick === 'number', 'bad chat message time/tick ' + JSON.stringify(msg));
+    check(msg.player && msg.player.name === 'Steve' && typeof msg.player.uuid === 'string', 'bad chat player ' + JSON.stringify(msg.player));
+    check(msg.pos === undefined, 'debug chat message should not have pos: ' + JSON.stringify(msg));
+    check(msg.text === '帮我看下箱子', 'bad chat text ' + JSON.stringify(msg.text));
+    const nextEmpty = await call('chat.next', { timeoutTicks: 0 });
+    check(nextEmpty.messages.length === 0 && nextEmpty.timedOut === false, 'leased chat message returned too early: ' + JSON.stringify(nextEmpty));
+    const ack1 = await call('chat.ack', { ids: [msg.id] });
+    check(ack1.acked === 1, 'chat.ack expected 1, got ' + JSON.stringify(ack1));
+    const ackAgain = await call('chat.ack', { ids: [msg.id] });
+    check(ackAgain.acked === 0, 'chat.ack repeat expected 0, got ' + JSON.stringify(ackAgain));
+
+    const sent = await call('chat.send', { text: '\u00a7aHello\n\n\u00a7bWorld' });
+    check(sent.lines === 2 && sent.players === 0, 'chat.send formatting/count mismatch: ' + JSON.stringify(sent));
+    const sentChunked = await call('chat.send', { text: 'x'.repeat(401) });
+    check(sentChunked.lines === 2 && sentChunked.players === 0, 'chat.send chunk mismatch: ' + JSON.stringify(sentChunked));
+
+    const timedOutNext = await call('chat.next', { timeoutTicks: 2, limit: 4 });
+    check(timedOutNext.timedOut === true && timedOutNext.messages.length === 0, 'chat.next timeout mismatch: ' + JSON.stringify(timedOutNext));
+
+    const pendingNext = call('chat.next', { timeoutTicks: 200, limit: 4 });
+    await sleep(300);
+    await cmd('/bea debug chat Alex hello from long poll');
+    const polled = await pendingNext;
+    check(polled.timedOut === false && polled.messages.length === 1 && polled.messages[0].player.name === 'Alex' && polled.messages[0].text === 'hello from long poll', 'chat.next long poll mismatch: ' + JSON.stringify(polled));
+    const ack2 = await call('chat.ack', { ids: polled.messages.map((m) => m.id) });
+    check(ack2.acked === 1, 'chat.ack long poll expected 1, got ' + JSON.stringify(ack2));
+    log('chat bridge debug chat/next/ack/send OK');
 
     // =====================================================================
     // Existing v1 flows: coke oven, transfers, recipe-pool crafting

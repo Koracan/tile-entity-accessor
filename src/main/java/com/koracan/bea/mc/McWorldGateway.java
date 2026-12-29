@@ -8,12 +8,16 @@ import java.util.Set;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockChest;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.management.ServerConfigurationManager;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 
+import com.koracan.bea.chat.ChatGateway;
 import com.koracan.bea.model.BeaException;
 import com.koracan.bea.model.ContainerAccess;
 import com.koracan.bea.model.ContainerRef;
@@ -39,7 +43,7 @@ import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
  * cables, hatches/buses and AE tiles are not listed top-level; hatches/buses are reachable through their multiblock's
  * physical part handles.
  */
-public class McWorldGateway implements WorldGateway {
+public class McWorldGateway implements WorldGateway, ChatGateway {
 
     private final McHandleRegistry registry;
 
@@ -64,6 +68,29 @@ public class McWorldGateway implements WorldGateway {
             world = server.worldServers[0];
         }
         return world == null ? 0L : world.getTotalWorldTime();
+    }
+
+    @Override
+    public int onlinePlayerCount() {
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null) return 0;
+        ServerConfigurationManager manager = server.getConfigurationManager();
+        if (manager == null || manager.playerEntityList == null) return 0;
+        return manager.playerEntityList.size();
+    }
+
+    @Override
+    public void broadcast(String line) {
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null || line == null) return;
+        ServerConfigurationManager manager = server.getConfigurationManager();
+        if (manager == null || manager.playerEntityList == null) return;
+        ChatComponentText component = new ChatComponentText(line);
+        for (Object entry : manager.playerEntityList) {
+            if (entry instanceof EntityPlayerMP) {
+                ((EntityPlayerMP) entry).addChatMessage(component);
+            }
+        }
     }
 
     @Override

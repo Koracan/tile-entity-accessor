@@ -115,9 +115,13 @@ public class BeaDebugCommandTest {
         String usage = cmd.getCommandUsage(null);
         assertTrue(usage.contains("<item[@meta]>"));
         assertTrue(usage.contains("/bea debug tank <x> <y> <z> <fluid> <amount>"));
+        assertTrue(usage.contains("/bea debug chat <playerName> <text...>"));
         assertTrue(
             cmd.addTabCompletionOptions(null, new String[] { "debug", "" })
                 .contains("tank"));
+        assertTrue(
+            cmd.addTabCompletionOptions(null, new String[] { "debug", "" })
+                .contains("chat"));
     }
 
     @Test

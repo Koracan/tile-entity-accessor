@@ -17,6 +17,15 @@ scripts/gradle build        # 产出 build/libs/bea-0.1.0.jar（reobf 版本）
 把 `build/libs/bea-0.1.0.jar` 放进服务端 `mods/`，重启服务器。首次启动会生成 `config/bea.cfg`。默认值：
 
 ```cfg
+agentChat {
+    B:enabled=true
+    S:replyPrefix=[Agent]
+    I:queueMax=64
+    I:queueTtlSeconds=300
+    I:leaseTicks=600
+    I:replyChunkLength=400
+    I:maxMessageLength=512
+}
 debug {
     B:enableTestCommands=false
 }
@@ -33,6 +42,13 @@ server {
 - `token`：唯一鉴权凭据（`Authorization: Bearer <token>` 或 `?token=`）；为空时首次启动自动生成并写回配置。个人服务器没有权限分级。
 - `auditLog`：每次 RPC 调用写入 `logs/bea-audit.log`（时间、连接、方法、参数摘要、结果）。
 - `enableTestCommands`：仅测试服务器使用，启用 `/bea debug ...`、`/beadebug ...` 与 RPC `debug.command`/`debug.stop`，见下文。
+- `agentChat.enabled`：是否启用玩家聊天桥（`/beabot` 与 `chat.*` RPC）；关闭时 `chat.*` 返回 `-32002`。
+- `agentChat.replyPrefix`：`chat.send` 广播时每行/每块前的前缀，默认 `[Agent]`（与内容之间一个空格）。
+- `agentChat.queueMax`：全局聊天队列最多保留的未确认消息数，默认 64；满时 `/beabot` 拒绝并给发送者错误反馈。
+- `agentChat.queueTtlSeconds`：未确认消息从入队起多少秒后过期丢弃，默认 300（`0` 表示不过期）。
+- `agentChat.leaseTicks`：`chat.next` 返回给某连接的消息租约 tick 数，默认 600；未 `ack` 到期后回到队列。
+- `agentChat.replyChunkLength`：`chat.send` 每行切块的最大字符数，默认 400。
+- `agentChat.maxMessageLength`：`/beabot` 单条消息最大字符数，默认 512；超长拒绝并给发送者错误反馈。
 
 安装后启动日志应出现：
 
@@ -40,7 +56,7 @@ server {
 Block Entity Accessor control server listening on 127.0.0.1:25580
 ```
 
-协议版本为 **2**（`session.info` 返回 `protocolVersion: 2`）。升级到 v2 后旧版只读 `ae.inspect` 已移除，AE 方法见 [protocol.md](protocol.md)。
+协议版本为 **3**（`session.info` 返回 `protocolVersion: 3`）。v3 新增玩家聊天桥（`/beabot` 与 `chat.next/ack/send`）；v2 的 AE 方法见 [protocol.md](protocol.md)，旧版只读 `ae.inspect` 已移除。
 
 ## 收藏配方池
 
@@ -71,6 +87,7 @@ Block Entity Accessor control server listening on 127.0.0.1:25580
 | `/bea debug dump <x> <y> <z>` | 打印该方块实体在模组中的视图、句柄、槽位与流体端口 |
 | `/bea debug clear <x> <y> <z>` | 清空该位置方块/方块实体 |
 | `/bea debug finish <x> <y> <z>` | 把运行中的 GT 多方块推进到最后 1 tick（测试用加速） |
+| `/bea debug chat <playerName> <text...>` | 以指定玩家名走与真实玩家 `/beabot` 相同的入队路径（无位置字段），供测试/自动化验证聊天桥 |
 | `/beadebug setup <x> <y> <z>` | 搭建最小 AE2 测试网络（见下方布局；`y` 必须在 1..252） |
 | `/beadebug addpart <x> <y> <z> <up\|down\|north\|south\|east\|west> <part>` | 在已有线缆总线（IPartHost）的指定面添加/替换 AE2/AE2FC 部件；`part` 可选 `storage_bus`、`fluid_storage_bus`、`import_bus`、`export_bus`、`interface`、`level_emitter`、`advanced_level_emitter` |
 | `/beadebug addfluidcell <x> <y> <z> [tier]` | 向 ME 驱动器空槽插入 AE2FC 流体存储元件；`tier` 可选 `1k`、`4k`、`16k`、`64k`、`256k`、`1024k`、`4096k`、`16384k`，省略默认 `4k` |
@@ -84,6 +101,14 @@ Block Entity Accessor control server listening on 127.0.0.1:25580
 - `/bea debug` 在游戏内仅检查 `enableTestCommands`；`/beadebug` 在游戏内还要求权限等级 2（OP）。两者通过 RPC `debug.command` 调用时由测试发送者执行（同样要求 `enableTestCommands=true`）。
 - 这些命令会自动强制加载涉及的区块（Forge chunk ticket），因此即使没有玩家在线也能用于测试。
 
+## 玩家聊天桥（/beabot）
+
+- 玩家在游戏内输入 `/beabot <message...>`（仅玩家可用，控制台执行报错）；消息进入全局单队列，仅向发送者显示私有反馈（`[bea] Sent to agent`），不会广播请求本身。
+- 队列满（`queueMax`）或文本超长（`maxMessageLength`）时只给发送者明确错误反馈，不广播、不入队。
+- 外部 agent 通过 WebSocket RPC `chat.next`（长轮询 + 租约）、`chat.ack`（确认）与 `chat.send`（广播回复到所有在线玩家公共聊天）消费与回复；`chat.send` 自动去 `§` 样式码、去空行、按 `replyChunkLength` 切块并加 `replyPrefix`。
+- 消息仅内存保存（不落盘），未确认消息在 `queueTtlSeconds` 后过期；连接关闭会释放该连接未确认的租约。
+- 配套的 agent skill / CLI（`skill/bea/`）与部署说明见仓库根 `README.md`；接口细节见 [protocol.md](protocol.md)。
+
 ## 日志与排查
 
 - 模组日志前缀 `[bea]`：位于服务端常规日志（`logs/latest.log` / `logs/fml-server-latest.log`）。
@@ -92,12 +117,12 @@ Block Entity Accessor control server listening on 127.0.0.1:25580
 - 连接成功但调用超时：确认服务端在正常 tick（所有处理器都在服务器主线程执行）；`ae.craft.plan/order` 需要等待 AE 合成模拟计算完成。
 - 调试命令报 `Debug commands are disabled` 或返回 `-32002`：确认测试服 `enableTestCommands=true` 并重启加载配置。
 
-## v2 边界
+## v3 边界
 
 - 只覆盖**已加载区块**（不自动加载区块；调试命令会强制加载测试区域）。
+- 聊天桥为全局单队列、仅内存；只接受显式 `/beabot`，不捕获普通聊天，不支持 @ 前缀、私聊、权限分级、限流冷却、多队列或持久化；回复仅公共聊天。
 - 世界容器支持物品和流体（GT 仓室、储罐、多方块逻辑输入/输出流体端口等）；AE 提供拓扑、物品/流体存储、样板、合成和部件配置控制。
 - AE 操作遵守 AE 规则（容量、优先级、存储总线、CPU 规则、空白样板消耗），不直接改 NBT/存储元件内容，不做创造模式刷取；AE 合成产物回到同一网络。
 - 不做权限分级，没有代表玩家；AE 操作使用系统动作源。
 - 工作台递归合成仅限收藏池且任务串行；AE 合成任务记录仅内存保存，不跨重启持久化。
 - 不支持升级卡编辑、存储元件分区/工作台 UI、P2P 配置、空间 IO、样板隧道创建、无线终端、网络可视化覆盖层。
-

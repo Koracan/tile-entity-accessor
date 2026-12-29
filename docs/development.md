@@ -12,7 +12,7 @@ scripts/gradle test            # 单元测试，无需启动 MC
 scripts/gradle build           # spotlessCheck + test + reobfJar -> build/libs/bea-0.1.0.jar
 ```
 
-纯逻辑单元测试位于 `src/test/java`，覆盖：RPC/传输与槽位搬运、容器/机器/流体端口与 `transfer` 流体逻辑、事件、合成规划与 job 引擎、配方池、AE 节点/网络句柄、拓扑范围/过滤/分页、物品/流体资源视图与 key/spec 解析、AE 存储 list/get/extract/inject 事务与回滚、样板规格/列表/添加移除事务、AE 合成状态机与事件、AE 部件配置读取/校验/更新、调试命令解析等。这些测试跑得快，逻辑改动应优先用单测验证。
+纯逻辑单元测试位于 `src/test/java`，覆盖：RPC/传输与槽位搬运、容器/机器/流体端口与 `transfer` 流体逻辑、事件、合成规划与 job 引擎、配方池、AE 节点/网络句柄、拓扑范围/过滤/分页、物品/流体资源视图与 key/spec 解析、AE 存储 list/get/extract/inject 事务与回滚、样板规格/列表/添加移除事务、AE 合成状态机与事件、AE 部件配置读取/校验/更新、聊天桥队列/租约/ack/TTL/队列满/发送格式化、调试命令解析等。这些测试跑得快，逻辑改动应优先用单测验证。
 
 ## 高效调试链路（不反复重启服务器）
 
@@ -40,6 +40,7 @@ node tools/dev.mjs info                              # session.info
 node tools/dev.mjs call recipe.find '{"item":"minecraft:stick"}'
 node tools/dev.mjs debug "bea debug chest 26 40 20 minecraft:coal 64"
 node tools/dev.mjs debug "beadebug setup 40 40 40"
+node tools/dev.mjs debug "bea debug chat Steve hello"   # 入队一条测试玩家消息
 node tools/dev.mjs run .tmp/dev/my-scenario.mjs      # 运行自定义异步脚本（直接改再重跑，无需重启）
 ```
 
@@ -72,7 +73,7 @@ node tools/e2e.mjs            # 自动全新启动测试服、跑完整验收并
 node tools/e2e.mjs --attach   # 连接已运行的常驻测试服跑同一验收（不重启、不删世界、不关闭服务器）
 ```
 
-验收内容（协议 v2 场景）：会话与 `protocolVersion: 2`；焦炉/箱子/测试储罐搭建与查找；物品与流体搬运（`transfer` 物品/流体模式、`dryRun`、容量限制）；`events.poll`；焦炉加速完成与产物取出；`recipe.find` → `recipe.pool.add` → `craft.plan/order` 递归合成与投递；清空池后拒绝规划；AE 测试网络（`/beadebug setup`、`/beadebug addpart` 含 `fluid_storage_bus`）与拓扑摘要/范围分页/边界连线/`ae.network.resolve`；AE 存储物品/流体 list/get/extract/inject（含 dryRun、容量限制与储罐间流体移动）；样板供应器/样板列表、添加工作台样板（消耗空白样板）、移除并回收编码样板；AE 合成 plan（可行/不可行）、order/status/list/cancel 与 `ae.craft.state` 事件、产物出现在网络存储；部件配置 list/get/update（接口设置/优先级/过滤槽、存储总线优先级/过滤/矿辞过滤、等级发射器阈值）。
+验收内容（协议 v3 场景）：会话与 `protocolVersion: 3`；聊天桥 `/bea debug chat` 入队、`chat.next` 字段/租约/长轮询超时与消息唤醒、`chat.ack` 确认、`chat.send` 去样式码/切块/空行与无在线玩家 `players:0`、非法参数 `-32602`；焦炉/箱子/测试储罐搭建与查找；物品与流体搬运（`transfer` 物品/流体模式、`dryRun`、容量限制）；`events.poll`；焦炉加速完成与产物取出；`recipe.find` → `recipe.pool.add` → `craft.plan/order` 递归合成与投递；清空池后拒绝规划；AE 测试网络（`/beadebug setup`、`/beadebug addpart` 含 `fluid_storage_bus`）与拓扑摘要/范围分页/边界连线/`ae.network.resolve`；AE 存储物品/流体 list/get/extract/inject（含 dryRun、容量限制与储罐间流体移动）；样板供应器/样板列表、添加工作台样板（消耗空白样板）、移除并回收编码样板；AE 合成 plan（可行/不可行）、order/status/list/cancel 与 `ae.craft.state` 事件、产物出现在网络存储；部件配置 list/get/update（接口设置/优先级/过滤槽、存储总线优先级/过滤/矿辞过滤、等级发射器阈值）。
 
 `--attach` 会在测试坐标清理箱子并清空配方池后重建场景；测试过程中服务器保持运行，可以在同一进程上反复执行。默认不要为了改一行脚本或断言重复启动全新服务器。
 
@@ -80,5 +81,5 @@ node tools/e2e.mjs --attach   # 连接已运行的常驻测试服跑同一验收
 
 - 仓库根：`D:/Koracan/source/java/block-entity-accessor`；测试服解压目录：`.tmp/server`（gitignored）。
 - `.tmp/` 下是本地测试产物（测试存档、日志、临时场景脚本等），不要提交。
-- 协议和配置变更时同步维护：`docs/protocol.md`、`docs/server-setup.md`、`README.md` 以及 `docs/spec/v2.md`（v1 历史规格见 `docs/spec/v1.md`）。
+- 协议和配置变更时同步维护：`docs/protocol.md`、`docs/server-setup.md`、`README.md` 以及当前规格 `docs/spec/v3.md`（v2/v1 历史规格见 `docs/spec/v2.md`、`docs/spec/v1.md`）。
 - 提交前运行 `scripts/gradle spotlessApply && scripts/gradle build`。

@@ -1,6 +1,6 @@
-# 协议与 API 参考（Protocol v2）
+# 协议与 API 参考（Protocol v3）
 
-面向外部 AI agent、脚本和客户端开发者：连接方式、JSON-RPC 方法、数据结构和语义。安装配置见 [server-setup.md](server-setup.md)，v2 规格见 [spec/v2.md](spec/v2.md)。
+面向外部 AI agent、脚本和客户端开发者：连接方式、JSON-RPC 方法、数据结构和语义。安装配置见 [server-setup.md](server-setup.md)，v3 规格见 [spec/v3.md](spec/v3.md)（v2 历史规格见 [spec/v2.md](spec/v2.md)）。
 
 ## 连接与鉴权
 
@@ -10,7 +10,7 @@
 - 服务端主动通知：`{"jsonrpc":"2.0","method":"event","params":{...}}`（订阅事件后推送）。
 - 每个请求都会写服务端审计日志。
 - 所有方法都在服务器 tick 线程执行；阻塞查询（如 `events.poll`）和需要多 tick 的 AE 合成计算（`ae.craft.plan/order`）通过延迟响应实现，不会阻塞主线程。
-- `session.info` 的 `protocolVersion` 为 **2**。
+- `session.info` 的 `protocolVersion` 为 **3**。
 
 ## 句柄与资源 JSON
 
@@ -47,7 +47,7 @@
 
 | 方法 | 参数 | 返回 |
 | --- | --- | --- |
-| `session.info` | `{}` | `{modVersion, protocolVersion:2, port, gameTime, connections}` |
+| `session.info` | `{}` | `{modVersion, protocolVersion:3, port, gameTime, connections}` |
 | `search` | `{kind?, dim?, box?:{min,max}, item?, name?, summary?, limit?=50(最大200), cursor?}` | `{results:[{handle,kind,name,pos,machine?,matches?,items?}], nextCursor?}` |
 | `inspect` | `{handle, nbt?}` | `{handle, kind, name, pos, machine?, parts, slots, fluidPorts}` |
 | `transfer` | `{from:Select, to:Select, item?, fluid?, count?\|"max", dryRun?}` | 物品：`{moved,dryRun,items,toCapacityLeft}`；流体：`{moved,dryRun,fluid,toCapacityLeft}` |
@@ -66,6 +66,9 @@
 | `events.subscribe` | `{types?, handles?}` | `{ok:true}` |
 | `events.unsubscribe` | `{}` | `{ok:true}` |
 | `events.poll` | `{after?, types?, handles?, limit?=100(最大1000), timeoutTicks?=0}` | `{events, nextSeq, timedOut}` |
+| `chat.next` | `{timeoutTicks?=100, limit?=8}` | `{messages:[ChatMessage], timedOut}` |
+| `chat.ack` | `{ids:[string]}` | `{acked}` |
+| `chat.send` | `{text:string}` | `{lines, players}` |
 | `ae.list` | `{}` | `{networks:[{handle,powered,nodeCount,itemTypes,fluidTypes,craftingCpus,busyCpus}]}` |
 | `ae.network.get` | `{handle, scope?, filter?, cursor?, limit?=200(最大1000)}` | `{network, nodes, truncated, nextCursor?}` |
 | `ae.network.resolve` | `{pos:{dim,x,y,z}, side?}` | `{handle, nodes:[nodeRef...]}` |
@@ -163,6 +166,54 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
   - `machine.state`：`data = {handle, state:MachineState}`，`handles=[handle]`；每 5 tick 检查，状态变化时发布。
   - `job.state`：`data = {jobId, state, item, count, error?}`，`handles=[]`。
   - `ae.craft.state`：`data = {jobId, handle, state, resource:ResourceStack, count, cpu?:{id,name}, error?}`，`handles=[networkHandle]`；在下单及状态变为 `done|cancelled|failed` 时发布。
+
+## 玩家聊天桥
+
+面向外部 agent 的玩家消息队列：玩家用游戏内命令显式入队，agent 通过 `chat.next/ack/send` 消费并回复公共聊天。普通聊天不会被捕获。
+
+### /beabot
+
+- `/beabot <message...>`：仅玩家可执行（控制台执行报错）；把消息加入全局单一队列，并只向发送者发私有反馈（`[bea] Sent to agent`）。请求本身不广播。
+- 消息超过 `agentChat.maxMessageLength`（默认 512 字符）或队列已满（`agentChat.queueMax`，默认 64 条未确认消息）时只给发送者明确错误反馈，不入队。
+- 消息只保存在内存，不落盘；入队后 `agentChat.queueTtlSeconds`（默认 300 秒）未确认则过期丢弃。
+
+### chat.next
+
+`chat.next {timeoutTicks?=100, limit?=8}` → `{messages:[ChatMessage], timedOut:boolean}`。
+
+- 队列为空且 `timeoutTicks>0` 时延迟响应（同 `events.poll`），有消息或超时后完成；`timeoutTicks<=0` 且无消息时立即返回空列表与 `timedOut:false`。
+- 返回的消息对当前连接租约 `agentChat.leaseTicks` 个 tick（默认 600）；未 `ack` 且租约到期后自动回到队列，可再次被取走。
+- 连接关闭时释放该连接持有的未确认租约回队列；该连接挂起的长轮询以 `timedOut:true` 完成。
+
+### chat.ack
+
+`chat.ack {ids:string[]}` → `{acked:number}`。只移除当前连接仍持有的租约；未知、未持有或已过期的 id 忽略。
+
+### chat.send
+
+`chat.send {text:string}` → `{lines:number, players:number}`。
+
+- 广播到所有在线玩家；每行内容前加 `agentChat.replyPrefix`（默认 `[Agent]`，前缀与内容之间一个空格）。
+- 文本先去 `§` 样式码（`§` 与其后一个字符）；按换行（`\n`/`\r\n`/`\r`）拆分，空行跳过；逐行按 `agentChat.replyChunkLength`（默认 400 字符）切块；返回的 `lines` 是实际广播的块数。
+- 没有在线玩家仍成功，`players:0`。没有合法内容时成功返回 `lines:0`。
+
+### ChatMessage
+
+```json
+{
+  "id": "m-1",
+  "seq": 1,
+  "time": 1730000000000,
+  "tick": 123456,
+  "player": { "name": "Steve", "uuid": "..." },
+  "pos": { "dim": 0, "x": 12.5, "y": 64.0, "z": -3.5 },
+  "text": "帮我看下箱子"
+}
+```
+
+- `id`/`seq` 在本次服务器运行内全局递增；`time` 为入队 Unix 毫秒时间戳，`tick` 为入队时的服务器世界 tick。
+- `pos` 在来源不是玩家（测试注入 `/bea debug chat`）时省略；`/bea debug chat` 与真实玩家走同一入队路径（无位置字段，UUID 由玩家名确定性合成）。
+- `agentChat.enabled=false` 时 `chat.next/ack/send` 返回 `-32002`；参数非法返回 `-32602`。
 
 ## AE 拓扑
 
@@ -354,6 +405,7 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 | `/bea debug dump <x> <y> <z>` | 打印该方块实体在模组中的视图、句柄、槽位与流体端口 |
 | `/bea debug clear <x> <y> <z>` | 清空该位置方块/方块实体 |
 | `/bea debug finish <x> <y> <z>` | 把运行中的 GT 多方块推进到最后 1 tick（测试加速） |
+| `/bea debug chat <playerName> <text...>` | 以指定玩家名走与玩家 `/beabot` 相同的入队路径（无 `pos` 字段）；需 `enableTestCommands` |
 | `/beadebug setup <x> <y> <z>` | 搭建 AE2 测试网络（见 server-setup.md 布局；y 范围 1..252） |
 | `/beadebug addpart <x> <y> <z> <up\|down\|north\|south\|east\|west> <part>` | 在已有线缆总线/IPartHost 的指定面添加或替换部件；`part` ∈ `storage_bus\|fluid_storage_bus\|import_bus\|export_bus\|interface\|level_emitter\|advanced_level_emitter` |
 | `/beadebug addfluidcell <x> <y> <z> [tier]` | 向 ME 驱动器空槽插入 AE2FC 流体存储元件；`tier` ∈ `1k\|4k\|16k\|64k\|256k\|1024k\|4096k\|16384k`，省略默认 `4k` |
@@ -361,13 +413,13 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 ## 错误码
 
 - 标准 JSON-RPC：`-32700` 解析错误、`-32600` 非法请求、`-32601` 方法不存在、`-32602` 参数错误、`-32603` 内部错误。
-- 业务码：`-32000` 未知句柄/网络/节点/CPU/范围起点、`-32001` 区块未加载/节点未加载、`-32002` 不支持（含调试命令未开启、节点非样板供应器、部件字段/能力不支持）、`-32003` 状态不允许（含样板槽占用/无空槽/存储无法接收/合成提交失败/服务器未运行）、`-32004` 找不到（含未知配方/任务、样板槽为空、无空白样板）、`-32005` 合成目标物品查询歧义（`data` 为候选 StackView 数组）、`-32006` 合成不可行/失败、`-32099` 内部错误。
+- 业务码：`-32000` 未知句柄/网络/节点/CPU/范围起点、`-32001` 区块未加载/节点未加载、`-32002` 不支持（含调试命令未开启、`agentChat.enabled=false` 时的 `chat.*`、节点非样板供应器、部件字段/能力不支持）、`-32003` 状态不允许（含样板槽占用/无空槽/存储无法接收/合成提交失败/服务器未运行）、`-32004` 找不到（含未知配方/任务、样板槽为空、无空白样板）、`-32005` 合成目标物品查询歧义（`data` 为候选 StackView 数组）、`-32006` 合成不可行/失败、`-32099` 内部错误。
 
-## v2 边界（调用方视角）
+## v3 边界（调用方视角）
 
 - 只对已加载区块生效；不自动加载区块（调试命令会强制加载测试区域）。
+- v3 聊天桥为全局单队列、仅内存；只接受显式 `/beabot`，不捕获普通聊天，不支持 @ 前缀、私聊、权限分级、限流冷却、多队列或持久化；需要外部 agent 主动消费 `chat.next` 并用 `chat.send` 回复。
 - AE 操作遵守 AE 规则：空白样板消耗、网络/元件/存储总线容量、CPU 规则等；不直接编辑 NBT 或存储单元内容；AE 合成任务记录仅内存保存。
 - 不支持升级卡编辑、存储元件分区/工作台 UI、P2P 配置、空间 IO、样板隧道创建、无线终端、网络可视化覆盖层。
 - 工作台递归合成仅限收藏池且任务串行；AE 合成使用 AE 合成 CPU，无代表玩家、无权限分级。
 - 流体操作以逻辑端口/槽位选择；单次 `transfer` 流体移动一种匹配流体类型。
-

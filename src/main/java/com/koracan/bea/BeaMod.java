@@ -53,6 +53,7 @@ public class BeaMod {
     public void serverStarting(FMLServerStartingEvent event) {
         event.registerServerCommand(new com.koracan.bea.mc.BeaDebugCommand());
         event.registerServerCommand(new com.koracan.bea.ae.AeDebugCommand());
+        event.registerServerCommand(new com.koracan.bea.chat.BeaBotCommand());
         BeaRuntime.start();
     }
 
