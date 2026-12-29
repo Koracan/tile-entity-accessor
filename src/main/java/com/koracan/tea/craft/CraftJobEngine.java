@@ -668,6 +668,9 @@ public final class CraftJobEngine implements ApiModule {
             o.add("fluidInputs", fluidInputs);
         }
         o.add("outputs", CraftPlan.stacksToJson(recipe.outputs));
+        if (!recipe.byproducts.isEmpty()) {
+            o.add("byproducts", CraftPlan.stacksToJson(recipe.byproducts));
+        }
         if (!recipe.fluidOutputs.isEmpty()) {
             JsonArray fluidOutputs = new JsonArray();
             for (com.koracan.tea.model.FluidStackData fluid : recipe.fluidOutputs) fluidOutputs.add(fluid.toJson());

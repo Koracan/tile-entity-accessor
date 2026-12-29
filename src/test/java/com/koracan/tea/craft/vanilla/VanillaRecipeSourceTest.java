@@ -1,6 +1,8 @@
 package com.koracan.tea.craft.vanilla;
 
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -38,6 +40,25 @@ public class VanillaRecipeSourceTest {
         }
     }
 
+    private static final class SimpleContainerItem extends Item {
+
+        private final Item returned;
+
+        SimpleContainerItem(Item returned) {
+            this.returned = returned;
+        }
+
+        @Override
+        public boolean hasContainerItem(ItemStack stack) {
+            return true;
+        }
+
+        @Override
+        public ItemStack getContainerItem(ItemStack stack) {
+            return new ItemStack(returned);
+        }
+    }
+
     @Test
     public void detectsVanillaDamageableTools() {
         Item tool = new PlainItem().setMaxDamage(64);
@@ -48,6 +69,20 @@ public class VanillaRecipeSourceTest {
     public void detectsModdedToolsUsingContainerItemHook() {
         Item tool = new ContainerToolItem();
         assertTrue(VanillaRecipeSource.isToolOrContainerItem(new ItemStack(tool)));
+        assertTrue(VanillaRecipeSource.isToolItem(new ItemStack(tool)));
+        assertNull(VanillaRecipeSource.containerReturn(new ItemStack(tool)));
+    }
+
+    @Test
+    public void distinguishesSimpleContainerItemsFromTools() {
+        Item returned = new PlainItem();
+        Item container = new SimpleContainerItem(returned);
+        ItemStack bucket = new ItemStack(container);
+        assertFalse(VanillaRecipeSource.isToolItem(bucket));
+        assertTrue(VanillaRecipeSource.isToolOrContainerItem(bucket));
+        ItemStack back = VanillaRecipeSource.containerReturn(bucket);
+        assertNotNull(back);
+        assertTrue(back.getItem() == returned);
     }
 
     @Test

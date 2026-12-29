@@ -72,58 +72,76 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         ItemStackData outputData = McItemCodec.fromStack(output);
         if (outputData == null) return null;
 
-        List<Ingredient> inputs = extractInputs(recipe);
-        if (inputs == null || inputs.isEmpty()) return null;
+        List<Ingredient> inputs = new ArrayList<Ingredient>();
+        List<ItemStackData> byproducts = new ArrayList<ItemStackData>();
+        if (!extractInputs(recipe, inputs, byproducts)) return null;
+        if (inputs.isEmpty()) return null;
         return new RecipeDef(
             "vanilla:" + index,
             RecipeDef.KIND_VANILLA,
             null,
             inputs,
             Collections.singletonList(outputData),
+            byproducts,
             0);
     }
 
-    private static List<Ingredient> extractInputs(IRecipe recipe) {
-        List<Ingredient> inputs = new ArrayList<Ingredient>();
+    /** Returns true when every input cell could be converted; fills inputs and container-return byproducts. */
+    private static boolean extractInputs(IRecipe recipe, List<Ingredient> inputs, List<ItemStackData> byproducts) {
         if (recipe instanceof ShapedOreRecipe) {
             Object[] grid = ((ShapedOreRecipe) recipe).getInput();
-            if (grid == null) return null;
+            if (grid == null) return false;
             for (Object cell : grid) {
-                if (!addCell(cell, inputs)) return null;
+                if (!addCell(cell, inputs, byproducts)) return false;
             }
-            return inputs;
+            return true;
         }
         if (recipe instanceof ShapelessOreRecipe) {
             ArrayList<Object> cells = ((ShapelessOreRecipe) recipe).getInput();
-            if (cells == null) return null;
+            if (cells == null) return false;
             for (Object cell : cells) {
-                if (!addCell(cell, inputs)) return null;
+                if (!addCell(cell, inputs, byproducts)) return false;
             }
-            return inputs;
+            return true;
         }
         if (recipe instanceof ShapedRecipes) {
             ItemStack[] grid = ((ShapedRecipes) recipe).recipeItems;
-            if (grid == null) return null;
+            if (grid == null) return false;
             for (ItemStack cell : grid) {
-                if (!addCell(cell, inputs)) return null;
+                if (!addCell(cell, inputs, byproducts)) return false;
             }
-            return inputs;
+            return true;
         }
         if (recipe instanceof ShapelessRecipes) {
             List<ItemStack> cells = ((ShapelessRecipes) recipe).recipeItems;
-            if (cells == null) return null;
+            if (cells == null) return false;
             for (ItemStack cell : cells) {
-                if (!addCell(cell, inputs)) return null;
+                if (!addCell(cell, inputs, byproducts)) return false;
             }
-            return inputs;
+            return true;
         }
         // Unknown IRecipe implementation: skip cleanly.
-        return null;
+        return false;
     }
 
     /** Adds one ingredient slot occurrence; null cells mean an empty shaped grid cell and are ignored. */
-    private static boolean addCell(Object cell, List<Ingredient> inputs) {
+    private static boolean addCell(Object cell, List<Ingredient> inputs, List<ItemStackData> byproducts) {
         if (cell == null) return true;
+        // A single explicit container item (for example a water bucket) is consumable: the recipe returns its
+        // container item (an empty bucket) after crafting. Record that return as a byproduct so planning and job
+        // execution do not lose it. Choice lists keep filtering containers/tools because returns would depend on
+        // which alternative is chosen.
+        if (cell instanceof ItemStack) {
+            ItemStack stack = (ItemStack) cell;
+            if (isToolItem(stack)) return false;
+            ItemStack container = containerReturn(stack);
+            if (container != null) {
+                ItemStackData containerData = McItemCodec.fromStack(container, false);
+                if (containerData == null || containerData.count <= 0) return false;
+                byproducts.add(containerData);
+                return addSingleOption(stack, inputs);
+            }
+        }
         // A recipe cell may be a single stack (must be safely consumable) or an ore-dictionary/choice list (unsafe
         // alternatives such as durable GT tools are filtered out, leaving consumable alternatives such as GigaGramFab
         // single-use tools; if no safe alternative remains the whole recipe is skipped).
@@ -140,6 +158,13 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         }
         if (options.isEmpty()) return false;
         inputs.add(new Ingredient(new ArrayList<ItemPattern>(options.values()), 1));
+        return true;
+    }
+
+    private static boolean addSingleOption(ItemStack stack, List<Ingredient> inputs) {
+        ItemStackData data = McItemCodec.fromStack(stack, true);
+        if (data == null) return false;
+        inputs.add(new Ingredient(Collections.singletonList(new ItemPattern(data.item, data.meta)), 1));
         return true;
     }
 
@@ -163,18 +188,48 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         return false;
     }
 
+    /** True for durable tools and container items; used to filter unsafe alternatives in choice lists. */
     static boolean isToolOrContainerItem(ItemStack stack) {
+        return isToolItem(stack) || containerReturn(stack) != null;
+    }
+
+    /**
+     * True for durable tools, including modded tools that report themselves through the container-item hook (GT
+     * tools return a damaged copy of the same item/meta). Throws are treated conservatively as tools.
+     */
+    static boolean isToolItem(ItemStack stack) {
         if (stack == null) return false;
         Item item = stack.getItem();
         if (item == null) return false;
         try {
             if (item.isDamageable()) return true;
-            // GT and other modded tools store durability in NBT/meta and rely on Forge's container-item hook to
-            // return a damaged copy; Item.isDamageable() is false for them (for example any item with subtypes).
-            return item.hasContainerItem(stack);
+            if (!item.hasContainerItem(stack)) return false;
+            ItemStack container = item.getContainerItem(stack);
+            if (container == null || container.getItem() == null) return true;
+            // Same item and same meta means the hook is returning the tool itself (a damaged copy).
+            return container.getItem() == item && container.getItemDamage() == stack.getItemDamage();
         } catch (Throwable t) {
             // Unknown broken item: be conservative and treat the recipe as guarded instead of eating a tool.
             return true;
+        }
+    }
+
+    /**
+     * Returns the guaranteed container item a non-tool ingredient gives back after crafting, or null when the stack
+     * is not a simple container item.
+     */
+    static ItemStack containerReturn(ItemStack stack) {
+        if (stack == null) return null;
+        Item item = stack.getItem();
+        if (item == null) return null;
+        try {
+            if (item.isDamageable() || !item.hasContainerItem(stack)) return null;
+            ItemStack container = item.getContainerItem(stack);
+            if (container == null || container.getItem() == null || container.stackSize <= 0) return null;
+            if (container.getItem() == item && container.getItemDamage() == stack.getItemDamage()) return null;
+            return container;
+        } catch (Throwable t) {
+            return null;
         }
     }
 

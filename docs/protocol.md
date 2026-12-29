@@ -171,13 +171,13 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 语义与限制：
 
 - 配方输入（IngredientView）：`{count, consumed?:false, options:[{item, meta, displayZh?}]}`；`meta:-1` 表示矿物词典通配任意 meta；`displayZh` 仅在物品名索引已加载且该物品身份有唯一中文名时出现；`consumed:false` 表示模具/催化剂等不消耗的输入（当前仅机器配方）。
-- 配方视图（RecipeView）：`{id, kind:"vanilla"|"machine", mapId?, durationTicks, inputs:[IngredientView], fluidInputs?, outputs:[StackView], fluidOutputs?, favorite:bool}`；`fluidInputs`/`fluidOutputs` 仅在有流体时出现，元素为 `{fluid, amount, display?}`（`amount` 单位 mB）；配方 id 形如 `vanilla:<index>` 或 `gt:<mapId>:<index>`。
+- 配方视图（RecipeView）：`{id, kind:"vanilla"|"machine", mapId?, durationTicks, inputs:[IngredientView], fluidInputs?, outputs:[StackView], byproducts?:[StackView], fluidOutputs?, favorite:bool}`；`fluidInputs`/`fluidOutputs` 仅在有流体时出现，元素为 `{fluid, amount, display?}`（`amount` 单位 mB）；`byproducts` 仅在配方有固定副产物（例如容器物品返还的空桶）时出现；配方 id 形如 `vanilla:<index>` 或 `gt:<mapId>:<index>`。
 - `craft.plan`/`craft.order` 的目标只在收藏池可产出物中解析；找不到返回 `-32004` 并提示先 `recipe.find` + `recipe.pool.add`；多个候选且查询不够精确返回 `-32005`（`data` 为候选 StackView 数组）。
 - 规划先扣当前库存，再按收藏顺序递归展开配方；缺料返回 `feasible:false` 和聚合后的 `missing`（非错误）。
-- `craft.plan.steps[]`：`{recipe, kind, crafts, durationTicks, consumes:[StackView], produces:[StackView]}`，依赖在前。
+- `craft.plan.steps[]`：`{recipe, kind, crafts, durationTicks, consumes:[StackView], produces:[StackView]}`，依赖在前；`produces` 包含配方副产物。
 - 执行是虚拟工作台（无需世界中有工作台方块）：普通容器 → 空闲机器输出 → 空闲机器输入取料，不碰运行中的机器；只支持 `kind:"vanilla"` 的工作台步骤。
 - 成品与多余中间产物投递到 `to`；若放不下则尝试其他普通容器，最后以掉落物形式掉在 `to` 位置。结果见 `job.status.result = {delivered, produced, leftoverDropped}`。
-- 只支持从 `CraftingManager` 可内省的有序/无序/矿物词典配方；自定义 `IRecipe` 会被跳过。配方输入中的工具/容器物品选项会逐个过滤：普通耐久工具或会返还容器物品的选项不会被规划消耗，矿物词典中可用的一次性工具（例如 GigaGramFab 一次性工具）会保留，因此带 GT 工具的常见工作台配方可以先用 `tool.redeem` 兑换出一次性工具再合成；没有可用一次性工具选项的配方仍会被跳过。
+- 只支持从 `CraftingManager` 可内省的有序/无序/矿物词典配方；自定义 `IRecipe` 会被跳过。配方输入中的工具选项会逐个过滤：普通耐久工具不会在规划时被整把消耗，矿物词典中可用的一次性工具（例如 GigaGramFab 一次性工具）会保留，因此带 GT 工具的常见工作台配方可以先用 `tool.redeem` 兑换出一次性工具再合成；没有可用一次性工具选项的配方仍会被跳过。单个明确指定的非工具容器物品（例如装水桶）会保留其配方，其返还的容器物品（例如空桶）记入 `byproducts`，规划时计入库存、执行时随产物投递；选择列表里的容器物品选项仍会被过滤。
 - 机器配方只能查询和收藏，不参与递归合成；实际机器操作仍只有 `inspect`/`transfer`/`events`。
 - `job.status` 状态：`queued | running | done | failed | cancelled`；同一时间只有一个 job 运行，其余 FIFO 排队。`job.cancel` 对排队任务立即取消，对运行中任务在当前 tick 边界停止并尽力投递缓冲区内已有物品。
 

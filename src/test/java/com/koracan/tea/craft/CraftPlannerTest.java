@@ -108,6 +108,36 @@ public class CraftPlannerTest {
     }
 
     @Test
+    public void containerByproductsAreProducedCreditedButNotTargetable() {
+        ItemStackData tank = stack("test:tank", 0, 1);
+        ItemStackData bucket = stack("minecraft:bucket", 0, 1);
+        ItemStackData waterBucket = stack("minecraft:water_bucket", 0, 1);
+        RecipeDef tankRecipe = new RecipeDef(
+            "vanilla:tank",
+            RecipeDef.KIND_VANILLA,
+            null,
+            Collections.singletonList(ing(pat("minecraft:water_bucket", 0), 1)),
+            Collections.singletonList(tank),
+            Collections.singletonList(bucket),
+            0);
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(tankRecipe);
+        CraftPlanner planner = new CraftPlanner();
+
+        CraftPlan plan = planner.plan(tank, 1, StockSnapshot.of(waterBucket), catalog);
+        assertTrue(plan.feasible);
+        assertEquals(1, plan.steps.size());
+        assertEquals(2, plan.steps.get(0).produces.size());
+        boolean sawBucket = false;
+        for (ItemStackData produced : plan.steps.get(0).produces) {
+            if ("minecraft:bucket".equals(produced.item)) sawBucket = true;
+        }
+        assertTrue(sawBucket);
+
+        CraftPlan bucketPlan = planner.plan(bucket, 1, new StockSnapshot(), catalog);
+        assertFalse(bucketPlan.feasible);
+    }
+
+    @Test
     public void existingStockCountsTowardNeedAndRootStockIsRecorded() {
         CraftPlanner planner = new CraftPlanner();
         StockSnapshot stock = StockSnapshot.of(stack(STICKS, 0, 2), stack(PLANKS, 0, 2));

@@ -150,7 +150,14 @@ public final class CraftPlanner {
         int crafts = (int) craftsLong;
 
         List<ItemStackData> stepProduces = scaleOutputs(recipe.outputs, crafts);
-        if (stepProduces == null) return CandidateResult.fail(singleMissing(pattern, need));
+        List<ItemStackData> stepByproducts = scaleOutputs(recipe.byproducts, crafts);
+        if (stepProduces == null || stepByproducts == null) {
+            return CandidateResult.fail(singleMissing(pattern, need));
+        }
+        List<ItemStackData> stepAllProduces = new ArrayList<ItemStackData>(stepProduces.size() + stepByproducts.size());
+        stepAllProduces.addAll(stepProduces);
+        stepAllProduces.addAll(stepByproducts);
+        stepAllProduces = aggregateStacks(stepAllProduces);
 
         String activeKey = activeKey(pattern, sampleMatch);
         if (ref.s.active.contains(activeKey)) return CandidateResult.fail(singleMissing(pattern, need));
@@ -190,12 +197,12 @@ public final class CraftPlanner {
         }
 
         // Credit all outputs (including byproducts) to the trial stock, then consume what this need requires.
-        for (ItemStackData produced : stepProduces) trialRef.s.stock.add(produced);
+        for (ItemStackData produced : stepAllProduces) trialRef.s.stock.add(produced);
         List<ItemStackData> finalTaken = trialRef.s.stock.takeDetailed(pattern, need);
         if (sum(finalTaken) < need) return CandidateResult.fail(singleMissing(pattern, need));
         if (trialRef.s.steps.size() + 1 > maxSteps) return CandidateResult.fail(singleMissing(pattern, need));
 
-        trialRef.s.steps.add(new CraftStep(recipe, crafts, aggregateStacks(stepConsumes), stepProduces));
+        trialRef.s.steps.add(new CraftStep(recipe, crafts, aggregateStacks(stepConsumes), stepAllProduces));
         trialRef.s.active.remove(activeKey);
 
         satisfied.addAll(finalTaken);
