@@ -799,7 +799,7 @@ public class BeaDebugCommand extends CommandBase {
     // ---------------------------------------------------------------------
 
     private void commandChat(ICommandSender sender, String[] args) {
-        if (args.length < 5) {
+        if (args.length < 4) {
             throw new IllegalArgumentException("Usage: /bea debug chat <playerName> <text...>");
         }
         String playerName = args[2];

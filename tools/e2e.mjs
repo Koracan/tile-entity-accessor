@@ -115,7 +115,7 @@ async function main() {
     check(badSend && badSend.code === -32602, 'chat.send invalid text should be -32602, got ' + JSON.stringify(badSend));
 
     const tooLong = await debug('/bea debug chat Steve ' + 'x'.repeat(513));
-    check((tooLong.lines || []).some((l) => l.includes('ERROR:')), 'too long /bea debug chat should be rejected: ' + JSON.stringify(tooLong.lines));
+    check((tooLong.lines || []).some((l) => l.includes('ERROR:') && l.includes('Message too long')), 'too long /bea debug chat should be rejected: ' + JSON.stringify(tooLong.lines));
 
     await cmd('/bea debug chat Steve 帮我看下箱子');
     const next1 = await call('chat.next', { timeoutTicks: 0, limit: 8 });
