@@ -162,8 +162,7 @@ export function formatChatMessage(message, { serverName = DEFAULT_SERVER_NAME } 
     }
   }
   header += ']';
-  const hint = '（这是 Minecraft 公共聊天消息，不是 QQ 消息。回复请调用 mc_send_message；'
-    + '只有确实要在 QQ 说话时才用 qqbot_send_message。最终回复不会自动发出。）';
+  const hint = '（回复请调用 mc_send_message）';
   return `${header}\n${hint}\n${playerName}: ${text}`;
 }
 

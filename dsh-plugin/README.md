@@ -54,7 +54,7 @@ Minecraft 消息不会新建会话，而是通过 qqbot 的 `submitInbound` 注�
 
 ```text
 [来源: Minecraft | 服务器 minecraft | 玩家 Steve]
-（这是 Minecraft 公共聊天消息，不是 QQ 消息。回复请调用 mc_send_message；只有确实要在 QQ 说话时才用 qqbot_send_message。最终回复不会自动发出。）
+（回复请调用 mc_send_message）
 Steve: 帮我看下箱子
 ```
 

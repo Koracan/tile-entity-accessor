@@ -135,7 +135,7 @@ describe('formatChatMessage', () => {
     };
     assert.equal(formatChatMessage(message), [
       '[来源: Minecraft | 服务器 minecraft | 玩家 Steve]',
-      '（这是 Minecraft 公共聊天消息，不是 QQ 消息。回复请调用 mc_send_message；只有确实要在 QQ 说话时才用 qqbot_send_message。最终回复不会自动发出。）',
+      '（回复请调用 mc_send_message）',
       'Steve: 帮我看下箱子',
     ].join('\n'));
   });
@@ -148,7 +148,7 @@ describe('formatChatMessage', () => {
     }, { serverName: 'GTNH' });
     assert.equal(text, [
       '[来源: Minecraft | 服务器 GTNH | 玩家 Alex | 维度 0 | 坐标 (12.5, 64, -3.5)]',
-      '（这是 Minecraft 公共聊天消息，不是 QQ 消息。回复请调用 mc_send_message；只有确实要在 QQ 说话时才用 qqbot_send_message。最终回复不会自动发出。）',
+      '（回复请调用 mc_send_message）',
       'Alex: hello',
     ].join('\n'));
   });
