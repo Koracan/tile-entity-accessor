@@ -15,6 +15,7 @@ import cpw.mods.fml.common.event.FMLServerStoppingEvent;
     version = Tags.VERSION,
     name = "Block Entity Accessor",
     acceptedMinecraftVersions = "[1.7.10]",
+    acceptableRemoteVersions = "*",
     dependencies = "required-after:gregtech;required-after:appliedenergistics2;")
 public class BeaMod {
 
