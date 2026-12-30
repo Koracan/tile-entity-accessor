@@ -19,6 +19,7 @@ import com.koracan.tea.mc.NbtJson;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidQuery;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemAliases;
 import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
@@ -37,7 +38,7 @@ public final class AeResourceViews {
         if (data == null) return null;
         JsonObject o = new JsonObject();
         o.addProperty("kind", "item");
-        o.addProperty("item", data.item);
+        o.addProperty("item", ItemAliases.abbreviate(data.item));
         if (data.meta != 0) o.addProperty("meta", data.meta);
         o.addProperty("count", count);
         if (!data.display.isEmpty()) o.addProperty("display", data.display);
@@ -204,11 +205,13 @@ public final class AeResourceViews {
 
         ResolvedItem resolved = resolveItemQuery(item, metaGiven, meta, false);
         if (resolved == null) {
-            throw JsonParams.invalid("unknown item '" + item + "' in parameter '" + p + ".item'");
+            throw JsonParams
+                .invalid("unknown item '" + ItemAliases.abbreviateQuery(item) + "' in parameter '" + p + ".item'");
         }
         Object obj = lookupItem(resolved.item);
         if (!(obj instanceof Item)) {
-            throw JsonParams.invalid("unknown item '" + item + "' in parameter '" + p + ".item'");
+            throw JsonParams
+                .invalid("unknown item '" + ItemAliases.abbreviateQuery(item) + "' in parameter '" + p + ".item'");
         }
         ItemStack mcStack = new ItemStack((Item) obj, 1, resolved.meta);
         if (tag != null) mcStack.setTagCompound(tag);
@@ -241,6 +244,7 @@ public final class AeResourceViews {
      * also returned as-is (used by ResourceKey parsing, which historically does not validate registry existence).
      */
     private static ResolvedItem resolveItemQuery(String query, boolean metaGiven, int meta, boolean allowRaw) {
+        query = ItemAliases.expandQuery(query);
         Object raw = lookupItem(query);
         if (raw instanceof Item) return new ResolvedItem(query, metaGiven ? meta : 0);
         Integer metaFilter = metaGiven ? Integer.valueOf(meta) : null;
@@ -261,14 +265,15 @@ public final class AeResourceViews {
             for (ItemNameIndex.Entry entry : distinct.values()) {
                 data.add(entry.toJson());
                 if (names.length() > 0) names.append(", ");
-                names.append(entry.item);
-                if (entry.meta != 0) names.append("@")
-                    .append(entry.meta);
+                names.append(ItemAliases.format(entry.item, entry.meta));
                 names.append(" (")
                     .append(entry.displayZh)
                     .append(")");
             }
-            throw new RpcException(ErrorCodes.AMBIGUOUS, "Ambiguous item query '" + query + "' matches " + names, data);
+            throw new RpcException(
+                ErrorCodes.AMBIGUOUS,
+                "Ambiguous item query '" + ItemAliases.abbreviateQuery(query) + "' matches " + names,
+                data);
         }
         ItemNameIndex.Entry chosen = distinct.values()
             .iterator()

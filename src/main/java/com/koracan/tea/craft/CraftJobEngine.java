@@ -16,6 +16,7 @@ import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.EventSink;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemAliases;
 import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
@@ -233,9 +234,10 @@ public final class CraftJobEngine implements ApiModule {
     }
 
     private static boolean matchesRecipeQuery(ItemStackData proto, String query) {
-        if (ItemQuery.matches(proto, query)) return true;
+        String expanded = ItemAliases.expandQuery(query);
+        if (ItemQuery.matches(proto, expanded)) return true;
         if (proto.meta != ItemPattern.WILDCARD_META) return false;
-        String q = query.toLowerCase();
+        String q = expanded.toLowerCase();
         String item = proto.item.toLowerCase();
         return q.equals(item) || q.startsWith(item + "@");
     }
@@ -316,7 +318,8 @@ public final class CraftJobEngine implements ApiModule {
             if (e.code == ErrorCodes.NOT_FOUND) {
                 throw new RpcException(
                     ErrorCodes.NOT_FOUND,
-                    "No crafting-table recipe in the favorite recipe pool produces item matching '" + query
+                    "No crafting-table recipe in the favorite recipe pool produces item matching '"
+                        + ItemAliases.abbreviateQuery(query)
                         + "'. Use recipe.find and recipe.pool.add first.");
             }
             throw e;
@@ -652,7 +655,7 @@ public final class CraftJobEngine implements ApiModule {
             JsonArray options = new JsonArray();
             for (ItemPattern pattern : ingredient.options) {
                 JsonObject option = new JsonObject();
-                option.addProperty("item", pattern.item);
+                option.addProperty("item", ItemAliases.abbreviate(pattern.item));
                 option.addProperty("meta", pattern.meta);
                 String displayZh = ItemNameIndex.current()
                     .displayZhFor(pattern.item, pattern.meta, false);
@@ -842,11 +845,11 @@ public final class CraftJobEngine implements ApiModule {
     }
 
     private static String itemString(ItemStackData stack) {
-        return stack.meta == 0 ? stack.item : stack.item + "@" + stack.meta;
+        return ItemAliases.format(stack.item, stack.meta);
     }
 
     private static String describeStack(ItemStackData stack, int count) {
-        return count + "x " + stack.item + (stack.meta != 0 ? "@" + stack.meta : "");
+        return count + "x " + ItemAliases.format(stack.item, stack.meta);
     }
 
     private static String describeStacks(List<ItemStackData> stacks) {

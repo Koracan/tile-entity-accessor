@@ -16,6 +16,7 @@ GTNH 1.7.10 服务端附属模组：在 `127.0.0.1:25580` 提供一个 WebSocket
 - **观察**：推送/长轮询 `machine.state`、`job.state` 与 `ae.craft.state` 事件。
 - **玩家聊天桥**：玩家用 `/teabot <消息>` 显式入队（不捕获普通聊天），外部 agent 通过 `chat.next`（长轮询 + 租约）/`chat.ack`/`chat.send` 消费并广播格式化回复到公共聊天；队列与消息仅内存保存。
 - **中文物品名**：加载 NEI 物品面板导出的 `itempanel.csv`（`config/itempanel.csv`，不进仓库）后，`items.resolve` 与各类物品查询/规格支持中文名，物品 JSON 可带 `displayZh`；取法见 [docs/server-setup.md](docs/server-setup.md)。
+ - **物品 ID 别名**：协议输入输出中把 `gregtech:gt.metaitem.01` 统一缩写为 `:gmi`（输出只出现别名，输入兼容 `:gmi` 与 `:gmi@<meta>`），内部仍使用完整注册名。
 - **测试/调试命令**：可选的建焦炉、放箱子、放储罐/流体、加速机器，以及搭建 AE2 测试网络、添加部件/流体元件等测试辅助命令。
 
 ## 不做什么

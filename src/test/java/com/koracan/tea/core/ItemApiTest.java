@@ -219,4 +219,48 @@ public class ItemApiTest {
             assertEquals(code, ex.code);
         }
     }
+
+    @Test
+    public void resolveAcceptsItemAliasForRegistryFallback() throws IOException {
+        ItemNameIndex.install(ItemNameIndex.parse(CSV));
+        ItemRegistryLookup lookup = new ItemRegistryLookup() {
+
+            @Override
+            public String canonicalName(String item) {
+                if ("gregtech:gt.metaitem.01".equals(item)) return "gregtech:gt.metaitem.01";
+                return null;
+            }
+
+            @Override
+            public String displayName(String item, int meta) {
+                if ("gregtech:gt.metaitem.01".equals(item) && meta == 11305) return "Steel Ingot";
+                return "";
+            }
+        };
+        ItemApi api = new ItemApi(lookup);
+        JsonObject result = api.resolve(json("{\"query\":\":gmi@11305\"}"));
+        assertEquals(
+            ":gmi@11305",
+            result.get("query")
+                .getAsString());
+        assertEquals(
+            1,
+            result.get("total")
+                .getAsInt());
+        JsonObject candidate = result.getAsJsonArray("candidates")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            ":gmi",
+            candidate.get("item")
+                .getAsString());
+        assertEquals(
+            11305,
+            candidate.get("meta")
+                .getAsInt());
+        assertEquals(
+            "Steel Ingot",
+            candidate.get("display")
+                .getAsString());
+    }
 }

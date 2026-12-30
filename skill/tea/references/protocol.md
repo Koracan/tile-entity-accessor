@@ -32,6 +32,10 @@
 - 物品查询串（搜索/搬运过滤）：匹配注册名、`注册名@meta` 精确，或英文显示名/CSV 中文显示名精确与包含（忽略大小写、全角半角差异和空白）。
 - 流体查询串：匹配 Forge 流体名精确，或显示名包含（不区分大小写）。
 
+### 物品 ID 别名
+
+物品 ID `gregtech:gt.metaitem.01` 在协议边界统一使用别名 `:gmi`（以冒号开头，避免与其他物品注册名冲突）。所有返回物品 JSON 的 `item` 字段（StackView、ResourceStack/ResourceKey、配方输入选项/输出、`items.resolve` 候选、job/事件中的物品以及错误信息和调试输出）都缩写为 `:gmi`，需要 meta 时配合 `meta` 字段或 `:gmi@<meta>` 使用；服务端内部仍保存完整注册名。所有物品输入和物品查询串（`search.item`、`transfer.item`、`ae.storage.list.query`、`ae.patterns.list.query`、`recipe.find.item`、`craft.plan/order.item`、`items.resolve.query`、ResourceSpec/ResourceKey 的 `item`、调试命令的 `<item[@meta]>`）均接受 `:gmi` 及 `:gmi@<meta>`；完整注册名写法继续兼容。其他物品 ID 不受影响。
+
 ### AE 统一资源视图
 
 - **ResourceStack**（AE 返回条目）：
@@ -104,7 +108,7 @@
 {
   "query": "钢锭",
   "candidates": [
-    {"item": "gregtech:gt.metaitem.01", "meta": 11305, "displayZh": "钢锭", "match": "exact"},
+    {"item": ":gmi", "meta": 11305, "displayZh": "钢锭", "match": "exact"},
     {"item": "Botania:manaResource", "displayZh": "魔力钢锭", "match": "contains"}
   ],
   "total": 2
@@ -434,7 +438,7 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 | 命令 | 作用 |
 | --- | --- |
 | `/tea debug cokeoven <x> <y> <z> <north\|south\|east\|west>` | 搭建 3x3x3 测试焦炉（控制器 + 焦炉仓室），可重复执行 |
-| `/tea debug chest <x> <y> <z> <item[@meta]> <count>` | 在空气位置放箱子并填入物品（如 `minecraft:coal 64`、`minecraft:wool@14 16`） |
+| `/tea debug chest <x> <y> <z> <item[@meta]> <count>` | 在空气位置放箱子并填入物品（如 `minecraft:coal 64`、`minecraft:wool@14 16`、`:gmi@11305 16`） |
 | `/tea debug fill <x> <y> <z> <item[@meta]> <count>` | 向已有容器填物品 |
 | `/tea debug tank <x> <y> <z> <fluid> <amount>` | 放置 GT Super Tank LV 并注入指定 Forge 流体（如 `water 1000`，容量上限内） |
 | `/tea debug dump <x> <y> <z>` | 打印该方块实体在模组中的视图、句柄、槽位与流体端口 |

@@ -9,6 +9,7 @@ import java.util.Locale;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.ae.AeStoredResource;
+import com.koracan.tea.model.ItemAliases;
 import com.koracan.tea.model.ItemNameIndex;
 
 /** Decoded, condensed view of one encoded pattern stored in a provider slot. */
@@ -70,7 +71,8 @@ public final class PatternViewData {
     public static boolean matchesResourceQuery(AeStoredResource resource, String query) {
         if (query == null || query.isEmpty()) return true;
         if (resource == null) return false;
-        String q = query.toLowerCase(Locale.ROOT);
+        String expanded = ItemAliases.expandQuery(query);
+        String q = expanded.toLowerCase(Locale.ROOT);
         if (resource.isItem() && resource.item != null) {
             String name = resource.item.item == null ? "" : resource.item.item.toLowerCase(Locale.ROOT);
             if (name.contains(q)) return true;
@@ -78,7 +80,7 @@ public final class PatternViewData {
             String display = resource.item.display == null ? "" : resource.item.display.toLowerCase(Locale.ROOT);
             if (!display.isEmpty() && display.contains(q)) return true;
             return ItemNameIndex.current()
-                .matchesDisplay(resource.item.item, resource.item.meta, query);
+                .matchesDisplay(resource.item.item, resource.item.meta, expanded);
         }
         if (resource.isFluid() && resource.fluid != null) {
             String name = resource.fluid.fluid == null ? "" : resource.fluid.fluid.toLowerCase(Locale.ROOT);

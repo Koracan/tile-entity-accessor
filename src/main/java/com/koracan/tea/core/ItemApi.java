@@ -5,6 +5,7 @@ import java.util.List;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemAliases;
 import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemRegistryLookup;
 import com.koracan.tea.rpc.ApiModule;
@@ -59,9 +60,10 @@ public final class ItemApi implements ApiModule {
         String cursor = JsonParams.optionalString(p, "cursor", "cursor");
         int offset = cursor == null ? 0 : parseCursor(cursor);
 
-        List<ItemNameIndex.Match> matches = index.search(query);
+        String expandedQuery = ItemAliases.expandQuery(query);
+        List<ItemNameIndex.Match> matches = index.search(expandedQuery);
         JsonObject registryFallback = null;
-        if (!hasExactItemMatch(matches)) registryFallback = registryCandidate(query);
+        if (!hasExactItemMatch(matches)) registryFallback = registryCandidate(expandedQuery);
         int extra = registryFallback == null ? 0 : 1;
         int total = matches.size() + extra;
         int start = Math.min(offset, total);
@@ -78,7 +80,7 @@ public final class ItemApi implements ApiModule {
             }
         }
         JsonObject out = new JsonObject();
-        out.addProperty("query", query);
+        out.addProperty("query", ItemAliases.abbreviateQuery(query));
         out.add("candidates", candidates);
         out.addProperty("total", total);
         if (end < total) out.addProperty("nextCursor", String.valueOf(end));
@@ -113,7 +115,7 @@ public final class ItemApi implements ApiModule {
         String canonical = registryLookup.canonicalName(itemQuery);
         if (canonical == null) return null;
         JsonObject candidate = new JsonObject();
-        candidate.addProperty("item", canonical);
+        candidate.addProperty("item", ItemAliases.abbreviate(canonical));
         if (meta != 0) candidate.addProperty("meta", meta);
         String display = registryLookup.displayName(canonical, meta);
         if (display != null && !display.isEmpty()) candidate.addProperty("display", display);

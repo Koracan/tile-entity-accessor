@@ -58,11 +58,12 @@ node skill/tea/scripts/tea.mjs wait --types ae.craft.state --handles n-012345678
 玩家用中文说物品名时，**不要猜英文名**。服务端加载了 `config/itempanel.csv` 时：
 
 1. 先调用 `items.resolve {"query":"<中文名或别名>"}`，从 `candidates` 中找标准规格（`item`、`meta`、`displayZh`、`hasNbt`）；多个候选时列出中文名/物品 ID 向玩家确认，或结合所在容器/AE 存储/配方结果选择。
-   如果已有精确注册名或 `item@meta`（例如来自 `inspect`/`recipe.find` 的物品 JSON），也可以直接查 `items.resolve`；CSV 缺少该行时仍会返回 `match:"item"` 的注册表候选（带英文 `display`，可能没有 `displayZh`）。
+   如果已有精确物品 ID 或 `item@meta`（例如来自 `inspect`/`recipe.find` 的物品 JSON），也可以直接查 `items.resolve`；CSV 缺少该行时仍会返回 `match:"item"` 的注册表候选（带英文 `display`，可能没有 `displayZh`）。
 2. 也可以直接把中文名传给 `search.item`、`transfer.item`、`ae.storage.list.query`、`ae.patterns.list.query`、`recipe.find.item`、`craft.plan/order.item`；只要返回中包含 `displayZh` 就可以用它向玩家核对。
 3. AE/样板/部件过滤的 `ResourceSpec`/`ResourceKey` 也接受中文 `item`，但出现多个候选时会返回 `-32005` 且 `data` 是候选数组，此时先用 `items.resolve` 消歧或让玩家选择。
-4. 若 `items.resolve` 返回 `-32002`，说明服务端未加载 `itempanel.csv`（见服务端文档），此时退回使用注册名/英文名搜索并向调用方说明。
-5. 候选带 `"hasNbt":true` 表示该中文名对应 NBT 变体，CSV 不含 NBT 内容；优先从容器/AE 的实际物品或 `ae.storage.list {"query":"..."}` 结果中取 `nbtDigest`/完整资源，再执行操作。
+4. 协议中的物品 ID 会缩写：`gregtech:gt.metaitem.01` 在返回 JSON 和消息中统一显示为 `:gmi`，输入/查询也直接接受 `:gmi`（或 `:gmi@<meta>`）；看到 `:gmi` 时无需再查英文注册名，按普通物品 ID 原样传回即可。
+5. 若 `items.resolve` 返回 `-32002`，说明服务端未加载 `itempanel.csv`（见服务端文档），此时退回使用注册名/英文名搜索并向调用方说明。
+6. 候选带 `"hasNbt":true` 表示该中文名对应 NBT 变体，CSV 不含 NBT 内容；优先从容器/AE 的实际物品或 `ae.storage.list {"query":"..."}` 结果中取 `nbtDigest`/完整资源，再执行操作。
 
 ### 1. 搜索 → 检查 → dryRun 搬运
 

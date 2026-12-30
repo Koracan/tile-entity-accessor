@@ -1,6 +1,7 @@
 package com.koracan.tea.craft;
 
 import com.google.gson.JsonObject;
+import com.koracan.tea.model.ItemAliases;
 import com.koracan.tea.model.ItemStackData;
 
 /** A leaf item that is missing to make a plan feasible. */
@@ -24,6 +25,6 @@ public final class MissingItem {
 
     @Override
     public String toString() {
-        return count + "x " + item.item + (item.meta != 0 ? "@" + item.meta : "");
+        return count + "x " + ItemAliases.format(item.item, item.meta);
     }
 }

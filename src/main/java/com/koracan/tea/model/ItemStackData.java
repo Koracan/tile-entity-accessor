@@ -38,7 +38,7 @@ public final class ItemStackData {
     /** Compact JSON representation. NBT is only included when includeNbt is true. */
     public JsonObject toJson(boolean includeNbt) {
         JsonObject o = new JsonObject();
-        o.addProperty("item", item);
+        o.addProperty("item", ItemAliases.abbreviate(item));
         if (meta != 0) o.addProperty("meta", meta);
         o.addProperty("count", count);
         if (!display.isEmpty()) o.addProperty("display", display);
@@ -54,6 +54,6 @@ public final class ItemStackData {
 
     @Override
     public String toString() {
-        return count + "x " + item + (meta != 0 ? "@" + meta : "") + (display.isEmpty() ? "" : " (" + display + ")");
+        return count + "x " + ItemAliases.format(item, meta) + (display.isEmpty() ? "" : " (" + display + ")");
     }
 }

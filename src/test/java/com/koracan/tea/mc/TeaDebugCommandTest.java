@@ -92,6 +92,10 @@ public class TeaDebugCommandTest {
             .parseItemSpec("appliedenergistics2:item.ItemMultiMaterial@52");
         assertEquals("appliedenergistics2:item.ItemMultiMaterial", blankPattern.registryName);
         assertEquals(52, blankPattern.meta);
+
+        TeaDebugCommand.ItemSpec alias = TeaDebugCommand.parseItemSpec(":gmi@11305");
+        assertEquals("gregtech:gt.metaitem.01", alias.registryName);
+        assertEquals(11305, alias.meta);
     }
 
     @Test(expected = IllegalArgumentException.class)

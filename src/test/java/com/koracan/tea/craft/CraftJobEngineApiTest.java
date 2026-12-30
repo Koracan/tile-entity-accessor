@@ -611,7 +611,7 @@ public class CraftJobEngineApiTest {
             JsonObject first = options.get(0)
                 .getAsJsonObject();
             assertEquals(
-                "gregtech:gt.metaitem.01",
+                ":gmi",
                 first.get("item")
                     .getAsString());
             assertEquals(

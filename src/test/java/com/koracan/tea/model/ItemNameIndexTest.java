@@ -101,6 +101,10 @@ public class ItemNameIndexTest {
         assertFalse(ItemQuery.matches(steel, "铁"));
         JsonObject json = steel.toJson(false);
         assertEquals(
+            ":gmi",
+            json.get("item")
+                .getAsString());
+        assertEquals(
             "钢锭",
             json.get("displayZh")
                 .getAsString());

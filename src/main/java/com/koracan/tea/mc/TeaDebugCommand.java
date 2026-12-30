@@ -25,6 +25,7 @@ import com.koracan.tea.TeaMod;
 import com.koracan.tea.TeaRuntime;
 import com.koracan.tea.chat.ChatMessage;
 import com.koracan.tea.model.ContainerAccess;
+import com.koracan.tea.model.ItemAliases;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.PartInfo;
 import com.koracan.tea.model.Pos;
@@ -564,8 +565,8 @@ public class TeaDebugCommand extends CommandBase {
         }
         if (!(obj instanceof Item)) {
             throw new IllegalArgumentException(
-                "Unknown item '" + spec.registryName
-                    + "' (use registry names like minecraft:coal, gregtech:gt.metaitem.01 or minecraft:wool@14)");
+                "Unknown item '" + ItemAliases.abbreviate(spec.registryName)
+                    + "' (use registry names like minecraft:coal, :gmi or minecraft:wool@14)");
         }
         return new ItemStack((Item) obj, count, spec.meta);
     }
@@ -581,7 +582,7 @@ public class TeaDebugCommand extends CommandBase {
         }
         int at = spec.lastIndexOf('@');
         if (at < 0) {
-            return new ItemSpec(spec, 0);
+            return new ItemSpec(ItemAliases.expandItem(spec), 0);
         }
         String registryName = spec.substring(0, at)
             .trim();
@@ -603,7 +604,7 @@ public class TeaDebugCommand extends CommandBase {
             throw new IllegalArgumentException(
                 "Metadata " + meta + " in item '" + itemSpec + "' out of range [0, " + Short.MAX_VALUE + "]");
         }
-        return new ItemSpec(registryName, meta);
+        return new ItemSpec(ItemAliases.expandItem(registryName), meta);
     }
 
     static final class ItemSpec {
@@ -737,9 +738,7 @@ public class TeaDebugCommand extends CommandBase {
                     sb.append(" -> ")
                         .append(item.count)
                         .append("x ")
-                        .append(item.item);
-                    if (item.meta != 0) sb.append("@")
-                        .append(item.meta);
+                        .append(ItemAliases.format(item.item, item.meta));
                     if (!item.display.isEmpty()) sb.append(" (")
                         .append(item.display)
                         .append(")");

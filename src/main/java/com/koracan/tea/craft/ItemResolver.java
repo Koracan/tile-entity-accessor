@@ -7,6 +7,7 @@ import java.util.List;
 
 import com.google.gson.JsonArray;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemAliases;
 import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
@@ -39,7 +40,9 @@ public final class ItemResolver {
             }
         }
         if (distinct.isEmpty()) {
-            throw new RpcException(ErrorCodes.NOT_FOUND, "No known recipe output matches item query: " + query);
+            throw new RpcException(
+                ErrorCodes.NOT_FOUND,
+                "No known recipe output matches item query: " + ItemAliases.abbreviateQuery(query));
         }
         if (distinct.size() > 1) {
             JsonArray data = new JsonArray();
@@ -48,9 +51,12 @@ public final class ItemResolver {
                 data.add(
                     stack.withCount(1)
                         .toJson(false));
-                names.add(stack.item + (stack.meta != 0 ? "@" + stack.meta : ""));
+                names.add(ItemAliases.format(stack.item, stack.meta));
             }
-            throw new RpcException(ErrorCodes.AMBIGUOUS, "Ambiguous item query '" + query + "' matches " + names, data);
+            throw new RpcException(
+                ErrorCodes.AMBIGUOUS,
+                "Ambiguous item query '" + ItemAliases.abbreviateQuery(query) + "' matches " + names,
+                data);
         }
         return distinct.values()
             .iterator()
@@ -64,7 +70,8 @@ public final class ItemResolver {
 
     /** Exact registry name (or registry@meta) beats exact display name, which beats substring display matches. */
     private static int matchTier(ItemStackData stack, String query) {
-        String q = query.toLowerCase();
+        String q = ItemAliases.expandQuery(query)
+            .toLowerCase();
         if (stack.item.toLowerCase()
             .equals(q)
             || (stack.item + "@" + stack.meta).toLowerCase()

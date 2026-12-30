@@ -53,7 +53,7 @@ public final class ItemNameIndex {
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
-            o.addProperty("item", item);
+            o.addProperty("item", ItemAliases.abbreviate(item));
             if (meta != 0) o.addProperty("meta", meta);
             o.addProperty("displayZh", displayZh);
             if (hasNbt) o.addProperty("hasNbt", true);
@@ -243,7 +243,7 @@ public final class ItemNameIndex {
 
     /** All matching rows sorted by match tier (exact registry/meta, exact name, prefix name, substring name). */
     public List<Match> search(String query) {
-        String q = normalize(query);
+        String q = normalize(ItemAliases.expandQuery(query));
         if (q.isEmpty()) return Collections.emptyList();
         List<Match> matches = new ArrayList<Match>();
         for (Entry entry : entries) {

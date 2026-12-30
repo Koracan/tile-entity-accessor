@@ -12,7 +12,8 @@ public final class ItemQuery {
     public static boolean matches(ItemStackData stack, String query) {
         if (query == null || query.isEmpty()) return true;
         if (stack == null) return false;
-        String q = query.toLowerCase();
+        String q = ItemAliases.expandQuery(query)
+            .toLowerCase();
         if (stack.item.toLowerCase()
             .equals(q)) return true;
         if ((stack.item + "@" + stack.meta).toLowerCase()
