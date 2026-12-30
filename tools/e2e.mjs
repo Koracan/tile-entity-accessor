@@ -41,7 +41,7 @@ function findPlankRecipe(result) {
     (r.inputs[0].options[0].meta || 0) === 0);
 }
 function isPlanksOption(o) {
-  return o.item === 'minecraft:planks' && (o.meta === -1 || (o.meta || 0) === 0);
+  return o.ore === 'plankWood' || (o.item === 'minecraft:planks' && (o.meta === -1 || (o.meta || 0) === 0));
 }
 function findStickRecipe(result) {
   return (result.recipes || []).find((r) =>
@@ -221,6 +221,11 @@ async function main() {
     const sticksFind = await call('recipe.find', { item: 'minecraft:stick', limit: 200 });
     const sticksRecipe = findStickRecipe(sticksFind);
     check(sticksRecipe, 'no planks->sticks recipe found in recipe.find');
+    const oreResolve = await call('items.resolve', { query: 'plankWood', limit: 200 });
+    const plankOre = (oreResolve.candidates || []).find((c) => c.match === 'ore' && Array.isArray(c.ores) && c.ores.includes('plankWood'));
+    check(plankOre, 'items.resolve ore query failed: ' + JSON.stringify(oreResolve).slice(0, 500));
+    const sticksByOre = await call('recipe.find', { item: 'plankWood', direction: 'uses', limit: 200 });
+    check((sticksByOre.recipes || []).some((r) => r.id === sticksRecipe.id), 'recipe.find uses by ore name did not find stick recipe');
     log('favorite recipes: ' + planksRecipe.id + ', ' + sticksRecipe.id);
     const add1 = await call('recipe.pool.add', { recipeId: planksRecipe.id });
     const add2 = await call('recipe.pool.add', { recipeId: sticksRecipe.id });

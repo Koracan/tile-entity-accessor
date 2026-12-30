@@ -22,8 +22,10 @@ import com.koracan.tea.events.EventService;
 import com.koracan.tea.events.MachineWatcher;
 import com.koracan.tea.mc.DebugApi;
 import com.koracan.tea.mc.McItemRegistryLookup;
+import com.koracan.tea.mc.McOreDictionaryLookup;
 import com.koracan.tea.mc.McWorldGateway;
 import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.model.OreDictionaryLookup;
 import com.koracan.tea.rpc.RpcDispatcher;
 import com.koracan.tea.rpc.ServerTickQueue;
 import com.koracan.tea.rpc.SessionApi;
@@ -55,6 +57,7 @@ public final class TeaRuntime {
 
     private TeaRuntime() {
         ItemNameIndex.install(loadItemNameIndex());
+        OreDictionaryLookup.install(McOreDictionaryLookup.INSTANCE);
         this.tickQueue = new ServerTickQueue();
         this.dispatcher = new RpcDispatcher(tickQueue);
         this.gateway = new McWorldGateway();
@@ -114,6 +117,7 @@ public final class TeaRuntime {
         TeaRuntime runtime = current;
         current = null;
         ItemNameIndex.install(null);
+        OreDictionaryLookup.install(null);
         try {
             runtime.rpcServer.stop();
         } catch (Exception e) {

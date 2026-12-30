@@ -24,6 +24,7 @@ import com.koracan.tea.craft.RecipeCatalog;
 import com.koracan.tea.craft.RecipeDef;
 import com.koracan.tea.craft.RecipeIndex;
 import com.koracan.tea.model.ItemStackData;
+import com.koracan.tea.model.OreDictionaryLookup;
 
 /**
  * Recipe catalog built from vanilla/Forge crafted recipes in {@link CraftingManager}. Ore dictionary alternatives
@@ -148,6 +149,17 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         boolean single = !(cell instanceof List) && !(cell instanceof Object[]);
         List<ItemStack> rawOptions = new ArrayList<ItemStack>();
         if (!collectRawOptions(cell, rawOptions, single)) return false;
+        if (!rawOptions.isEmpty() && !containsToolOrContainerItem(cell)) {
+            List<ItemStackData> originalMembers = new ArrayList<ItemStackData>();
+            if (collectAllStacks(cell, originalMembers)) {
+                String oreName = OreDictionaryLookup.current()
+                    .findOreName(originalMembers);
+                if (oreName != null) {
+                    inputs.add(new Ingredient(Collections.singletonList(ItemPattern.ore(oreName)), 1));
+                    return true;
+                }
+            }
+        }
         LinkedHashMap<String, ItemPattern> options = new LinkedHashMap<String, ItemPattern>();
         for (ItemStack raw : rawOptions) {
             if (raw == null) continue;
@@ -185,6 +197,53 @@ public final class VanillaRecipeSource implements RecipeCatalog {
             }
             return false;
         }
+        if (value instanceof String) {
+            List<ItemStack> ores;
+            try {
+                ores = OreDictionary.getOres((String) value);
+            } catch (Throwable t) {
+                return true;
+            }
+            return containsToolOrContainerItem(ores);
+        }
+        return false;
+    }
+
+    /** Flattens every item stack in a recipe cell without filtering or converting to recipe options. */
+    private static boolean collectAllStacks(Object value, List<ItemStackData> out) {
+        if (value == null) return true;
+        if (value instanceof ItemStack) {
+            ItemStackData data = McItemCodec.fromStack((ItemStack) value, true);
+            if (data == null) return false;
+            out.add(data);
+            return true;
+        }
+        if (value instanceof List) {
+            for (Object child : (List<?>) value) {
+                if (!collectAllStacks(child, out)) return false;
+            }
+            return true;
+        }
+        if (value instanceof Object[]) {
+            for (Object child : (Object[]) value) {
+                if (!collectAllStacks(child, out)) return false;
+            }
+            return true;
+        }
+        if (value instanceof String) {
+            List<ItemStack> ores;
+            try {
+                ores = OreDictionary.getOres((String) value);
+            } catch (Throwable t) {
+                return false;
+            }
+            for (ItemStack ore : ores) {
+                if (!collectAllStacks(ore, out)) return false;
+            }
+            return true;
+        }
+        if (value instanceof Item) return collectAllStacks(new ItemStack((Item) value), out);
+        if (value instanceof Block) return collectAllStacks(new ItemStack((Block) value), out);
         return false;
     }
 
@@ -282,6 +341,16 @@ public final class VanillaRecipeSource implements RecipeCatalog {
     @Override
     public List<RecipeDef> recipesFor(ItemStackData target) {
         return index.recipesFor(target);
+    }
+
+    @Override
+    public List<RecipeDef> recipesUsing(ItemStackData target) {
+        return index.recipesUsing(target);
+    }
+
+    @Override
+    public List<RecipeDef> recipesUsingOre(String oreName) {
+        return index.recipesUsingOre(oreName);
     }
 
     @Override

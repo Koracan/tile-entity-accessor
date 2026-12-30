@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.koracan.tea.model.ItemStackData;
+import com.koracan.tea.model.OreDictionaryLookup;
 
 /**
  * Pure recursive crafting planner. Consumes a working copy of the given stock snapshot and returns ordered steps
@@ -102,6 +103,10 @@ public final class CraftPlanner {
             return false;
         }
 
+        if (pattern.isOre()) {
+            return satisfyOre(pattern, need, depth, ref, ctx, satisfied, missingOut);
+        }
+
         List<RecipeDef> candidates = ctx.recipesFor(pattern);
         if (candidates.isEmpty()) {
             missingOut.addAll(singleMissing(pattern, need));
@@ -127,6 +132,32 @@ public final class CraftPlanner {
 
         if (bestMissing == null) bestMissing = singleMissing(pattern, need);
         missingOut.addAll(bestMissing);
+        return false;
+    }
+
+    private boolean satisfyOre(ItemPattern orePattern, int need, int depth, StateRef ref, PlanContext ctx,
+        List<ItemStackData> satisfied, List<MissingItem> missingOut) {
+        List<ItemStackData> members = OreDictionaryLookup.current()
+            .ores(orePattern.ore);
+        if (members != null) {
+            Set<String> seen = new LinkedHashSet<String>();
+            for (ItemStackData member : members) {
+                if (member == null || member.item == null || member.item.isEmpty()) continue;
+                ItemPattern memberPattern = new ItemPattern(member.item, member.meta);
+                if (!seen.add(memberPattern.key())) continue;
+                if (!ctx.budget.tryConsume()) break;
+                PlanState trial = ref.s.copy();
+                StateRef trialRef = new StateRef(trial);
+                List<ItemStackData> memberTaken = new ArrayList<ItemStackData>();
+                List<MissingItem> memberMissing = new ArrayList<MissingItem>();
+                if (satisfy(memberPattern, need, depth, trialRef, ctx, false, memberTaken, memberMissing)) {
+                    satisfied.addAll(memberTaken);
+                    ref.s = trialRef.s;
+                    return true;
+                }
+            }
+        }
+        missingOut.addAll(singleMissing(orePattern, need));
         return false;
     }
 
@@ -272,6 +303,7 @@ public final class CraftPlanner {
     }
 
     private static String activeKey(ItemPattern pattern, ItemStackData match) {
+        if (pattern.isOre()) return "ore:" + pattern.ore;
         if (pattern.meta != ItemPattern.WILDCARD_META) return pattern.item + "@" + pattern.meta;
         if (match != null) return match.item + "@" + match.meta;
         return pattern.item + "@*";
@@ -306,6 +338,7 @@ public final class CraftPlanner {
     }
 
     private static List<MissingItem> singleMissing(ItemPattern pattern, int count) {
+        if (pattern.isOre()) return Collections.singletonList(MissingItem.ore(pattern.ore, count));
         ItemStackData proto = new ItemStackData(
             pattern.item,
             pattern.meta == ItemPattern.WILDCARD_META ? 0 : pattern.meta,
@@ -325,14 +358,17 @@ public final class CraftPlanner {
         if (items != null) {
             for (MissingItem m : items) {
                 if (m == null || m.count <= 0) continue;
-                String key = StockSnapshot.keyOf(m.item);
+                String key = m.ore != null ? "ore\u0000" + m.ore : StockSnapshot.keyOf(m.item);
                 MissingItem existing = merged.get(key);
                 if (existing == null) {
                     merged.put(key, m);
                 } else {
                     long total = (long) existing.count + m.count;
                     int count = total > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) total;
-                    merged.put(key, new MissingItem(existing.item, count));
+                    merged.put(
+                        key,
+                        existing.ore != null ? MissingItem.ore(existing.ore, count)
+                            : new MissingItem(existing.item, count));
                 }
             }
         }
@@ -397,7 +433,8 @@ public final class CraftPlanner {
 
         /** Memoized catalog lookup per pattern within one plan call. */
         List<RecipeDef> recipesFor(ItemPattern pattern) {
-            String key = pattern.item + "@" + pattern.meta;
+            if (pattern.isOre()) return Collections.emptyList();
+            String key = pattern.key();
             List<RecipeDef> cached = recipeCache.get(key);
             if (cached != null) return cached;
             ItemStackData proto = new ItemStackData(pattern.item, pattern.meta, 1, "", null, "");

@@ -64,6 +64,7 @@ node skill/tea/scripts/tea.mjs wait --types ae.craft.state --handles n-012345678
 4. 协议中的物品 ID 会缩写：`gregtech:gt.metaitem.01` 在返回 JSON 和消息中统一显示为 `:gmi`，输入/查询也直接接受 `:gmi`（或 `:gmi@<meta>`）；看到 `:gmi` 时无需再查英文注册名，按普通物品 ID 原样传回即可。
 5. 若 `items.resolve` 返回 `-32002`，说明服务端未加载 `itempanel.csv`（见服务端文档），此时退回使用注册名/英文名搜索并向调用方说明。
 6. 候选带 `"hasNbt":true` 表示该中文名对应 NBT 变体，CSV 不含 NBT 内容；优先从容器/AE 的实际物品或 `ae.storage.list {"query":"..."}` 结果中取 `nbtDigest`/完整资源，再执行操作。
+7. 矿辞：`items.resolve` 的候选带 `ores`（该物品所属矿辞名数组）；`items.resolve {"query":"<矿辞名>"}` 会返回该矿辞的成员物品（`match:"ore"`）。`search.item`、`transfer.item`、AE 列表/样板 `query`、`recipe.find.item`、`craft.plan/order.item` 都可直接传矿辞名匹配成员物品；配方输入选项可能是 `{ore:"..."}`（表示接受该矿辞），不是具体物品时不要自行猜成员，可用 `items.resolve` 查看矿辞成员。容器里的实际物品仍是精确 `item`/`meta`。
 
 ### 1. 搜索 → 检查 → dryRun 搬运
 

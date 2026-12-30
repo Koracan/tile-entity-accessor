@@ -12,8 +12,10 @@ import org.junit.Test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.FakeOreDictionary;
 import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemRegistryLookup;
+import com.koracan.tea.model.OreDictionaryLookup;
 import com.koracan.tea.rpc.RpcException;
 
 public class ItemApiTest {
@@ -33,6 +35,7 @@ public class ItemApiTest {
     @After
     public void cleanup() {
         ItemNameIndex.install(null);
+        OreDictionaryLookup.install(null);
     }
 
     @Test
@@ -261,6 +264,103 @@ public class ItemApiTest {
         assertEquals(
             "Steel Ingot",
             candidate.get("display")
+                .getAsString());
+    }
+
+    @Test
+    public void resolveAddsOresAndSupportsOreDictionaryQueries() throws IOException {
+        ItemNameIndex.install(ItemNameIndex.parse(CSV));
+        FakeOreDictionary ores = new FakeOreDictionary().register("ingotIron", "minecraft:iron_ingot", 0)
+            .register("ingotIron", "gregtech:gt.metaitem.01", 11305)
+            .register("ingotSteel", "gregtech:gt.metaitem.01", 11305)
+            .register("wool", "minecraft:wool", 14);
+        OreDictionaryLookup.install(ores);
+        ItemRegistryLookup lookup = new ItemRegistryLookup() {
+
+            @Override
+            public String canonicalName(String item) {
+                if ("minecraft:iron_ingot".equals(item)) return item;
+                if ("gregtech:gt.metaitem.01".equals(item)) return item;
+                return null;
+            }
+
+            @Override
+            public String displayName(String item, int meta) {
+                if ("minecraft:iron_ingot".equals(item) && meta == 0) return "Iron Ingot";
+                if ("gregtech:gt.metaitem.01".equals(item) && meta == 11305) return "Steel Ingot";
+                return "";
+            }
+        };
+        ItemApi api = new ItemApi(lookup);
+
+        JsonObject redWool = api.resolve(json("{\"query\":\"红色羊毛\"}"));
+        JsonObject woolCandidate = redWool.getAsJsonArray("candidates")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "wool",
+            woolCandidate.getAsJsonArray("ores")
+                .get(0)
+                .getAsString());
+
+        JsonObject steel = api.resolve(json("{\"query\":\"gregtech:gt.metaitem.01@11305\"}"));
+        JsonObject steelCandidate = steel.getAsJsonArray("candidates")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            2,
+            steelCandidate.getAsJsonArray("ores")
+                .size());
+        assertEquals(
+            "ingotIron",
+            steelCandidate.getAsJsonArray("ores")
+                .get(0)
+                .getAsString());
+        assertEquals(
+            "ingotSteel",
+            steelCandidate.getAsJsonArray("ores")
+                .get(1)
+                .getAsString());
+
+        JsonObject byOre = api.resolve(json("{\"query\":\"ingotIron\"}"));
+        assertEquals(
+            2,
+            byOre.get("total")
+                .getAsInt());
+        JsonObject first = byOre.getAsJsonArray("candidates")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            ":gmi",
+            first.get("item")
+                .getAsString());
+        assertEquals(
+            11305,
+            first.get("meta")
+                .getAsInt());
+        assertEquals(
+            "Steel Ingot",
+            first.get("display")
+                .getAsString());
+        assertEquals(
+            ItemApi.MATCH_ORE,
+            first.get("match")
+                .getAsString());
+        assertEquals(
+            "ingotIron",
+            first.getAsJsonArray("ores")
+                .get(0)
+                .getAsString());
+        JsonObject second = byOre.getAsJsonArray("candidates")
+            .get(1)
+            .getAsJsonObject();
+        assertEquals(
+            "minecraft:iron_ingot",
+            second.get("item")
+                .getAsString());
+        assertEquals(
+            ItemApi.MATCH_ORE,
+            second.get("match")
                 .getAsString());
     }
 }

@@ -86,6 +86,20 @@ public final class CompositeRecipeCatalog implements RecipeCatalog {
     }
 
     @Override
+    public List<RecipeDef> recipesUsingOre(String oreName) {
+        if (oreName == null || oreName.isEmpty()) return Collections.emptyList();
+        LinkedHashMap<String, RecipeDef> out = new LinkedHashMap<String, RecipeDef>();
+        for (RecipeCatalog c : catalogs) {
+            List<RecipeDef> list = c.recipesUsingOre(oreName);
+            if (list == null) continue;
+            for (RecipeDef r : list) {
+                if (r != null && !out.containsKey(r.id)) out.put(r.id, r);
+            }
+        }
+        return Collections.unmodifiableList(new ArrayList<RecipeDef>(out.values()));
+    }
+
+    @Override
     public List<String> knownRecipeMaps() {
         List<String> out = new ArrayList<String>();
         for (RecipeCatalog c : catalogs) {

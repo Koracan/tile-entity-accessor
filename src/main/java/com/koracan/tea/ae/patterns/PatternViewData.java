@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.model.ItemAliases;
 import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.model.ItemQuery;
 
 /** Decoded, condensed view of one encoded pattern stored in a provider slot. */
 public final class PatternViewData {
@@ -79,8 +80,9 @@ public final class PatternViewData {
             if ((name + "@" + resource.item.meta).contains(q)) return true;
             String display = resource.item.display == null ? "" : resource.item.display.toLowerCase(Locale.ROOT);
             if (!display.isEmpty() && display.contains(q)) return true;
-            return ItemNameIndex.current()
-                .matchesDisplay(resource.item.item, resource.item.meta, expanded);
+            if (ItemNameIndex.current()
+                .matchesDisplay(resource.item.item, resource.item.meta, expanded)) return true;
+            return ItemQuery.matchesOre(resource.item, expanded);
         }
         if (resource.isFluid() && resource.fluid != null) {
             String name = resource.fluid.fluid == null ? "" : resource.fluid.fluid.toLowerCase(Locale.ROOT);

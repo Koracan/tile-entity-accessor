@@ -205,6 +205,11 @@ public final class RecipePool {
         }
 
         @Override
+        public List<RecipeDef> recipesUsingOre(String oreName) {
+            return index.recipesUsingOre(oreName);
+        }
+
+        @Override
         public Collection<RecipeDef> allRecipes() {
             return index.allRecipes();
         }

@@ -136,9 +136,26 @@ public final class RecipeDef {
         for (Ingredient ingredient : inputs) {
             if (ingredient == null) continue;
             for (ItemPattern pattern : ingredient.options) {
-                if (pattern == null || !pattern.item.equals(target.item)) continue;
+                if (pattern == null) continue;
+                if (pattern.isOre()) {
+                    if (pattern.matches(target)) return true;
+                    continue;
+                }
+                if (!pattern.item.equals(target.item)) continue;
                 if (pattern.meta == ItemPattern.WILDCARD_META || target.meta == ItemPattern.WILDCARD_META
                     || pattern.meta == target.meta) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when any input accepts the given ore dictionary name. */
+    public boolean usesOre(String oreName) {
+        if (oreName == null || oreName.isEmpty()) return false;
+        for (Ingredient ingredient : inputs) {
+            if (ingredient == null) continue;
+            for (ItemPattern pattern : ingredient.options) {
+                if (pattern != null && pattern.isOre() && oreName.equalsIgnoreCase(pattern.ore)) return true;
             }
         }
         return false;

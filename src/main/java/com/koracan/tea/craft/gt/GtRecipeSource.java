@@ -12,6 +12,7 @@ import java.util.Set;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.oredict.OreDictionary;
 
 import com.koracan.tea.craft.Ingredient;
 import com.koracan.tea.craft.ItemPattern;
@@ -21,6 +22,7 @@ import com.koracan.tea.craft.RecipeDef;
 import com.koracan.tea.craft.RecipeIndex;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemStackData;
+import com.koracan.tea.model.OreDictionaryLookup;
 
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.util.GTRecipe;
@@ -126,10 +128,11 @@ public final class GtRecipeSource implements RecipeCatalog {
             return null;
         }
 
-        ItemStack[][] altSlots = null;
-        if (recipe instanceof GTRecipe.GTRecipe_WithAlt) {
-            altSlots = ((GTRecipe.GTRecipe_WithAlt) recipe).mOreDictAlt;
-        }
+        GTRecipe.GTRecipe_WithAlt altRecipe = recipe instanceof GTRecipe.GTRecipe_WithAlt
+            ? (GTRecipe.GTRecipe_WithAlt) recipe
+            : null;
+        ItemStack[][] altSlots = altRecipe == null ? null : altRecipe.mOreDictAlt;
+        int[] oreDictIds = altRecipe == null ? null : altRecipe.mOreDictIds;
         List<Ingredient> inputs = new ArrayList<Ingredient>();
         if (recipe.mInputs != null) {
             for (int i = 0; i < recipe.mInputs.length; i++) {
@@ -143,6 +146,20 @@ public final class GtRecipeSource implements RecipeCatalog {
                 int count = consumed ? stack.stackSize : 1;
                 LinkedHashMap<String, ItemPattern> options = new LinkedHashMap<String, ItemPattern>();
                 ItemStack[] alternatives = altSlots != null && i < altSlots.length ? altSlots[i] : null;
+                String oreName = oreNameFor(oreDictIds, i);
+                if (oreName == null && alternatives != null && alternatives.length > 1) {
+                    List<ItemStackData> members = new ArrayList<ItemStackData>();
+                    for (ItemStack alternative : alternatives) {
+                        ItemStackData data = McItemCodec.fromStack(alternative, true);
+                        if (data != null) members.add(data);
+                    }
+                    if (!members.isEmpty()) oreName = OreDictionaryLookup.current()
+                        .findOreName(members);
+                }
+                if (oreName != null) {
+                    inputs.add(new Ingredient(ItemPattern.ore(oreName), count, consumed));
+                    continue;
+                }
                 if (alternatives != null) {
                     for (ItemStack alternative : alternatives) {
                         addPattern(options, alternative);
@@ -217,6 +234,19 @@ public final class GtRecipeSource implements RecipeCatalog {
         if (!options.containsKey(pattern.key())) options.put(pattern.key(), pattern);
     }
 
+    private static String oreNameFor(int[] oreDictIds, int index) {
+        if (oreDictIds == null || index < 0 || index >= oreDictIds.length) return null;
+        int id = oreDictIds[index];
+        if (id < 0) return null;
+        try {
+            String name = OreDictionary.getOreName(id);
+            if (name == null || name.isEmpty() || "Unknown".equals(name)) return null;
+            return name;
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
     private static List<FluidStackData> convertFluids(FluidStack[] stacks) {
         List<FluidStackData> out = new ArrayList<FluidStackData>();
         if (stacks == null) return out;
@@ -268,6 +298,12 @@ public final class GtRecipeSource implements RecipeCatalog {
     public List<RecipeDef> recipesUsing(ItemStackData target) {
         ensureIndexed();
         return index.recipesUsing(target);
+    }
+
+    @Override
+    public List<RecipeDef> recipesUsingOre(String oreName) {
+        ensureIndexed();
+        return index.recipesUsingOre(oreName);
     }
 
     @Override

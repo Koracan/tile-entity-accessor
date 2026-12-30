@@ -22,6 +22,16 @@ public final class ItemQuery {
         if (!d.isEmpty() && (d.equals(q) || d.contains(q))) return true;
         if (ItemNameIndex.current()
             .matchesDisplay(stack.item, stack.meta, query)) return true;
+        if (matchesOre(stack, query)) return true;
         return false;
+    }
+
+    /** True when the query names an existing ore dictionary and the stack belongs to it. */
+    public static boolean matchesOre(ItemStackData stack, String query) {
+        if (stack == null || query == null || query.isEmpty()) return false;
+        OreDictionaryLookup lookup = OreDictionaryLookup.current();
+        String canonical = lookup.canonicalOreName(query);
+        if (canonical == null) return false;
+        return lookup.matchesOre(canonical, stack.item, stack.meta);
     }
 }

@@ -14,8 +14,10 @@ import org.junit.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.FakeOreDictionary;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.model.OreDictionaryLookup;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.Roles;
 import com.koracan.tea.rpc.RpcException;
@@ -811,5 +813,57 @@ public class CraftJobEngineApiTest {
                 h.call("recipe.find", badKind);
             }
         });
+    }
+
+    @Test
+    public void recipeViewsShowOreOptionsAndRecipeFindAcceptsOreQueries() throws Exception {
+        FakeOreDictionary ores = new FakeOreDictionary().register("ingotIron", "minecraft:iron_ingot", 0);
+        OreDictionaryLookup.install(ores);
+        try {
+            Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
+                new RecipeDef(
+                    "vanilla:ore_plate",
+                    RecipeDef.KIND_VANILLA,
+                    null,
+                    Collections.singletonList(new Ingredient(ItemPattern.ore("ingotIron"), 2)),
+                    Collections.singletonList(stack("item:plate", 0, 1)),
+                    0));
+            Harness h = new Harness(catalog, new RecipePool(catalog, null));
+            JsonObject getParams = new JsonObject();
+            getParams.addProperty("recipeId", "vanilla:ore_plate");
+            JsonObject recipe = h.call("recipe.get", getParams);
+            JsonObject option = recipe.getAsJsonArray("inputs")
+                .get(0)
+                .getAsJsonObject()
+                .getAsJsonArray("options")
+                .get(0)
+                .getAsJsonObject();
+            assertEquals(
+                "ingotIron",
+                option.get("ore")
+                    .getAsString());
+            assertFalse(option.has("item"));
+            assertFalse(option.has("meta"));
+
+            JsonObject byOre = new JsonObject();
+            byOre.addProperty("item", "ingotIron");
+            byOre.addProperty("direction", "uses");
+            assertEquals(
+                1,
+                h.call("recipe.find", byOre)
+                    .get("total")
+                    .getAsInt());
+
+            JsonObject byMember = new JsonObject();
+            byMember.addProperty("item", "minecraft:iron_ingot");
+            byMember.addProperty("direction", "uses");
+            assertEquals(
+                1,
+                h.call("recipe.find", byMember)
+                    .get("total")
+                    .getAsInt());
+        } finally {
+            OreDictionaryLookup.install(null);
+        }
     }
 }

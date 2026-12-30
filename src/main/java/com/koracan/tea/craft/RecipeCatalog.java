@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.koracan.tea.model.ItemStackData;
+import com.koracan.tea.model.OreDictionaryLookup;
 
 /** Source of recipes for the planner. */
 public interface RecipeCatalog {
@@ -47,6 +48,22 @@ public interface RecipeCatalog {
                     if (ingredient == null) continue;
                     for (ItemPattern pattern : ingredient.options) {
                         if (pattern == null) continue;
+                        if (pattern.isOre()) {
+                            List<ItemStackData> members = OreDictionaryLookup.current()
+                                .ores(pattern.ore);
+                            if (members != null) {
+                                for (ItemStackData member : members) {
+                                    if (member == null || member.item == null || member.item.isEmpty()) continue;
+                                    String key = member.item + "\u0000" + member.meta;
+                                    if (!known.containsKey(key)) {
+                                        known.put(
+                                            key,
+                                            new ItemStackData(member.item, member.meta, 1, member.display, null, ""));
+                                    }
+                                }
+                            }
+                            continue;
+                        }
                         String key = pattern.item + "\u0000" + pattern.meta;
                         if (!known.containsKey(key)) {
                             known.put(key, new ItemStackData(pattern.item, pattern.meta, 1, "", null, ""));
@@ -56,6 +73,19 @@ public interface RecipeCatalog {
             }
         }
         return new ArrayList<ItemStackData>(known.values());
+    }
+
+    /** Recipes whose inputs literally accept the given ore dictionary name. */
+    default List<RecipeDef> recipesUsingOre(String oreName) {
+        if (oreName == null || oreName.isEmpty()) return Collections.emptyList();
+        LinkedHashMap<String, RecipeDef> found = new LinkedHashMap<String, RecipeDef>();
+        Collection<RecipeDef> all = allRecipes();
+        if (all != null) {
+            for (RecipeDef recipe : all) {
+                if (recipe != null && recipe.usesOre(oreName)) found.put(recipe.id, recipe);
+            }
+        }
+        return new ArrayList<RecipeDef>(found.values());
     }
 
     /** All recipes known to this catalog, in catalog order. */

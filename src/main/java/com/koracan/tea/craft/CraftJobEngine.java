@@ -20,6 +20,7 @@ import com.koracan.tea.model.ItemAliases;
 import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
+import com.koracan.tea.model.OreDictionaryLookup;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.SlotAccess;
 import com.koracan.tea.model.TeaException;
@@ -215,6 +216,20 @@ public final class CraftJobEngine implements ApiModule {
                 for (RecipeDef recipe : recipes) {
                     if (recipe == null || !matchesRecipeFilter(recipe, kind, mapId)) continue;
                     if (!found.containsKey(recipe.id)) found.put(recipe.id, recipe);
+                }
+            }
+        }
+        if (uses) {
+            String oreQuery = ItemAliases.expandQuery(query);
+            String canonicalOre = OreDictionaryLookup.current()
+                .canonicalOreName(oreQuery);
+            if (canonicalOre != null) {
+                List<RecipeDef> oreRecipes = lookupCatalog.recipesUsingOre(canonicalOre);
+                if (oreRecipes != null) {
+                    for (RecipeDef recipe : oreRecipes) {
+                        if (recipe == null || !matchesRecipeFilter(recipe, kind, mapId)) continue;
+                        if (!found.containsKey(recipe.id)) found.put(recipe.id, recipe);
+                    }
                 }
             }
         }
@@ -655,11 +670,15 @@ public final class CraftJobEngine implements ApiModule {
             JsonArray options = new JsonArray();
             for (ItemPattern pattern : ingredient.options) {
                 JsonObject option = new JsonObject();
-                option.addProperty("item", ItemAliases.abbreviate(pattern.item));
-                option.addProperty("meta", pattern.meta);
-                String displayZh = ItemNameIndex.current()
-                    .displayZhFor(pattern.item, pattern.meta, false);
-                if (!displayZh.isEmpty()) option.addProperty("displayZh", displayZh);
+                if (pattern.isOre()) {
+                    option.addProperty("ore", pattern.ore);
+                } else {
+                    option.addProperty("item", ItemAliases.abbreviate(pattern.item));
+                    option.addProperty("meta", pattern.meta);
+                    String displayZh = ItemNameIndex.current()
+                        .displayZhFor(pattern.item, pattern.meta, false);
+                    if (!displayZh.isEmpty()) option.addProperty("displayZh", displayZh);
+                }
                 options.add(option);
             }
             ing.add("options", options);
@@ -872,7 +891,7 @@ public final class CraftJobEngine implements ApiModule {
             for (MissingItem item : missing) {
                 if (!first) sb.append(", ");
                 first = false;
-                sb.append(describeStack(item.item, item.count));
+                sb.append(item.toString());
             }
         }
         return sb.toString();

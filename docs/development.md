@@ -73,7 +73,7 @@ node tools/e2e.mjs            # 自动全新启动测试服、跑完整验收并
 node tools/e2e.mjs --attach   # 连接已运行的常驻测试服跑同一验收（不重启、不删世界、不关闭服务器）
 ```
 
-验收内容（协议 v3 场景）：会话与 `protocolVersion: 3`；聊天桥 `/tea debug chat` 入队、`chat.next` 字段/租约/长轮询超时与消息唤醒、`chat.ack` 确认、`chat.send` 去样式码/切块/空行与无在线玩家 `players:0`、非法参数 `-32602`；焦炉/箱子/测试储罐搭建与查找；物品与流体搬运（`transfer` 物品/流体模式、`dryRun`、容量限制）；`events.poll`；焦炉加速完成与产物取出；`recipe.find` → `recipe.pool.add` → `craft.plan/order` 递归合成与投递；清空池后拒绝规划；AE 测试网络（`/teadebug setup`、`/teadebug addpart` 含 `fluid_storage_bus`）与拓扑摘要/范围分页/边界连线/`ae.network.resolve`；AE 存储物品/流体 list/get/extract/inject（含 dryRun、容量限制与储罐间流体移动）；样板供应器/样板列表、添加工作台样板（消耗空白样板）、移除并回收编码样板；AE 合成 plan（可行/不可行）、order/status/list/cancel 与 `ae.craft.state` 事件、产物出现在网络存储；部件配置 list/get/update（接口设置/优先级/过滤槽、存储总线优先级/过滤/矿辞过滤、等级发射器阈值）。
+验收内容（协议 v3 场景）：会话与 `protocolVersion: 3`；聊天桥 `/tea debug chat` 入队、`chat.next` 字段/租约/长轮询超时与消息唤醒、`chat.ack` 确认、`chat.send` 去样式码/切块/空行与无在线玩家 `players:0`、非法参数 `-32602`；焦炉/箱子/测试储罐搭建与查找；物品与流体搬运（`transfer` 物品/流体模式、`dryRun`、容量限制）；`events.poll`；焦炉加速完成与产物取出；`recipe.find` → `recipe.pool.add` → `craft.plan/order` 递归合成与投递，以及矿辞 `items.resolve`/`recipe.find` 与配方按矿辞显示；清空池后拒绝规划；AE 测试网络（`/teadebug setup`、`/teadebug addpart` 含 `fluid_storage_bus`）与拓扑摘要/范围分页/边界连线/`ae.network.resolve`；AE 存储物品/流体 list/get/extract/inject（含 dryRun、容量限制与储罐间流体移动）；样板供应器/样板列表、添加工作台样板（消耗空白样板）、移除并回收编码样板；AE 合成 plan（可行/不可行）、order/status/list/cancel 与 `ae.craft.state` 事件、产物出现在网络存储；部件配置 list/get/update（接口设置/优先级/过滤槽、存储总线优先级/过滤/矿辞过滤、等级发射器阈值）。
 
 `--attach` 会在测试坐标清理箱子并清空配方池后重建场景；测试过程中服务器保持运行，可以在同一进程上反复执行。默认不要为了改一行脚本或断言重复启动全新服务器。
 
