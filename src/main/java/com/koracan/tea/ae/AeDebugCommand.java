@@ -12,6 +12,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.koracan.tea.TeaConfig;
 import com.koracan.tea.TeaMod;
+import com.koracan.tea.TeaRuntime;
 import com.koracan.tea.mc.DebugChunkLoader;
 
 /**
@@ -89,6 +90,10 @@ public final class AeDebugCommand extends CommandBase {
                 sender,
                 "Command failed: " + e.getClass()
                     .getSimpleName() + ": " + e.getMessage());
+        } finally {
+            TeaRuntime runtime = TeaRuntime.get();
+            if (runtime != null && runtime.gateway() != null) runtime.gateway()
+                .invalidate();
         }
     }
 

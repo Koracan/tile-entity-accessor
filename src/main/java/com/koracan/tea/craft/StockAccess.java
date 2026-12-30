@@ -74,12 +74,11 @@ final class StockAccess {
             // Never withdraw from running machines; unknown machine state is also skipped.
             if (machine == null || machine.running) continue;
             for (SlotAccess slot : slots) {
-                if (slot != null && slot.canExtract() && Roles.OUTPUT.equals(slot.role())) {
+                if (slot == null || !slot.canExtract()) continue;
+                String role = slot.role();
+                if (Roles.OUTPUT.equals(role)) {
                     machineOut.add(new SlotRef(container, slot));
-                }
-            }
-            for (SlotAccess slot : slots) {
-                if (slot != null && slot.canExtract() && Roles.INPUT.equals(slot.role())) {
+                } else if (Roles.INPUT.equals(role)) {
                     machineIn.add(new SlotRef(container, slot));
                 }
             }
@@ -95,7 +94,7 @@ final class StockAccess {
         List<SlotRef> slots = eligibleSlots(gateway);
         StockSnapshot snapshot = new StockSnapshot();
         for (SlotRef ref : slots) {
-            ItemStackData current = ref.slot.get();
+            ItemStackData current = ref.slot.get(false);
             if (current != null) snapshot.add(current);
         }
         return new StockView(slots, snapshot);
@@ -104,7 +103,7 @@ final class StockAccess {
     static StockSnapshot buildStockSnapshot(WorldGateway gateway) {
         StockSnapshot snapshot = new StockSnapshot();
         for (SlotRef ref : eligibleSlots(gateway)) {
-            ItemStackData current = ref.slot.get();
+            ItemStackData current = ref.slot.get(false);
             if (current != null) snapshot.add(current);
         }
         return snapshot;
@@ -115,8 +114,13 @@ final class StockAccess {
      * amount is removed (and applied to slots) or nothing is written.
      */
     static boolean withdraw(List<SlotRef> slots, List<ItemStackData> needs) {
-        if (needs == null || needs.isEmpty()) return true;
-        if (slots == null) return false;
+        return withdrawDetailed(slots, needs) != null;
+    }
+
+    /** Same as {@link #withdraw}, returning the concrete withdrawn stacks (full NBT) or null on failure. */
+    static List<ItemStackData> withdrawDetailed(List<SlotRef> slots, List<ItemStackData> needs) {
+        if (needs == null || needs.isEmpty()) return new ArrayList<ItemStackData>();
+        if (slots == null) return null;
         LinkedHashMap<String, ItemStackData> required = new LinkedHashMap<String, ItemStackData>();
         for (ItemStackData need : needs) {
             if (need == null || need.count <= 0) continue;
@@ -130,11 +134,19 @@ final class StockAccess {
                 required.put(key, existing.withCount(count));
             }
         }
-        if (required.isEmpty()) return true;
+        if (required.isEmpty()) return new ArrayList<ItemStackData>();
 
         Map<SlotAccess, ItemStackData> working = new IdentityHashMap<SlotAccess, ItemStackData>();
         Set<SlotAccess> touched = Collections.newSetFromMap(new IdentityHashMap<SlotAccess, Boolean>());
         List<SlotAccess> touchedOrder = new ArrayList<SlotAccess>();
+        LinkedHashMap<String, ItemStackData> taken = new LinkedHashMap<String, ItemStackData>();
+        // Read every candidate slot's lightweight view once so repeated needs do not re-read or re-convert NBT.
+        for (SlotRef ref : slots) {
+            SlotAccess slot = ref.slot;
+            if (slot == null || !slot.canExtract() || working.containsKey(slot)) continue;
+            ItemStackData light = slot.peek();
+            working.put(slot, light == null || light.count <= 0 ? null : light);
+        }
 
         for (ItemStackData need : required.values()) {
             int remaining = need.count;
@@ -142,15 +154,30 @@ final class StockAccess {
                 if (remaining <= 0) break;
                 SlotAccess slot = ref.slot;
                 if (slot == null || !slot.canExtract()) continue;
-                ItemStackData current;
-                if (touched.contains(slot)) {
-                    current = working.get(slot);
-                } else {
-                    current = slot.get();
+                ItemStackData current = working.get(slot);
+                if (current == null || current.count <= 0) continue;
+                if (!current.item.equals(need.item) || current.meta != need.meta) continue;
+                if (current.hasNbt != need.hasNbt) continue;
+                if (current.hasNbt) {
+                    if (!current.hasNbtJson()) {
+                        ItemStackData full = slot.get();
+                        current = full == null || full.count <= 0 ? null : full;
+                        working.put(slot, current);
+                        if (current == null) continue;
+                    }
+                    if (!current.sameItem(need)) continue;
                 }
-                if (current == null || !current.sameItem(need)) continue;
                 int take = Math.min(remaining, current.count);
                 if (take <= 0) continue;
+                String key = StockSnapshot.keyOf(current);
+                ItemStackData existingTaken = taken.get(key);
+                if (existingTaken == null) {
+                    taken.put(key, current.withCount(take));
+                } else {
+                    long total = (long) existingTaken.count + take;
+                    taken
+                        .put(key, existingTaken.withCount(total > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) total));
+                }
                 int left = current.count - take;
                 if (!touched.contains(slot)) {
                     touched.add(slot);
@@ -159,12 +186,12 @@ final class StockAccess {
                 working.put(slot, left <= 0 ? null : current.withCount(left));
                 remaining -= take;
             }
-            if (remaining > 0) return false;
+            if (remaining > 0) return null;
         }
         for (SlotAccess slot : touchedOrder) {
             slot.set(working.get(slot));
         }
-        return true;
+        return new ArrayList<ItemStackData>(taken.values());
     }
 
     /** Result of simulating an insertion into a set of slots. */
@@ -198,13 +225,17 @@ final class StockAccess {
      */
     static InsertPlan planInsert(List<SlotAccess> targetSlots, List<ItemStackData> stacks) {
         List<SlotAccess> usable = new ArrayList<SlotAccess>();
+        Map<SlotAccess, ItemStackData> working = new IdentityHashMap<SlotAccess, ItemStackData>();
+        Map<SlotAccess, Integer> capacities = new IdentityHashMap<SlotAccess, Integer>();
         if (targetSlots != null) {
             for (SlotAccess slot : targetSlots) {
-                if (slot != null && slot.canInsert()) usable.add(slot);
+                if (slot == null || !slot.canInsert()) continue;
+                usable.add(slot);
+                ItemStackData light = slot.peek();
+                working.put(slot, light == null || light.count <= 0 ? null : light);
+                capacities.put(slot, Integer.valueOf(Math.max(0, slot.capacity())));
             }
         }
-        Map<SlotAccess, ItemStackData> working = new IdentityHashMap<SlotAccess, ItemStackData>();
-        Map<SlotAccess, ItemStackData> before = new IdentityHashMap<SlotAccess, ItemStackData>();
         Set<SlotAccess> modified = Collections.newSetFromMap(new IdentityHashMap<SlotAccess, Boolean>());
         List<SlotAccess> touchedOrder = new ArrayList<SlotAccess>();
         List<ItemStackData> remaining = new ArrayList<ItemStackData>();
@@ -216,9 +247,21 @@ final class StockAccess {
                 // Pass 1: merge into existing matching stacks.
                 for (SlotAccess slot : usable) {
                     if (rem <= 0) break;
-                    ItemStackData current = getWorking(slot, working, before);
-                    if (current == null || !current.sameItem(input)) continue;
-                    int capacity = slot.capacity();
+                    ItemStackData current = working.get(slot);
+                    if (current == null) continue;
+                    if (!current.item.equals(input.item) || current.meta != input.meta) continue;
+                    if (current.hasNbt != input.hasNbt) continue;
+                    if (current.hasNbt) {
+                        if (!current.hasNbtJson()) {
+                            ItemStackData full = slot.get();
+                            current = full == null || full.count <= 0 ? null : full;
+                            working.put(slot, current);
+                            if (current == null) continue;
+                        }
+                        if (!current.sameItem(input)) continue;
+                    }
+                    int capacity = capacities.get(slot)
+                        .intValue();
                     if (capacity <= current.count) continue;
                     int add = Math.min(rem, capacity - current.count);
                     if (add <= 0) continue;
@@ -229,9 +272,10 @@ final class StockAccess {
                 // Pass 2: fill empty slots.
                 for (SlotAccess slot : usable) {
                     if (rem <= 0) break;
-                    ItemStackData current = getWorking(slot, working, before);
+                    ItemStackData current = working.get(slot);
                     if (current != null) continue;
-                    int capacity = slot.capacity();
+                    int capacity = capacities.get(slot)
+                        .intValue();
                     if (capacity <= 0) continue;
                     int add = Math.min(rem, capacity);
                     if (add <= 0) continue;
@@ -248,28 +292,24 @@ final class StockAccess {
         return new InsertPlan(remaining, touchedOrder, after);
     }
 
-    private static ItemStackData getWorking(SlotAccess slot, Map<SlotAccess, ItemStackData> working,
-        Map<SlotAccess, ItemStackData> before) {
-        if (!before.containsKey(slot)) {
-            ItemStackData initial = slot.get();
-            before.put(slot, initial);
-            working.put(slot, initial);
-        }
-        return working.get(slot);
-    }
-
     private static void markModified(SlotAccess slot, Set<SlotAccess> modified, List<SlotAccess> touchedOrder) {
         if (modified.add(slot)) touchedOrder.add(slot);
     }
 
     /** Plain containers (chest/container) in gateway listing order. */
     static List<ContainerAccess> plainContainers(WorldGateway gateway) {
+        return plainContainers(gateway, null);
+    }
+
+    /** Plain containers in gateway listing order, excluding one handle before it is opened. */
+    static List<ContainerAccess> plainContainers(WorldGateway gateway, String excludeHandle) {
         List<ContainerAccess> out = new ArrayList<ContainerAccess>();
         if (gateway == null) return out;
         List<ContainerRef> refs = gateway.listLoaded();
         if (refs == null) return out;
         for (ContainerRef ref : refs) {
             if (ref == null || ref.isMachine()) continue;
+            if (excludeHandle != null && excludeHandle.equals(ref.handle)) continue;
             Optional<ContainerAccess> opt = gateway.openIfPresent(ref.handle);
             if (opt == null || !opt.isPresent()) continue;
             ContainerAccess container = opt.get();

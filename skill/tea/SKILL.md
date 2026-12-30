@@ -70,6 +70,7 @@ node skill/tea/scripts/tea.mjs wait --types ae.craft.state --handles n-012345678
 
 1. 用 `search` 找句柄：按 `kind`（`container|chest|machine|multiblock|fluid|any`）、`box`、`item`（支持中文名）、`name`、`summary` 过滤，注意 `limit`/`cursor` 分页。结果给出 `handle`、`kind`、`name`、`pos` 等。
 2. 用 `inspect {"handle":"..."}` 查看 `slots`、`fluidPorts`、`parts`、`machine`。机器/多方块物品搬运必须显式指定 `role:"input"` 或 `"output"`（不能指定 `slot`）；流体用 `port`（来自 `fluidPorts[].index`）或 `role`。
+2b. 机器虚拟编程电路：用 `inspect` 的 `circuits` 或 `machine.circuit.get {handle, owner?}` 查看可配置电路槽（`{owner,index,label,circuit,maxCircuit}`），再用 `machine.circuit.set {handle, owner?, circuit}` 设置编号 `1..24`（`0` 清除，不消耗物品）。单方块/单电路句柄可省略 `owner`；多方块有多个输入总线等电路槽时用 `owner` 指定部件（`inspect.circuits[].owner` 或物理 `c-...` 句柄），不存在/歧义返回 `-32602`，不支持的句柄 set 返回 `-32002`。
 3. 先 `transfer` 带 `"dryRun":true`（物品或流体二选一，`count` 为正整数或 `"max"`，省略即尽量多），检查 `moved`、`items`/`fluid`、`toCapacityLeft` 是否符合预期。
 4. 确认后对**同一参数**把 `"dryRun":false`（或省略）再执行一次完成搬运。
 

@@ -16,6 +16,7 @@ import net.minecraftforge.fluids.FluidStack;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawerGroup;
+import com.koracan.tea.model.CircuitSlotAccess;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.MachineState;
@@ -26,6 +27,7 @@ import com.koracan.tea.model.SlotAccess;
 
 import appeng.api.networking.IGridHost;
 import appeng.api.parts.IPartHost;
+import gregtech.api.interfaces.IConfigurationCircuitSupport;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.interfaces.tileentity.RecipeMapWorkable;
@@ -143,7 +145,9 @@ final class McAccessBuilder {
         List<PartInfo> parts = new ArrayList<PartInfo>();
         parts.add(new PartInfo(controllerHandle, name, "controller"));
         List<SlotAccess> slots = new ArrayList<SlotAccess>();
+        List<CircuitSlotAccess> circuits = new ArrayList<CircuitSlotAccess>();
         List<FluidPortAccess> fluidPorts = new ArrayList<FluidPortAccess>();
+        addCircuit(circuits, controllerHandle, "controller circuit", base, mte);
         McMteFluidPorts.appendMtePorts(fluidPorts, controllerHandle, null, "fluid", mte);
         IInventory inv = base;
         int size = inv.getSizeInventory();
@@ -187,7 +191,17 @@ final class McAccessBuilder {
         boolean fluidOnly = base.getSizeInventory() <= 0 && !fluidPorts.isEmpty();
         String kind = fluidOnly ? "fluid" : "machine";
         MachineState state = fluidOnly ? null : machineState(base, mte);
-        return new McContainerAccess(handle, kind, name, pos, state, parts, slots, recipeMapIds(mte), fluidPorts);
+        return new McContainerAccess(
+            handle,
+            kind,
+            name,
+            pos,
+            state,
+            parts,
+            slots,
+            recipeMapIds(mte),
+            fluidPorts,
+            circuits);
     }
 
     // ---------------------------------------------------------------------
@@ -200,7 +214,9 @@ final class McAccessBuilder {
         List<PartInfo> parts = new ArrayList<PartInfo>();
         parts.add(new PartInfo(controllerHandle, name, "controller"));
         List<SlotAccess> slots = new ArrayList<SlotAccess>();
+        List<CircuitSlotAccess> circuits = new ArrayList<CircuitSlotAccess>();
         List<FluidPortAccess> fluidPorts = new ArrayList<FluidPortAccess>();
+        addCircuit(circuits, controllerHandle, "controller circuit", base, mb);
 
         if (mb instanceof MTECokeOven) {
             IInventory controllerInv = base;
@@ -232,7 +248,7 @@ final class McAccessBuilder {
         if (mb.mInputBusses != null) {
             for (MTEHatchInputBus bus : mb.mInputBusses) {
                 if (bus == null) continue;
-                addBusSlots(parts, slots, pos.dim, bus, inputBusIndex, true);
+                addBusSlots(parts, slots, circuits, pos.dim, bus, inputBusIndex, true);
                 inputBusIndex++;
             }
         }
@@ -244,6 +260,12 @@ final class McAccessBuilder {
                 String hHandle = hatchHandle(pos, hatch);
                 if (hHandle == null) continue;
                 addPartIfMissing(parts, new PartInfo(hHandle, gtName(hatch), "hatch"));
+                addCircuit(
+                    circuits,
+                    hHandle,
+                    "input hatch " + inputHatchIndex + " circuit",
+                    hatch.getBaseMetaTileEntity(),
+                    hatch);
                 McMteFluidPorts
                     .appendMtePorts(fluidPorts, hHandle, Roles.INPUT, "input hatch " + inputHatchIndex, hatch);
                 inputHatchIndex++;
@@ -256,6 +278,12 @@ final class McAccessBuilder {
                 String hHandle = hatchHandle(pos, hatch);
                 if (hHandle == null) continue;
                 addPartIfMissing(parts, new PartInfo(hHandle, gtName(hatch), "hatch"));
+                addCircuit(
+                    circuits,
+                    hHandle,
+                    "output hatch " + outputHatchIndex + " circuit",
+                    hatch.getBaseMetaTileEntity(),
+                    hatch);
                 McMteFluidPorts
                     .appendMtePorts(fluidPorts, hHandle, Roles.OUTPUT, "output hatch " + outputHatchIndex, hatch);
                 outputHatchIndex++;
@@ -265,7 +293,7 @@ final class McAccessBuilder {
         if (mb.mOutputBusses != null) {
             for (MTEHatchOutputBus bus : mb.mOutputBusses) {
                 if (bus == null) continue;
-                addBusSlots(parts, slots, pos.dim, bus, outputBusIndex, false);
+                addBusSlots(parts, slots, circuits, pos.dim, bus, outputBusIndex, false);
                 outputBusIndex++;
             }
         }
@@ -276,7 +304,7 @@ final class McAccessBuilder {
             if (steam.mSteamInputs != null) {
                 for (MTEHatchInputBus bus : steam.mSteamInputs) {
                     if (bus == null) continue;
-                    addBusSlots(parts, slots, pos.dim, bus, steamInputBusIndex, true);
+                    addBusSlots(parts, slots, circuits, pos.dim, bus, steamInputBusIndex, true);
                     steamInputBusIndex++;
                 }
             }
@@ -287,6 +315,12 @@ final class McAccessBuilder {
                     String hHandle = hatchHandle(pos, hatch);
                     if (hHandle == null) continue;
                     addPartIfMissing(parts, new PartInfo(hHandle, gtName(hatch), "hatch"));
+                    addCircuit(
+                        circuits,
+                        hHandle,
+                        "steam input hatch " + steamInputHatchIndex + " circuit",
+                        hatch.getBaseMetaTileEntity(),
+                        hatch);
                     McMteFluidPorts
                         .appendMtePorts(fluidPorts, hHandle, Roles.INPUT, "input hatch " + steamInputHatchIndex, hatch);
                     steamInputHatchIndex++;
@@ -296,7 +330,7 @@ final class McAccessBuilder {
             if (steam.mSteamOutputs != null) {
                 for (MTEHatchOutputBus bus : steam.mSteamOutputs) {
                     if (bus == null) continue;
-                    addBusSlots(parts, slots, pos.dim, bus, steamOutputBusIndex, false);
+                    addBusSlots(parts, slots, circuits, pos.dim, bus, steamOutputBusIndex, false);
                     steamOutputBusIndex++;
                 }
             }
@@ -313,6 +347,12 @@ final class McAccessBuilder {
                 parts.add(new PartInfo(hHandle, hName, "hatch"));
                 boolean input = hatch.isInput();
                 String role = input ? Roles.INPUT : Roles.OUTPUT;
+                addCircuit(
+                    circuits,
+                    hHandle,
+                    (input ? "input hatch " : "output hatch ") + hatchIndex + " circuit",
+                    hbase,
+                    hatch);
                 McMteFluidPorts.appendMtePorts(
                     fluidPorts,
                     hHandle,
@@ -346,14 +386,17 @@ final class McAccessBuilder {
             parts,
             slots,
             recipeMapIds(mb),
-            fluidPorts);
+            fluidPorts,
+            circuits);
     }
 
     static ContainerAccess buildControllerPart(String handle, Pos pos, IGregTechTileEntity base, IMetaTileEntity mte) {
         String name = gtName(mte);
         List<PartInfo> parts = Collections.singletonList(new PartInfo(handle, name, "controller"));
         List<SlotAccess> slots = new ArrayList<SlotAccess>();
+        List<CircuitSlotAccess> circuits = new ArrayList<CircuitSlotAccess>();
         List<FluidPortAccess> fluidPorts = new ArrayList<FluidPortAccess>();
+        addCircuit(circuits, handle, "controller circuit", base, mte);
         McMteFluidPorts.appendMtePorts(fluidPorts, handle, null, "controller", mte);
         if (mte instanceof MTECokeOven) {
             IInventory inv = base;
@@ -389,7 +432,8 @@ final class McAccessBuilder {
             parts,
             slots,
             Collections.<String>emptyList(),
-            fluidPorts);
+            fluidPorts,
+            circuits);
     }
 
     static ContainerAccess buildHatchPart(String handle, Pos pos, IGregTechTileEntity base, IMetaTileEntity mte) {
@@ -418,7 +462,9 @@ final class McAccessBuilder {
         }
         List<PartInfo> parts = Collections.singletonList(new PartInfo(handle, name, pkind));
         List<SlotAccess> slots = new ArrayList<SlotAccess>();
+        List<CircuitSlotAccess> circuits = new ArrayList<CircuitSlotAccess>();
         List<FluidPortAccess> fluidPorts = new ArrayList<FluidPortAccess>();
+        addCircuit(circuits, handle, pkind + " circuit", base, mte);
         McMteFluidPorts.appendMtePorts(fluidPorts, handle, null, "fluid", mte);
         IInventory inv = base;
         int size = inv.getSizeInventory();
@@ -436,17 +482,19 @@ final class McAccessBuilder {
             parts,
             slots,
             Collections.<String>emptyList(),
-            fluidPorts);
+            fluidPorts,
+            circuits);
     }
 
-    private static void addBusSlots(List<PartInfo> parts, List<SlotAccess> slots, int dim, IMetaTileEntity busMte,
-        int busNumber, boolean input) {
+    private static void addBusSlots(List<PartInfo> parts, List<SlotAccess> slots, List<CircuitSlotAccess> circuits,
+        int dim, IMetaTileEntity busMte, int busNumber, boolean input) {
         IGregTechTileEntity bbase = busMte.getBaseMetaTileEntity();
         if (bbase == null) return;
         Pos bpos = new Pos(dim, bbase.getXCoord(), bbase.getYCoord(), bbase.getZCoord());
         String bHandle = McHandleRegistry.containerHandle(bpos);
         String bName = gtName(busMte);
         parts.add(new PartInfo(bHandle, bName, "bus"));
+        addCircuit(circuits, bHandle, (input ? "input bus " : "output bus ") + busNumber + " circuit", bbase, busMte);
         String role = input ? Roles.INPUT : Roles.OUTPUT;
         IInventory inv = bbase;
         int size = inv.getSizeInventory();
@@ -454,6 +502,26 @@ final class McAccessBuilder {
             if (!busMte.isValidSlot(i)) continue;
             String label = (input ? "input bus " : "output bus ") + busNumber + " slot " + i;
             slots.add(new InventorySlotAccess(inv, i, bHandle, role, label, input, true));
+        }
+    }
+
+    private static void addCircuit(List<CircuitSlotAccess> circuits, String ownerHandle, String label,
+        IGregTechTileEntity base, IMetaTileEntity mte) {
+        if (circuits == null || base == null || mte == null) return;
+        if (!(mte instanceof IConfigurationCircuitSupport)) return;
+        IConfigurationCircuitSupport ccs = (IConfigurationCircuitSupport) mte;
+        try {
+            if (!ccs.allowSelectCircuit()) return;
+            int slot = ccs.getCircuitSlot();
+            if (slot < 0 || slot >= base.getSizeInventory()) return;
+            String owner = ownerHandle == null ? "" : ownerHandle;
+            for (CircuitSlotAccess existing : circuits) {
+                if (existing == null) continue;
+                if (existing.index() == slot && owner.equals(existing.ownerHandle())) return;
+            }
+            circuits.add(new McCircuitSlotAccess(base, slot, owner, label));
+        } catch (RuntimeException ignored) {
+            // Broken/unsupported machines must not break building access to the rest of the machine.
         }
     }
 

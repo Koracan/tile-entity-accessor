@@ -32,6 +32,22 @@ public interface SlotAccess {
     /** Current contents or null. */
     ItemStackData get();
 
+    /**
+     * Current contents, optionally without materializing the full NBT JSON tree. When {@code includeNbt} is false an
+     * implementation may still include the NBT digest for tagged stacks; default implementations return {@link #get()}.
+     */
+    default ItemStackData get(boolean includeNbt) {
+        return get();
+    }
+
+    /**
+     * Cheap metadata for filtering/matching: item, meta, count and display, with NBT intentionally left unresolved.
+     * Check {@link ItemStackData#hasNbt} / {@link ItemStackData#hasNbtIdentity()} before relying on digest identity.
+     */
+    default ItemStackData peek() {
+        return get();
+    }
+
     /** Set contents, null clears. Callers must have checked capacity / canInsert / canExtract. */
     void set(ItemStackData stack);
 }

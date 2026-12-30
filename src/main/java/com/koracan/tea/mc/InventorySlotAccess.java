@@ -88,6 +88,16 @@ public final class InventorySlotAccess implements SlotAccess {
     }
 
     @Override
+    public ItemStackData get(boolean includeNbt) {
+        return McItemCodec.toData(inventory.getStackInSlot(index), includeNbt);
+    }
+
+    @Override
+    public ItemStackData peek() {
+        return McItemCodec.toDataLight(inventory.getStackInSlot(index));
+    }
+
+    @Override
     public void set(ItemStackData stack) {
         ItemStack itemStack = null;
         if (stack != null) {

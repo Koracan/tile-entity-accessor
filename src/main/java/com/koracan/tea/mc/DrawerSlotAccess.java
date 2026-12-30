@@ -88,12 +88,28 @@ public final class DrawerSlotAccess implements SlotAccess {
 
     @Override
     public ItemStackData get() {
+        return get(true);
+    }
+
+    @Override
+    public ItemStackData get(boolean includeNbt) {
         ItemStack stored = drawer.getStoredItemPrototype();
         int count = drawer.getStoredItemCount();
         if (stored == null || count <= 0) return null;
         ItemStack stack = stored.copy();
         stack.stackSize = count;
-        ItemStackData data = McItemCodec.toData(stack);
+        ItemStackData data = McItemCodec.toData(stack, includeNbt);
+        return data == null || data.count <= 0 ? null : data;
+    }
+
+    @Override
+    public ItemStackData peek() {
+        ItemStack stored = drawer.getStoredItemPrototype();
+        int count = drawer.getStoredItemCount();
+        if (stored == null || count <= 0) return null;
+        ItemStack stack = stored.copy();
+        stack.stackSize = count;
+        ItemStackData data = McItemCodec.toDataLight(stack);
         return data == null || data.count <= 0 ? null : data;
     }
 

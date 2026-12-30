@@ -150,6 +150,15 @@ public class TeaDebugCommand extends CommandBase {
                 sender,
                 "Command failed: " + e.getClass()
                     .getSimpleName() + ": " + e.getMessage());
+        } finally {
+            if ("cokeoven".equals(sub) || "chest".equals(sub)
+                || "fill".equals(sub)
+                || "tank".equals(sub)
+                || "clear".equals(sub)) {
+                TeaRuntime runtime = TeaRuntime.get();
+                if (runtime != null && runtime.gateway() != null) runtime.gateway()
+                    .invalidate();
+            }
         }
     }
 

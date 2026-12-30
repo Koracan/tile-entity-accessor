@@ -757,4 +757,40 @@ public class ContainerServiceTest {
                 .get("handle")
                 .getAsString());
     }
+
+    @Test
+    public void inspectIncludesVirtualCircuitSlots() {
+        FakeWorldGateway gw = new FakeWorldGateway();
+        FakeContainer machine = new FakeContainer("m-furnace", "machine", "Electric Furnace", new Pos(0, 3, 64, 4))
+            .machine(new MachineState(true, false, false, 0, 100, "", "idle", null));
+        machine.addCircuit(new FakeCircuitSlot("c-furn", 4, "controller circuit", 6));
+        gw.add(machine);
+        ContainerService service = new ContainerService(gw);
+
+        JsonObject inspected = service.inspect("m-furnace", false);
+        JsonArray circuits = inspected.getAsJsonArray("circuits");
+        assertEquals(1, circuits.size());
+        JsonObject circuit = circuits.get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "c-furn",
+            circuit.get("owner")
+                .getAsString());
+        assertEquals(
+            4,
+            circuit.get("index")
+                .getAsInt());
+        assertEquals(
+            "controller circuit",
+            circuit.get("label")
+                .getAsString());
+        assertEquals(
+            6,
+            circuit.get("circuit")
+                .getAsInt());
+        assertEquals(
+            24,
+            circuit.get("maxCircuit")
+                .getAsInt());
+    }
 }

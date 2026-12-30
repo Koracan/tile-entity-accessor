@@ -133,6 +133,13 @@ public class NbtJsonTest {
     }
 
     @Test
+    public void directCompoundDigestMatchesJsonDigest() {
+        NBTTagCompound tag = sampleCompound();
+        assertEquals(NbtJson.digest(NbtJson.toJson(tag)), NbtJson.digest(tag));
+        assertEquals(NbtJson.digest(NbtJson.toJson(new NBTTagCompound())), NbtJson.digest(new NBTTagCompound()));
+    }
+
+    @Test
     public void jsonCarriesExplicitTypeTags() {
         JsonObject root = NbtJson.toJson(sampleCompound());
         assertEquals(

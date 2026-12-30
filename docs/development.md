@@ -12,7 +12,7 @@ scripts/gradle test            # 单元测试，无需启动 MC
 scripts/gradle build           # spotlessCheck + test + reobfJar -> build/libs/tea-0.1.0.jar
 ```
 
-纯逻辑单元测试位于 `src/test/java`，覆盖：RPC/传输与槽位搬运、容器/机器/流体端口与 `transfer` 流体逻辑、事件、合成规划与 job 引擎、配方池、AE 节点/网络句柄、拓扑范围/过滤/分页、物品/流体资源视图与 key/spec 解析、AE 存储 list/get/extract/inject 事务与回滚、样板规格/列表/添加移除事务、AE 合成状态机与事件、AE 部件配置读取/校验/更新、聊天桥队列/租约/ack/TTL/队列满/发送格式化、调试命令解析等。这些测试跑得快，逻辑改动应优先用单测验证。
+纯逻辑单元测试位于 `src/test/java`，覆盖：RPC/传输与槽位搬运、容器/机器/流体端口与 `transfer` 流体逻辑、机器虚拟编程电路读取/设置/错误映射、事件、合成规划与 job 引擎、配方池、AE 节点/网络句柄、拓扑范围/过滤/分页、物品/流体资源视图与 key/spec 解析、AE 存储 list/get/extract/inject 事务与回滚、样板规格/列表/添加移除事务、AE 合成状态机与事件、AE 部件配置读取/校验/更新、聊天桥队列/租约/ack/TTL/队列满/发送格式化、调试命令解析等。这些测试跑得快，逻辑改动应优先用单测验证。
 
 ## 高效调试链路（不反复重启服务器）
 

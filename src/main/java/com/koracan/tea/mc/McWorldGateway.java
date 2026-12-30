@@ -45,7 +45,19 @@ import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
  */
 public class McWorldGateway implements WorldGateway, ChatGateway {
 
+    /**
+     * How often the loaded tile index is rebuilt; explicit invalidation makes world-mutating debug commands immediate.
+     */
+    private static final long STRUCTURE_REFRESH_TICKS = 20L;
+    /** Machine state (progress/fluids) is refreshed on the watcher's 5 tick cadence without rescanning the world. */
+    private static final long MACHINE_STATE_REFRESH_TICKS = 5L;
+
     private final McHandleRegistry registry;
+    private List<CachedTile> cachedTiles = null;
+    private List<ContainerRef> cachedRefs = null;
+    private long lastStructureTick = Long.MIN_VALUE;
+    private long lastMachineStateTick = Long.MIN_VALUE;
+    private int machineCount = 0;
 
     public McWorldGateway() {
         this(new McHandleRegistry());
@@ -95,31 +107,15 @@ public class McWorldGateway implements WorldGateway, ChatGateway {
 
     @Override
     public List<ContainerRef> listLoaded() {
-        List<ContainerRef> refs = new ArrayList<ContainerRef>();
-        registry.clear();
-        Set<String> seen = new HashSet<String>();
-        MinecraftServer server = MinecraftServer.getServer();
-        if (server == null || server.worldServers == null) return refs;
-        for (WorldServer world : server.worldServers) {
-            if (world == null || world.isRemote) continue;
-            int dim = world.provider.dimensionId;
-            List<TileEntity> tiles = snapshotTiles(world);
-            for (TileEntity te : tiles) {
-                if (te == null || te.isInvalid() || !te.hasWorldObj()) continue;
-                Pos pos = new Pos(dim, te.xCoord, te.yCoord, te.zCoord);
-                ContainerRef ref;
-                try {
-                    ref = scanTile(te, pos);
-                } catch (RuntimeException e) {
-                    // A broken modded tile entity must not break listing of everything else.
-                    ref = null;
-                }
-                if (ref != null && seen.add(ref.handle)) {
-                    refs.add(ref);
-                }
+        long now = cacheTick();
+        if (needsStructureRefresh(now)) {
+            refreshStructure(now);
+        } else if (machineCount > 0 && (lastMachineStateTick == Long.MIN_VALUE || now < lastMachineStateTick
+            || now - lastMachineStateTick >= MACHINE_STATE_REFRESH_TICKS)) {
+                refreshMachineStates(now);
             }
-        }
-        return refs;
+        if (cachedRefs == null) return new ArrayList<ContainerRef>();
+        return new ArrayList<ContainerRef>(cachedRefs);
     }
 
     @Override
@@ -129,7 +125,8 @@ public class McWorldGateway implements WorldGateway, ChatGateway {
         }
         McHandleRegistry.Registration reg = registry.resolve(handle);
         if (reg == null) {
-            rescan();
+            long now = cacheTick();
+            if (needsStructureRefresh(now)) refreshStructure(now);
             reg = registry.resolve(handle);
         }
         if (reg == null) {
@@ -186,22 +183,111 @@ public class McWorldGateway implements WorldGateway, ChatGateway {
     // Scanning
     // ---------------------------------------------------------------------
 
-    private void rescan() {
+    /** Discards the cached loaded-tile index so the next listing/open rebuilds it immediately. */
+    public void invalidate() {
+        cachedTiles = null;
+        cachedRefs = null;
+        lastStructureTick = Long.MIN_VALUE;
+        lastMachineStateTick = Long.MIN_VALUE;
+        machineCount = 0;
         registry.clear();
+    }
+
+    private long cacheTick() {
+        try {
+            return gameTime();
+        } catch (RuntimeException e) {
+            return 0L;
+        }
+    }
+
+    private boolean needsStructureRefresh(long now) {
+        if (cachedTiles == null || cachedRefs == null || lastStructureTick == Long.MIN_VALUE) return true;
+        if (now < lastStructureTick) return true;
+        return now - lastStructureTick >= STRUCTURE_REFRESH_TICKS;
+    }
+
+    private void refreshStructure(long now) {
+        List<CachedTile> entries = new ArrayList<CachedTile>();
+        List<ContainerRef> refs = new ArrayList<ContainerRef>();
+        registry.clear();
+        int machines = 0;
+        Set<String> seen = new HashSet<String>();
         MinecraftServer server = MinecraftServer.getServer();
-        if (server == null || server.worldServers == null) return;
-        for (WorldServer world : server.worldServers) {
-            if (world == null || world.isRemote) continue;
-            int dim = world.provider.dimensionId;
-            List<TileEntity> tiles = snapshotTiles(world);
-            for (TileEntity te : tiles) {
-                if (te == null || te.isInvalid() || !te.hasWorldObj()) continue;
-                try {
-                    scanTile(te, new Pos(dim, te.xCoord, te.yCoord, te.zCoord));
-                } catch (RuntimeException ignored) {
-                    // Skip broken tile entities during rescan as well.
+        if (server != null && server.worldServers != null) {
+            for (WorldServer world : server.worldServers) {
+                if (world == null || world.isRemote) continue;
+                int dim = world.provider.dimensionId;
+                List<TileEntity> tiles = snapshotTiles(world);
+                for (TileEntity te : tiles) {
+                    if (te == null || te.isInvalid() || !te.hasWorldObj()) continue;
+                    Pos pos = new Pos(dim, te.xCoord, te.yCoord, te.zCoord);
+                    ContainerRef ref;
+                    try {
+                        ref = scanTile(te, pos);
+                    } catch (RuntimeException e) {
+                        // A broken modded tile entity must not break listing of everything else.
+                        ref = null;
+                    }
+                    if (ref == null || !seen.add(ref.handle)) continue;
+                    boolean machine = ref.isMachine();
+                    if (machine) machines++;
+                    entries.add(new CachedTile(ref.handle, ref.kind, ref.name, ref.pos, machine));
+                    refs.add(ref);
                 }
             }
+        }
+        cachedTiles = entries;
+        cachedRefs = refs;
+        machineCount = machines;
+        lastStructureTick = now;
+        lastMachineStateTick = now;
+    }
+
+    private void refreshMachineStates(long now) {
+        List<CachedTile> tiles = cachedTiles;
+        if (tiles == null) return;
+        List<ContainerRef> refs = new ArrayList<ContainerRef>(tiles.size());
+        for (CachedTile tile : tiles) {
+            MachineState state = tile.machine ? liveMachineState(tile.pos) : null;
+            refs.add(new ContainerRef(tile.handle, tile.kind, tile.name, tile.pos, state));
+        }
+        cachedRefs = refs;
+        lastMachineStateTick = now;
+    }
+
+    private static MachineState liveMachineState(Pos pos) {
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null) return null;
+        World world = findWorld(server, pos.dim);
+        if (world == null || pos.y < 0 || pos.y >= 256 || !world.blockExists(pos.x, pos.y, pos.z)) return null;
+        TileEntity te = world.getTileEntity(pos.x, pos.y, pos.z);
+        if (!(te instanceof IGregTechTileEntity)) return null;
+        IGregTechTileEntity base = (IGregTechTileEntity) te;
+        IMetaTileEntity mte = base.getMetaTileEntity();
+        if (mte == null) return null;
+        try {
+            if (mte instanceof MTEMultiBlockBase) return McAccessBuilder.multiBlockState(base, (MTEMultiBlockBase) mte);
+            return McAccessBuilder.machineState(base, mte);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static final class CachedTile {
+
+        final String handle;
+        final String kind;
+        final String name;
+        final Pos pos;
+        final boolean machine;
+
+        CachedTile(String handle, String kind, String name, Pos pos, boolean machine) {
+            this.handle = handle;
+            this.kind = kind;
+            this.name = name;
+            this.pos = pos;
+            this.machine = machine;
         }
     }
 

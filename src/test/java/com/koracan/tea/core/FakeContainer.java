@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import com.koracan.tea.model.CircuitSlotAccess;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.ItemStackData;
@@ -24,6 +25,7 @@ final class FakeContainer implements ContainerAccess {
     List<String> recipeMapIds = Collections.emptyList();
     final List<PartInfo> parts = new ArrayList<PartInfo>();
     final List<SlotAccess> slots = new ArrayList<SlotAccess>();
+    final List<CircuitSlotAccess> circuits = new ArrayList<CircuitSlotAccess>();
     final List<FluidPortAccess> fluidPorts = new ArrayList<FluidPortAccess>();
     /** When true, slots() returns fresh wrapper instances backed by the same FakeSlots. */
     boolean freshSlotWrappers;
@@ -70,6 +72,11 @@ final class FakeContainer implements ContainerAccess {
 
     FakeContainer addFluidPort(FluidPortAccess port) {
         this.fluidPorts.add(port);
+        return this;
+    }
+
+    FakeContainer addCircuit(FakeCircuitSlot circuit) {
+        this.circuits.add(circuit);
         return this;
     }
 
@@ -167,6 +174,11 @@ final class FakeContainer implements ContainerAccess {
             });
         }
         return out;
+    }
+
+    @Override
+    public List<CircuitSlotAccess> circuits() {
+        return circuits;
     }
 
     @Override

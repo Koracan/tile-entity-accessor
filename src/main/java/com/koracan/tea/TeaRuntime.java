@@ -11,6 +11,7 @@ import com.koracan.tea.ae.storage.AeStorageApi;
 import com.koracan.tea.chat.ChatService;
 import com.koracan.tea.core.ContainerApi;
 import com.koracan.tea.core.ItemApi;
+import com.koracan.tea.core.MachineCircuitApi;
 import com.koracan.tea.craft.CompositeRecipeCatalog;
 import com.koracan.tea.craft.CraftJobEngine;
 import com.koracan.tea.craft.RecipeCatalog;
@@ -86,6 +87,7 @@ public final class TeaRuntime {
         dispatcher.registerModule(eventService);
         dispatcher.registerModule(chatService);
         dispatcher.registerModule(new ContainerApi(gateway));
+        dispatcher.registerModule(new MachineCircuitApi(gateway));
         dispatcher.registerModule(new ItemApi(McItemRegistryLookup.INSTANCE));
         dispatcher.registerModule(craftEngine);
         dispatcher.registerModule(aeApi);

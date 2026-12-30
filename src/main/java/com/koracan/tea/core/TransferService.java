@@ -49,13 +49,13 @@ public final class TransferService {
         List<SlotAccess> sources = selectSlots(fromAccess, from);
         List<SlotAccess> targets = selectSlots(toAccess, to);
         final ItemQuery.Compiled query = ItemQuery.compile(itemQuery);
-        return moveSlots(sources, targets, new Predicate<ItemStackData>() {
+        return moveSlotsInternal(sources, targets, new Predicate<ItemStackData>() {
 
             @Override
             public boolean test(ItemStackData stack) {
                 return query.matches(stack);
             }
-        }, maxCount, dryRun);
+        }, maxCount, dryRun, false);
     }
 
     /**
@@ -153,7 +153,7 @@ public final class TransferService {
             if (totalTarget >= limit) break;
             if (sourceKeys.contains(tgt.key)) continue;
             if (!tgt.canInsert) continue;
-            int cap = tgt.capacity;
+            int cap = tgt.capacity();
             if (cap <= 0) continue;
             FluidStackData cur = tgt.initial;
             if (cur != null && cur.amount > 0 && !cur.sameFluid(chosen)) continue;
@@ -208,8 +208,7 @@ public final class TransferService {
                 throw JsonParams
                     .invalid("role for machines must be 'input', 'output' or 'storage', got '" + role + "'");
             }
-            List<SlotAccess> slots = access.slotsByRole(role);
-            return filterByOwner(slots == null ? new ArrayList<SlotAccess>() : slots, owner);
+            return selectRoleSlots(access, role, owner);
         }
         if (selector.slot != null) {
             return selectExactSlot(access, owner, selector.slot.intValue());
@@ -218,8 +217,7 @@ public final class TransferService {
         if (!isKnownRole(role)) {
             throw JsonParams.invalid("unknown role '" + role + "'");
         }
-        List<SlotAccess> slots = access.slotsByRole(role);
-        return filterByOwner(slots == null ? new ArrayList<SlotAccess>() : slots, owner);
+        return selectRoleSlots(access, role, owner);
     }
 
     private static List<SlotAccess> selectExactSlot(ContainerAccess access, String owner, int slotIndex) {
@@ -236,11 +234,13 @@ public final class TransferService {
         return out;
     }
 
-    private static List<SlotAccess> filterByOwner(List<SlotAccess> slots, String owner) {
-        if (owner == null) return new ArrayList<SlotAccess>(slots);
+    private static List<SlotAccess> selectRoleSlots(ContainerAccess access, String role, String owner) {
         List<SlotAccess> out = new ArrayList<SlotAccess>();
-        for (SlotAccess slot : slots) {
-            if (slot != null && owner.equals(slot.ownerHandle())) out.add(slot);
+        for (SlotAccess slot : safeSlots(access)) {
+            if (slot == null) continue;
+            if (role != null && !Roles.ALL.equals(role) && !role.equals(slot.role())) continue;
+            if (owner != null && !owner.equals(slot.ownerHandle())) continue;
+            out.add(slot);
         }
         return out;
     }
@@ -268,6 +268,11 @@ public final class TransferService {
      */
     public static TransferResult moveSlots(List<SlotAccess> sources, List<SlotAccess> targets,
         Predicate<ItemStackData> filter, int maxCount, boolean dryRun) {
+        return moveSlotsInternal(sources, targets, filter, maxCount, dryRun, true);
+    }
+
+    private static TransferResult moveSlotsInternal(List<SlotAccess> sources, List<SlotAccess> targets,
+        Predicate<ItemStackData> filter, int maxCount, boolean dryRun, boolean resolveNbtForFilter) {
         Objects.requireNonNull(sources, "sources");
         Objects.requireNonNull(targets, "targets");
         final Predicate<ItemStackData> predicate = filter == null ? new Predicate<ItemStackData>() {
@@ -290,15 +295,19 @@ public final class TransferService {
         for (SlotEntry src : sourceEntries) {
             if (totalMoved >= limit) break;
             if (!src.canExtract) continue;
-            ItemStackData original = src.initial;
-            if (original == null || original.count <= 0) continue;
-            if (!predicate.test(original)) continue;
+            ItemStackData candidate = src.current;
+            if (candidate == null || candidate.count <= 0) continue;
+            if (resolveNbtForFilter && candidate.hasNbt && !candidate.hasNbtIdentity()) {
+                candidate = resolveIdentity(src);
+                if (candidate == null || candidate.count <= 0) continue;
+            }
+            if (!predicate.test(candidate)) continue;
             Integer ord = targetOrdinal.get(src);
             int allowedTargets = ord == null ? targetEntries.size() : ord.intValue();
             if (allowedTargets <= 0) continue;
             int budget = limit - totalMoved;
-            int wanted = Math.min(original.count, budget);
-            ItemStackData stack = src.current;
+            int wanted = Math.min(candidate.count, budget);
+            ItemStackData stack = resolveFull(src);
             if (stack == null || stack.count <= 0) continue;
             int take = Math.min(wanted, stack.count);
             if (take <= 0) continue;
@@ -308,12 +317,24 @@ public final class TransferService {
             for (int ti = 0; ti < allowedTargets && remaining > 0; ti++) {
                 SlotEntry dst = targetEntries.get(ti);
                 if (dst == src) continue;
-                if (!dst.canInsert || dst.capacity <= 0) continue;
+                if (!dst.canInsert || dst.capacity() <= 0) continue;
                 ItemStackData current = dst.current;
                 int space;
-                if (current == null) space = dst.capacity;
-                else if (current.sameItem(stack)) space = dst.capacity - current.count;
-                else continue;
+                if (current == null) space = dst.capacity();
+                else {
+                    if (!current.item.equals(stack.item) || current.meta != stack.meta) continue;
+                    if (current.hasNbt != stack.hasNbt) continue;
+                    if (current.hasNbt) {
+                        if (!current.hasNbtIdentity()) {
+                            current = resolveIdentity(dst);
+                            if (current == null) continue;
+                        }
+                        if (!current.sameItem(stack)) continue;
+                        current = resolveFull(dst);
+                        if (current == null) continue;
+                    }
+                    space = dst.capacity() - current.count;
+                }
                 if (space <= 0) continue;
                 int put = Math.min(remaining, space);
                 dst.current = current == null ? stack.withCount(put) : current.withCount(current.count + put);
@@ -368,7 +389,18 @@ public final class TransferService {
             if (remaining <= 0) break;
             if (!entry.canExtract) continue;
             ItemStackData current = entry.current;
-            if (current == null || current.count <= 0 || !current.sameItem(prototype)) continue;
+            if (current == null || current.count <= 0) continue;
+            if (!current.item.equals(prototype.item) || current.meta != prototype.meta) continue;
+            if (current.hasNbt != prototype.hasNbt) continue;
+            if (current.hasNbt) {
+                if (current.hasNbtIdentity() == false) {
+                    current = resolveIdentity(entry);
+                    if (current == null || current.count <= 0) continue;
+                }
+                if (!current.sameItem(prototype)) continue;
+                current = resolveFull(entry);
+                if (current == null || current.count <= 0) continue;
+            }
             int take = Math.min(remaining, current.count);
             entry.current = take >= current.count ? null : current.withCount(current.count - take);
             remaining -= take;
@@ -397,12 +429,24 @@ public final class TransferService {
         int remaining = stack.count;
         for (SlotEntry entry : targetEntries) {
             if (remaining <= 0) break;
-            if (!entry.canInsert || entry.capacity <= 0) continue;
+            if (!entry.canInsert || entry.capacity() <= 0) continue;
             ItemStackData current = entry.current;
             int space;
-            if (current == null) space = entry.capacity;
-            else if (current.sameItem(stack)) space = entry.capacity - current.count;
-            else continue;
+            if (current == null) space = entry.capacity();
+            else {
+                if (!current.item.equals(stack.item) || current.meta != stack.meta) continue;
+                if (current.hasNbt != stack.hasNbt) continue;
+                if (current.hasNbt) {
+                    if (!current.hasNbtIdentity()) {
+                        current = resolveIdentity(entry);
+                        if (current == null) continue;
+                    }
+                    if (!current.sameItem(stack)) continue;
+                    current = resolveFull(entry);
+                    if (current == null) continue;
+                }
+                space = entry.capacity() - current.count;
+            }
             if (space <= 0) continue;
             int put = Math.min(remaining, space);
             entry.current = current == null ? stack.withCount(put) : current.withCount(current.count + put);
@@ -532,7 +576,7 @@ public final class TransferService {
         long total = 0L;
         for (FluidPortEntry entry : targetEntries) {
             if (!entry.canInsert) continue;
-            int cap = entry.capacity;
+            int cap = entry.capacity();
             if (cap <= 0) continue;
             int current = entry.initial == null ? 0 : Math.max(0, entry.initial.amount);
             if (delta != null) {
@@ -551,7 +595,7 @@ public final class TransferService {
         long total = 0L;
         for (FluidPortEntry entry : targetEntries) {
             if (!entry.canInsert) continue;
-            int cap = entry.capacity;
+            int cap = entry.capacity();
             if (cap <= 0) continue;
             FluidStackData live = safePortGet(entry.port);
             int current = live == null ? 0 : Math.max(0, live.amount);
@@ -752,7 +796,7 @@ public final class TransferService {
         long total = 0;
         for (SlotEntry entry : targetEntries) {
             if (!entry.canInsert) continue;
-            int cap = Math.max(0, entry.capacity);
+            int cap = Math.max(0, entry.capacity());
             long free = entry.current == null ? cap : Math.max(0, cap - entry.current.count);
             total += free;
             if (total >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
@@ -800,29 +844,60 @@ public final class TransferService {
 
         final String key;
         final SlotAccess slot;
-        final int capacity;
+        private int capacity = -1;
         final boolean canInsert;
         final boolean canExtract;
-        final ItemStackData initial;
+        ItemStackData initial;
         ItemStackData current;
 
         SlotEntry(String key, SlotAccess slot) {
             this.key = key;
             this.slot = slot;
-            this.capacity = slot.capacity();
             this.canInsert = slot.canInsert();
             this.canExtract = slot.canExtract();
-            ItemStackData stack = slot.get();
+            ItemStackData stack = slot.peek();
             this.initial = stack == null || stack.count <= 0 ? null : stack;
             this.current = this.initial;
         }
+
+        int capacity() {
+            if (capacity < 0) capacity = Math.max(0, slot.capacity());
+            return capacity;
+        }
+    }
+
+    private static ItemStackData resolveIdentity(SlotEntry entry) {
+        ItemStackData data = entry.current;
+        if (data == null) return null;
+        if (!data.hasNbt || data.hasNbtIdentity()) return data;
+        ItemStackData resolved = entry.slot.get(false);
+        if (resolved == null || resolved.count <= 0) resolved = null;
+        replaceCurrent(entry, resolved);
+        return resolved;
+    }
+
+    private static ItemStackData resolveFull(SlotEntry entry) {
+        ItemStackData data = entry.current;
+        if (data == null) return null;
+        if (!data.hasNbt || data.hasNbtJson()) return data;
+        ItemStackData resolved = entry.slot.get();
+        if (resolved == null || resolved.count <= 0) resolved = null;
+        replaceCurrent(entry, resolved);
+        return resolved;
+    }
+
+    private static void replaceCurrent(SlotEntry entry, ItemStackData data) {
+        if (entry.current == entry.initial) {
+            entry.initial = data;
+        }
+        entry.current = data;
     }
 
     private static final class FluidPortEntry {
 
         final String key;
         final FluidPortAccess port;
-        final int capacity;
+        private int capacity = -1;
         final boolean canInsert;
         final boolean canExtract;
         final FluidStackData initial;
@@ -830,13 +905,6 @@ public final class TransferService {
         FluidPortEntry(String key, FluidPortAccess port) {
             this.key = key;
             this.port = port;
-            int cap;
-            try {
-                cap = port.capacity();
-            } catch (RuntimeException ex) {
-                cap = 0;
-            }
-            this.capacity = Math.max(0, cap);
             boolean insert;
             try {
                 insert = port.canInsert();
@@ -852,6 +920,19 @@ public final class TransferService {
             }
             this.canExtract = extract;
             this.initial = safePortGet(port);
+        }
+
+        int capacity() {
+            if (capacity < 0) {
+                int cap;
+                try {
+                    cap = port.capacity();
+                } catch (RuntimeException ex) {
+                    cap = 0;
+                }
+                capacity = Math.max(0, cap);
+            }
+            return capacity;
         }
     }
 

@@ -42,18 +42,14 @@ public final class AeResourceViews {
         if (data.meta != 0) o.addProperty("meta", data.meta);
         o.addProperty("count", count);
         if (!data.display.isEmpty()) o.addProperty("display", data.display);
+        boolean tagged = data.hasNbt || data.nbt != null || (data.nbtDigest != null && !data.nbtDigest.isEmpty());
         String displayZh = ItemNameIndex.current()
-            .displayZhFor(
-                data.item,
-                data.meta,
-                data.nbt != null || (data.nbtDigest != null && !data.nbtDigest.isEmpty()));
+            .displayZhFor(data.item, data.meta, tagged);
         if (!displayZh.isEmpty()) o.addProperty("displayZh", displayZh);
-        if (data.nbt != null) {
-            if (includeNbt) o.add("nbt", data.nbt);
-            String digest = data.nbtDigest;
-            if (digest == null || digest.isEmpty()) digest = NbtJson.digest(data.nbt);
-            if (!digest.isEmpty()) o.addProperty("nbtDigest", digest);
-        }
+        if (includeNbt && data.nbt != null) o.add("nbt", data.nbt);
+        String digest = data.nbtDigest;
+        if ((digest == null || digest.isEmpty()) && data.nbt != null) digest = NbtJson.digest(data.nbt);
+        if (digest != null && !digest.isEmpty()) o.addProperty("nbtDigest", digest);
         return o;
     }
 

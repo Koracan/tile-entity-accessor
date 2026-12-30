@@ -265,4 +265,31 @@ public class McContainerAccessTest {
         assertNull(McItemCodec.toStack(new com.koracan.tea.model.ItemStackData("minecraft:stone", 0, 0, "", null, "")));
         assertNotNull(new com.koracan.tea.model.ItemStackData(null, 0, 1, null, null, null));
     }
+
+    @Test
+    public void circuitSlotReadsEmptyAndClearsThroughInventory() {
+        FakeInventory inv = new FakeInventory(5, 64);
+        McCircuitSlotAccess circuit = new McCircuitSlotAccess(inv, 4, "c-machine", "controller circuit");
+        assertEquals("c-machine", circuit.ownerHandle());
+        assertEquals(4, circuit.index());
+        assertEquals("controller circuit", circuit.label());
+        assertEquals(0, circuit.circuit());
+        assertEquals(24, circuit.maxCircuit());
+
+        circuit.setCircuit(0);
+        assertEquals(1, inv.setCalls);
+        assertEquals(4, inv.lastSetIndex);
+        assertNull(inv.lastSetStack);
+        assertEquals(1, inv.markDirtyCalls);
+
+        try {
+            circuit.setCircuit(25);
+            org.junit.Assert.fail("expected invalid circuit");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(
+                expected.getMessage()
+                    .contains("24"));
+        }
+        assertEquals(1, inv.setCalls);
+    }
 }

@@ -42,7 +42,9 @@ AE 句柄（`n-`/`p-`/`k-`）与 AE 资源对象（ResourceStack/ResourceKey/Res
 | `session.info` | `{}` | `{modVersion, protocolVersion:3, port, gameTime, connections}` |
 | `items.resolve` | `{query, limit?=50(最大200), cursor?}` | `{query, candidates:[{item, meta?, displayZh?, display?, hasNbt?, ores:[string], match}], total, nextCursor?}` |
 | `search` | `{kind?, dim?, box?:{min,max}, item?, name?, summary?, limit?=50(最大200), cursor?}` | `{results:[{handle,kind,name,pos,machine?,matches?,items?}], nextCursor?}` |
-| `inspect` | `{handle, nbt?}` | `{handle, kind, name, pos, machine?, parts, slots, fluidPorts}` |
+| `inspect` | `{handle, nbt?}` | `{handle, kind, name, pos, machine?, parts, slots, circuits, fluidPorts}` |
+| `machine.circuit.get` | `{handle, owner?}` | `{handle, circuits:[CircuitSlot]}` |
+| `machine.circuit.set` | `{handle, owner?, circuit}` | `{handle, circuits:[CircuitSlot]}` |
 | `transfer` | `{from:Select, to:Select, item?, fluid?, count?\|"max", dryRun?}` | 物品：`{moved,dryRun,items,toCapacityLeft}`；流体：`{moved,dryRun,fluid,toCapacityLeft}` |
 | `recipe.find` | `{item, direction?="produces"\|"uses", kind?="vanilla"\|"machine", mapId?, limit?=50(最大200)}` | `{recipes:[RecipeView], total, limit}` |
 | `recipe.get` | `{recipeId}` | `RecipeView` |
@@ -101,9 +103,20 @@ AE 方法（`ae.*`）总览见 [protocol-ae.md](protocol-ae.md)。
 
 - `parts`：`[{handle, name, kind}]`（多方块/机器的组成句柄）；
 - `slots`：`[{owner, index, role, label, capacity, canInsert, canExtract, item?:StackView}]`；
+- `circuits`：`[CircuitSlot]`（可配置的虚拟编程电路槽，形状见下节；不支持的容器/机器为空数组）；
 - `fluidPorts`：`[{owner, index, role, label, capacity, canInsert, canExtract, fluid?:{fluid, amount, display?}}]`；空端口省略 `fluid`。
 
 `machine` 为 `{formed, running, active, progress, maxProgress, error?, reason?, extra?}`；焦炉等机器的流体信息也可能在 `machine.extra.fluids`。
+
+### 机器虚拟编程电路（machine.circuit.get / machine.circuit.set）
+
+`CircuitSlot = {owner, index, label, circuit, maxCircuit}`：`owner` 是所属物理部件句柄（同 `slots[].owner`），`index` 是该部件物品栏中的电路槽索引，`label` 是槽位说明，`circuit` 为当前配置（`0` 表示未配置/空），`maxCircuit` 为最大电路编号（GT 当前为 24）。
+
+- 支持 GT 虚拟配置电路槽：单方块机器（如 `MTEBasicMachine`）、输入总线（含多方块的输入总线/仓室部件）以及其它实现 `IConfigurationCircuitSupport` 且允许选择电路的部件。`inspect` 的 `circuits` 会列出句柄下所有可配置槽；也可用 `machine.circuit.get` 单独查询。
+- `machine.circuit.get {handle, owner?}` → `{handle, circuits:[CircuitSlot]}`。`owner` 指定时只返回该物理部件的电路槽，不存在返回 `-32602`；不支持的容器/机器返回空数组 `circuits:[]`。句柄未知 `-32000`、未加载 `-32001`。
+- `machine.circuit.set {handle, owner?, circuit}` → `{handle, circuits:[CircuitSlot]}`（更新后该句柄的全部电路槽）。`circuit` 为 `0` 时清除，`1..24` 时配置对应虚拟编程电路，不消耗物品，与机器 GUI 的虚拟电路槽一致写入幽灵物品并立即参与配方选择/机器运行。
+- 单电路槽句柄（单方块机器通常只有一个）可省略 `owner`；多方块有多个电路槽（例如多个输入总线）时必须用 `owner` 指定，否则返回 `-32602`；`owner` 不存在也返回 `-32602`。也可以直接对物理部件句柄（`c-...`）调用。
+- 参数非法（`circuit` 缺失/非整数/超出 `0..maxCircuit`、`owner` 为空或未知）返回 `-32602`；句柄没有可配置虚拟电路返回 `-32002`；未知句柄 `-32000`、未加载 `-32001`。
 
 ### Select（世界容器/槽位/流体端口选择）
 

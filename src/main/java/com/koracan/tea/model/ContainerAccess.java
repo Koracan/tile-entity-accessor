@@ -33,6 +33,13 @@ public interface ContainerAccess {
     /** All slots across all parts. */
     List<SlotAccess> slots();
 
+    /**
+     * Configurable virtual programming circuit slots across all parts (empty for containers / unsupported machines).
+     */
+    default List<CircuitSlotAccess> circuits() {
+        return java.util.Collections.emptyList();
+    }
+
     /** All fluid ports across all parts (empty for item-only containers). */
     default List<FluidPortAccess> fluidPorts() {
         return java.util.Collections.emptyList();

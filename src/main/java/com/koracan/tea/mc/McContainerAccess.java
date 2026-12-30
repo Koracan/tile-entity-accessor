@@ -8,6 +8,7 @@ import net.minecraft.inventory.IInventory;
 
 import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawer;
 import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawerGroup;
+import com.koracan.tea.model.CircuitSlotAccess;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.MachineState;
@@ -26,6 +27,7 @@ public final class McContainerAccess implements ContainerAccess {
     private final MachineState machine;
     private final List<PartInfo> parts;
     private final List<SlotAccess> slots;
+    private final List<CircuitSlotAccess> circuits;
     private final List<FluidPortAccess> fluidPorts;
     private final List<String> recipeMapIds;
 
@@ -36,6 +38,12 @@ public final class McContainerAccess implements ContainerAccess {
 
     public McContainerAccess(String handle, String kind, String name, Pos pos, MachineState machine,
         List<PartInfo> parts, List<SlotAccess> slots, List<String> recipeMapIds, List<FluidPortAccess> fluidPorts) {
+        this(handle, kind, name, pos, machine, parts, slots, recipeMapIds, fluidPorts, null);
+    }
+
+    public McContainerAccess(String handle, String kind, String name, Pos pos, MachineState machine,
+        List<PartInfo> parts, List<SlotAccess> slots, List<String> recipeMapIds, List<FluidPortAccess> fluidPorts,
+        List<CircuitSlotAccess> circuits) {
         this.handle = handle == null ? "" : handle;
         this.kind = kind == null ? "" : kind;
         this.name = name == null ? "" : name;
@@ -49,6 +57,8 @@ public final class McContainerAccess implements ContainerAccess {
         this.parts = Collections.unmodifiableList(safeParts);
         this.slots = Collections
             .unmodifiableList(new ArrayList<SlotAccess>(slots == null ? Collections.<SlotAccess>emptyList() : slots));
+        this.circuits = Collections.unmodifiableList(
+            new ArrayList<CircuitSlotAccess>(circuits == null ? Collections.<CircuitSlotAccess>emptyList() : circuits));
         this.fluidPorts = Collections.unmodifiableList(
             new ArrayList<FluidPortAccess>(fluidPorts == null ? Collections.<FluidPortAccess>emptyList() : fluidPorts));
         this.recipeMapIds = Collections.unmodifiableList(
@@ -93,6 +103,11 @@ public final class McContainerAccess implements ContainerAccess {
     @Override
     public List<SlotAccess> slots() {
         return slots;
+    }
+
+    @Override
+    public List<CircuitSlotAccess> circuits() {
+        return circuits;
     }
 
     @Override

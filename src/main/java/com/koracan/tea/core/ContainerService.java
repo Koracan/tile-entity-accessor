@@ -96,11 +96,12 @@ public final class ContainerService {
             for (ContainerRef ref : candidates) {
                 ContainerAccess access = openQuietly(ref.handle);
                 if (access == null) continue;
-                List<ItemStackData> matching = new ArrayList<ItemStackData>();
+                List<Match> matching = new ArrayList<Match>();
                 for (SlotAccess slot : slotsOf(access)) {
-                    ItemStackData stack = slot.get();
+                    if (slot == null) continue;
+                    ItemStackData stack = slot.peek();
                     if (stack != null && stack.count > 0 && itemQuery.matches(stack)) {
-                        matching.add(stack);
+                        matching.add(new Match(slot, stack));
                     }
                 }
                 if (matching.isEmpty()) continue;
@@ -174,11 +175,12 @@ public final class ContainerService {
             sj.addProperty("capacity", slot.capacity());
             sj.addProperty("canInsert", slot.canInsert());
             sj.addProperty("canExtract", slot.canExtract());
-            ItemStackData stack = slot.get();
+            ItemStackData stack = slot.get(includeNbt);
             if (stack != null) sj.add("item", stack.toJson(includeNbt));
             slots.add(sj);
         }
         out.add("slots", slots);
+        out.add("circuits", CircuitJson.circuitsJson(access.circuits()));
         out.add("fluidPorts", fluidPortsJson(access));
         return out;
     }
@@ -187,8 +189,7 @@ public final class ContainerService {
         return inspect(handle, false);
     }
 
-    private JsonObject toResult(ContainerRef ref, ContainerAccess access, List<ItemStackData> matches,
-        boolean summary) {
+    private JsonObject toResult(ContainerRef ref, ContainerAccess access, List<Match> matches, boolean summary) {
         JsonObject o = new JsonObject();
         o.addProperty("handle", ref.handle);
         o.addProperty("kind", ref.kind == null ? "" : ref.kind);
@@ -197,12 +198,19 @@ public final class ContainerService {
         MachineState state = ref.machine;
         if (state == null && access != null) state = access.machine();
         if (state != null) o.add("machine", state.toJson());
-        if (matches != null) o.add("matches", stacksJson(ItemStacks.aggregate(matches)));
+        if (matches != null) {
+            List<ItemStackData> resolved = new ArrayList<ItemStackData>(matches.size());
+            for (Match match : matches) {
+                resolved.add(materialize(match));
+            }
+            o.add("matches", stacksJson(ItemStacks.aggregate(resolved)));
+        }
         if (summary) {
             List<ItemStackData> all = new ArrayList<ItemStackData>();
             if (access != null) {
                 for (SlotAccess slot : slotsOf(access)) {
-                    ItemStackData stack = slot.get();
+                    if (slot == null) continue;
+                    ItemStackData stack = slot.get(false);
                     if (stack != null && stack.count > 0) all.add(stack);
                 }
             }
@@ -335,13 +343,33 @@ public final class ContainerService {
         }
     }
 
+    private static ItemStackData materialize(Match match) {
+        ItemStackData data = match.light;
+        if (data.hasNbt && data.nbtDigest.isEmpty() && data.nbt == null) {
+            ItemStackData resolved = match.slot.get(false);
+            if (resolved != null) return resolved;
+        }
+        return data;
+    }
+
+    private static final class Match {
+
+        final SlotAccess slot;
+        final ItemStackData light;
+
+        Match(SlotAccess slot, ItemStackData light) {
+            this.slot = slot;
+            this.light = light;
+        }
+    }
+
     private static final class Hit {
 
         final ContainerRef ref;
         final ContainerAccess access;
-        final List<ItemStackData> matches;
+        final List<Match> matches;
 
-        Hit(ContainerRef ref, ContainerAccess access, List<ItemStackData> matches) {
+        Hit(ContainerRef ref, ContainerAccess access, List<Match> matches) {
             this.ref = ref;
             this.access = access;
             this.matches = matches;

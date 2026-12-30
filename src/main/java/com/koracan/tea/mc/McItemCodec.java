@@ -13,22 +13,31 @@ import com.koracan.tea.model.ItemStackData;
 public final class McItemCodec {
 
     private static final ConcurrentHashMap<String, String> NO_NBT_DISPLAY_CACHE = new ConcurrentHashMap<String, String>();
+    private static final ConcurrentHashMap<Item, String> ITEM_NAME_CACHE = new ConcurrentHashMap<Item, String>();
 
     private McItemCodec() {}
 
     /** Converts a live stack to data. Returns null for null/invalid stacks. */
     public static ItemStackData toData(ItemStack stack) {
+        return toData(stack, true);
+    }
+
+    /**
+     * Converts a live stack to data. When {@code includeNbt} is false a tagged stack carries its NBT digest but not
+     * the full JSON tree, which avoids the expensive full NBT -> JSON conversion for read-only views.
+     */
+    public static ItemStackData toData(ItemStack stack, boolean includeNbt) {
         if (stack == null) return null;
         Item item = stack.getItem();
         if (item == null) return null;
-        String name = Item.itemRegistry.getNameForObject(item);
-        if (name == null) name = "";
+        String name = registryName(item);
         JsonObject nbtJson = null;
         String digest = "";
         NBTTagCompound tag = stack.getTagCompound();
-        if (tag != null) {
-            nbtJson = NbtJson.toJson(tag);
-            digest = NbtJson.digest(nbtJson);
+        boolean tagged = tag != null;
+        if (tagged) {
+            digest = NbtJson.digest(tag);
+            if (includeNbt) nbtJson = NbtJson.toJson(tag);
         }
         String display;
         if (tag == null || tag.hasNoTags()) {
@@ -43,7 +52,49 @@ public final class McItemCodec {
         } else {
             display = safeDisplay(stack);
         }
-        return new ItemStackData(name, stack.getItemDamage(), stack.stackSize, display, nbtJson, digest);
+        return new ItemStackData(name, stack.getItemDamage(), stack.stackSize, display, nbtJson, digest, tagged);
+    }
+
+    /**
+     * Cheap metadata for matching (item/meta/count/display) without touching NBT at all. The result reports
+     * {@link ItemStackData#hasNbt} when the live stack is tagged so callers can materialize the full stack only when
+     * they actually need its identity or payload.
+     */
+    public static ItemStackData toDataLight(ItemStack stack) {
+        if (stack == null) return null;
+        Item item = stack.getItem();
+        if (item == null) return null;
+        String name = registryName(item);
+        NBTTagCompound tag = stack.getTagCompound();
+        boolean tagged = tag != null;
+        String display;
+        if (tag == null || tag.hasNoTags()) {
+            String key = name + "\u0000" + stack.getItemDamage();
+            String cached = NO_NBT_DISPLAY_CACHE.get(key);
+            if (cached == null) {
+                String computed = safeDisplay(stack);
+                String existing = NO_NBT_DISPLAY_CACHE.putIfAbsent(key, computed);
+                cached = existing == null ? computed : existing;
+            }
+            display = cached;
+        } else {
+            display = safeDisplay(stack);
+        }
+        return new ItemStackData(name, stack.getItemDamage(), stack.stackSize, display, null, "", tagged);
+    }
+
+    private static String registryName(Item item) {
+        String cached = ITEM_NAME_CACHE.get(item);
+        if (cached != null) return cached;
+        String name;
+        try {
+            name = Item.itemRegistry == null ? null : Item.itemRegistry.getNameForObject(item);
+        } catch (RuntimeException ex) {
+            name = null;
+        }
+        if (name == null) name = "";
+        String existing = ITEM_NAME_CACHE.putIfAbsent(item, name);
+        return existing == null ? name : existing;
     }
 
     private static String safeDisplay(ItemStack stack) {

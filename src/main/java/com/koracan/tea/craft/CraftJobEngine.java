@@ -512,8 +512,9 @@ public final class CraftJobEngine implements ApiModule {
     private void runInitialWithdraw(Job job) {
         List<ItemStackData> needs = CraftPlanner.aggregateStacks(job.plan.initialStock);
         if (!needs.isEmpty()) {
-            StockAccess.StockView view = StockAccess.scan(gateway);
-            if (!StockAccess.withdraw(view.slots, needs)) {
+            List<StockAccess.SlotRef> slots = StockAccess.eligibleSlots(gateway);
+            List<ItemStackData> withdrawn = StockAccess.withdrawDetailed(slots, needs);
+            if (withdrawn == null) {
                 failJob(
                     job,
                     "Stock changed: missing existing stock " + describeStacks(needs)
@@ -521,9 +522,9 @@ public final class CraftJobEngine implements ApiModule {
                         + describeStack(job.target, job.count));
                 return;
             }
-            for (ItemStackData need : needs) {
-                job.buffer.add(need);
-                job.produced.add(need);
+            for (ItemStackData stack : withdrawn) {
+                job.buffer.add(stack);
+                job.produced.add(stack);
             }
         }
         job.phase = PHASE_STEP;
@@ -544,8 +545,8 @@ public final class CraftJobEngine implements ApiModule {
         StockSnapshot bufferCopy = job.buffer.copy();
         List<ItemStackData> worldNeeds = takeFromBufferSim(bufferCopy, needs);
         if (!worldNeeds.isEmpty()) {
-            StockAccess.StockView view = StockAccess.scan(gateway);
-            if (!StockAccess.withdraw(view.slots, worldNeeds)) {
+            List<StockAccess.SlotRef> slots = StockAccess.eligibleSlots(gateway);
+            if (!StockAccess.withdraw(slots, worldNeeds)) {
                 failJob(
                     job,
                     "Missing ingredients for " + step.recipe.id
@@ -633,10 +634,8 @@ public final class CraftJobEngine implements ApiModule {
 
         // 2. Other plain containers.
         if (!remaining.isEmpty()) {
-            for (ContainerAccess container : StockAccess.plainContainers(gateway)) {
+            for (ContainerAccess container : StockAccess.plainContainers(gateway, job.destHandle)) {
                 if (remaining.isEmpty()) break;
-                if (container.handle() != null && container.handle()
-                    .equals(job.destHandle)) continue;
                 StockAccess.InsertPlan plan = StockAccess.planInsert(container.slots(), remaining);
                 plan.apply();
                 List<ItemStackData> moved = StockAccess.subtract(remaining, plan.remaining);

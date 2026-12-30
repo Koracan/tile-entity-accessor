@@ -143,10 +143,40 @@ public final class NbtJson {
 
     /** Lowercase hex SHA-1 digest of {@link #canonicalJson(JsonObject)} (UTF-8). */
     public static String digest(JsonObject json) {
-        byte[] canonical = canonicalJson(json).getBytes(StandardCharsets.UTF_8);
+        if (json == null) throw new IllegalArgumentException("json must not be null");
+        StringWriter out = new StringWriter();
+        JsonWriter writer = new JsonWriter(out);
+        try {
+            writeCanonical(json, writer);
+            writer.flush();
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to write canonical JSON", e);
+        }
+        return sha1Hex(out.toString());
+    }
+
+    /**
+     * Lowercase hex SHA-1 digest of the canonical typed JSON for a raw compound tag. Produces exactly the same bytes
+     * as {@link #digest(JsonObject)} on {@link #toJson(NBTTagCompound)} without materializing the JSON object tree.
+     */
+    public static String digest(NBTTagCompound tag) {
+        if (tag == null) throw new IllegalArgumentException("NBT compound must not be null");
+        StringWriter out = new StringWriter();
+        JsonWriter writer = new JsonWriter(out);
+        try {
+            writeCanonicalTag(tag, writer);
+            writer.flush();
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to write canonical NBT JSON", e);
+        }
+        return sha1Hex(out.toString());
+    }
+
+    private static String sha1Hex(String canonical) {
+        byte[] canonicalBytes = canonical.getBytes(StandardCharsets.UTF_8);
         try {
             byte[] hash = MessageDigest.getInstance("SHA-1")
-                .digest(canonical);
+                .digest(canonicalBytes);
             char[] hex = new char[hash.length * 2];
             for (int i = 0; i < hash.length; i++) {
                 int v = hash[i] & 0xFF;
@@ -156,6 +186,131 @@ public final class NbtJson {
             return new String(hex);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-1 not available", e);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Direct canonical encoding (same shape as toJson + canonicalJson)
+    // ---------------------------------------------------------------------
+
+    private static void writeCanonicalTag(NBTBase tag, JsonWriter writer) throws IOException {
+        int id = tag.getId() & 0xFF;
+        if (id == 9) {
+            writeCanonicalList((NBTTagList) tag, writer);
+            return;
+        }
+        writer.beginObject();
+        writer.name(TYPE);
+        writer.value(typeName(id));
+        if (id != 0) {
+            writer.name(VALUE);
+            writeCanonicalValue(id, tag, writer);
+        }
+        writer.endObject();
+    }
+
+    private static void writeCanonicalCompoundValue(NBTTagCompound tag, JsonWriter writer) throws IOException {
+        writer.beginObject();
+        List<String> keys = new ArrayList<String>(tag.func_150296_c());
+        Collections.sort(keys);
+        for (String key : keys) {
+            NBTBase child = tag.getTag(key);
+            if (child == null) continue;
+            writer.name(key);
+            writeCanonicalTag(child, writer);
+        }
+        writer.endObject();
+    }
+
+    private static void writeCanonicalList(NBTTagList list, JsonWriter writer) throws IOException {
+        List<NBTBase> elements = listElements(list);
+        int elementId;
+        if (!elements.isEmpty()) {
+            elementId = elements.get(0)
+                .getId() & 0xFF;
+            for (NBTBase child : elements) {
+                if ((child.getId() & 0xFF) != elementId) {
+                    throw new IllegalArgumentException("Heterogeneous NBT list cannot be encoded losslessly");
+                }
+            }
+        } else {
+            elementId = listType(list) & 0xFF;
+        }
+        writer.beginObject();
+        writer.name(ELEMENT_TYPE);
+        writer.value(typeName(elementId));
+        writer.name(TYPE);
+        writer.value(TYPE_LIST);
+        writer.name(VALUE);
+        writer.beginArray();
+        for (NBTBase child : elements) {
+            if (elementId == 9) {
+                writeCanonicalList((NBTTagList) child, writer);
+            } else if (elementId == 10) {
+                writeCanonicalCompoundValue((NBTTagCompound) child, writer);
+            } else {
+                writeCanonicalValue(elementId, child, writer);
+            }
+        }
+        writer.endArray();
+        writer.endObject();
+    }
+
+    private static void writeCanonicalValue(int id, NBTBase tag, JsonWriter writer) throws IOException {
+        switch (id) {
+            case 1:
+                writer.value((long) ((NBTTagByte) tag).func_150290_f());
+                break;
+            case 2:
+                writer.value((long) ((NBTTagShort) tag).func_150289_e());
+                break;
+            case 3:
+                writer.value((long) ((NBTTagInt) tag).func_150287_d());
+                break;
+            case 4:
+                writer.value(Long.toString(((NBTTagLong) tag).func_150291_c()));
+                break;
+            case 5: {
+                float value = ((NBTTagFloat) tag).func_150288_h();
+                if (Float.isNaN(value)) writer.value("NaN");
+                else if (value == Float.POSITIVE_INFINITY) writer.value("Infinity");
+                else if (value == Float.NEGATIVE_INFINITY) writer.value("-Infinity");
+                else writer.value(Float.valueOf(value));
+                break;
+            }
+            case 6: {
+                double value = ((NBTTagDouble) tag).func_150286_g();
+                if (Double.isNaN(value)) writer.value("NaN");
+                else if (value == Double.POSITIVE_INFINITY) writer.value("Infinity");
+                else if (value == Double.NEGATIVE_INFINITY) writer.value("-Infinity");
+                else writer.value(Double.valueOf(value));
+                break;
+            }
+            case 7: {
+                byte[] bytes = ((NBTTagByteArray) tag).func_150292_c();
+                writer.beginArray();
+                for (byte b : bytes) writer.value((long) (int) b);
+                writer.endArray();
+                break;
+            }
+            case 8:
+                writer.value(((NBTTagString) tag).func_150285_a_());
+                break;
+            case 9:
+                writeCanonicalList((NBTTagList) tag, writer);
+                break;
+            case 10:
+                writeCanonicalCompoundValue((NBTTagCompound) tag, writer);
+                break;
+            case 11: {
+                int[] ints = ((NBTTagIntArray) tag).func_150302_c();
+                writer.beginArray();
+                for (int v : ints) writer.value((long) v);
+                writer.endArray();
+                break;
+            }
+            default:
+                throw new IllegalArgumentException("Unsupported NBT tag id " + id);
         }
     }
 
