@@ -1,6 +1,6 @@
 # 开发与调试
 
-面向模组贡献者/维护者：构建、单元测试、常驻开发服务器、attach 脚本与验收流程。安装和协议见 [server-setup.md](server-setup.md) / [protocol.md](protocol.md)。
+面向模组贡献者/维护者：构建、单元测试、常驻开发服务器、attach 脚本与验收流程。安装和协议见 [server-setup.md](server-setup.md) / [protocol.md](protocol.md) / [protocol-ae.md](protocol-ae.md)。
 
 ## 构建与单元测试
 
@@ -81,5 +81,5 @@ node tools/e2e.mjs --attach   # 连接已运行的常驻测试服跑同一验收
 
 - 仓库根：`D:/Koracan/source/java/tile-entity-accessor`；测试服解压目录：`.tmp/server`（gitignored）。
 - `.tmp/` 下是本地测试产物（测试存档、日志、临时场景脚本等），不要提交。
-- 协议和配置变更时同步维护：`docs/protocol.md`、`docs/server-setup.md`、`README.md` 以及当前规格 `docs/spec/v3.md`（v2/v1 历史规格见 `docs/spec/v2.md`、`docs/spec/v1.md`）。
+- 协议和配置变更时同步维护：`docs/protocol.md`、`docs/protocol-ae.md`、`docs/server-setup.md`、`README.md` 以及当前规格 `docs/spec/v3.md`（v2/v1 历史规格见 `docs/spec/v2.md`、`docs/spec/v1.md`）。
 - 提交前运行 `scripts/gradle spotlessApply && scripts/gradle build`。

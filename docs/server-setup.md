@@ -1,6 +1,6 @@
 # 服务器安装与运维
 
-面向服务器管理员/使用者：如何安装、配置、运行和排查 Tile Entity Accessor (tea)。协议与 API 细节见 [protocol.md](protocol.md)。
+面向服务器管理员/使用者：如何安装、配置、运行和排查 Tile Entity Accessor (tea)。协议与 API 细节见 [protocol.md](protocol.md)（AE 前通用部分）与 [protocol-ae.md](protocol-ae.md)（AE 后部分）。
 
 ## 环境要求
 
@@ -60,7 +60,7 @@ server {
 Tile Entity Accessor control server listening on 127.0.0.1:25580
 ```
 
-协议版本为 **3**（`session.info` 返回 `protocolVersion: 3`）。v3 新增玩家聊天桥（`/teabot` 与 `chat.next/ack/send`）；v2 的 AE 方法见 [protocol.md](protocol.md)，旧版只读 `ae.inspect` 已移除。
+协议版本为 **3**（`session.info` 返回 `protocolVersion: 3`）。v3 新增玩家聊天桥（`/teabot` 与 `chat.next/ack/send`）；v2 的 AE 方法见 [protocol-ae.md](protocol-ae.md)，旧版只读 `ae.inspect` 已移除。
 
 ## 收藏配方池
 
@@ -97,7 +97,7 @@ tea 用 NEI 物品面板转储的 `itempanel.csv` 建立中文物品名索引；
 
 CSV 需要包含表头 `Item Name,Item ID,Item meta,Has NBT,Display Name`，其中 `Display Name` 为中文显示名。整合包或语言包更新后应重新导出并替换该文件。NEI 隐藏的物品不会出现在 CSV 中；对这些物品 `items.resolve` 用精确注册名/`item@meta` 仍可按服务端物品注册表解析（无 `displayZh`），但无法按中文名搜索。
 
-Agent 可调用 `items.resolve` 用中文、注册名查询候选；`search`/`transfer`/`ae.storage.list`/`recipe.find`/`craft.plan` 等查询串以及 AE `ResourceSpec` 的 `item` 也接受中文名（歧义时 `ResourceSpec` 返回 `-32005` 和候选，需要先解析或确认）。
+Agent 可调用 `items.resolve` 用中文、注册名查询候选；`search`/`transfer`/`ae.storage.list`/`recipe.find`/`craft.plan` 等查询串以及 AE `ResourceSpec` 的 `item`（见 [protocol-ae.md](protocol-ae.md)）也接受中文名（歧义时 `ResourceSpec` 返回 `-32005` 和候选，需要先解析或确认）。
 
 ## 调试/测试命令（需 `enableTestCommands=true`）
 
@@ -132,7 +132,7 @@ Agent 可调用 `items.resolve` 用中文、注册名查询候选；`search`/`tr
 - 队列满（`queueMax`）或文本超长（`maxMessageLength`）时只给发送者明确错误反馈，不广播、不入队。
 - 外部 agent 通过 WebSocket RPC `chat.next`（长轮询 + 租约）、`chat.ack`（确认）与 `chat.send`（广播回复到所有在线玩家公共聊天）消费与回复；`chat.send` 自动去 `§` 样式码、去空行、按 `replyChunkLength` 切块并加 `replyPrefix`。
 - 消息仅内存保存（不落盘），未确认消息在 `queueTtlSeconds` 后过期；连接关闭会释放该连接未确认的租约。
-- 配套的 agent skill / CLI（`skill/tea/`）与部署说明见仓库根 `README.md`；接口细节见 [protocol.md](protocol.md)。
+- 配套的 agent skill / CLI（`skill/tea/`）与部署说明见仓库根 `README.md`；接口细节见 [protocol.md](protocol.md) 与 [protocol-ae.md](protocol-ae.md)。
 
 ## 日志与排查
 

@@ -47,7 +47,8 @@ node tools/dev.mjs call session.info '{}'   # 开发用 attach 客户端，需�
 | 读者 | 文档 |
 | --- | --- |
 | 服务器管理员 / 使用者（安装、配置、日志、调试命令、运维边界） | [docs/server-setup.md](docs/server-setup.md) |
-| Agent / 脚本 / 客户端开发者（连接、全部 RPC、返回结构、错误码、配方池流程、AE/流体） | [docs/protocol.md](docs/protocol.md) |
+| Agent / 脚本 / 客户端开发者（连接、通用 RPC、返回结构、错误码、配方池流程、聊天桥、流体） | [docs/protocol.md](docs/protocol.md) |
+| Agent / 脚本 / 客户端开发者（AE 资源 JSON、拓扑/存储/样板/合成/部件配置、AE 事件与调试） | [docs/protocol-ae.md](docs/protocol-ae.md) |
 | Agent skill / CLI（`tea info`、`tea call`、`tea wait` 与聊天桥调用说明） | [skill/tea/SKILL.md](skill/tea/SKILL.md) |
 | 模组贡献者 / 维护者（构建测试、常驻调试服、attach 脚本、e2e） | [docs/development.md](docs/development.md) |
 | 设计与实现规格（内部） | [docs/spec/v3.md](docs/spec/v3.md)（v3 聊天桥）、[docs/spec/v2.md](docs/spec/v2.md)（v2 历史）、[docs/spec/v1.md](docs/spec/v1.md)（v1 历史） |

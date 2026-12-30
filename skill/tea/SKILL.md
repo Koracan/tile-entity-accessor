@@ -127,4 +127,4 @@ node skill/tea/scripts/tea.mjs wait --types ae.craft.state --handles n-012345678
 
 ## 参考
 
-具体参数、返回结构、`Select` 规则、`ResourceKey`/`ResourceSpec`/`PatternSpec`、分页与限制、事件结构、错误码细节见 [references/protocol.md](references/protocol.md)。该文件由仓库的 `docs/protocol.md` 通过 `node scripts/sync-skill-protocol.mjs` 同步；升级协议后先重新同步。`chat.*` 是协议 v3 新增内容，若本地参考副本与服务端 `info` 不一致，以服务端和仓库最新 `docs/protocol.md` 为准。
+具体参数、返回结构、`Select` 规则、`ResourceKey`/`ResourceSpec`/`PatternSpec`、分页与限制、事件结构、错误码细节见 [references/protocol.md](references/protocol.md)（通用/AE 前）与 [references/protocol-ae.md](references/protocol-ae.md)（AE/AE 后）。两份文件由仓库的 `docs/protocol.md`、`docs/protocol-ae.md` 通过 `node scripts/sync-skill-protocol.mjs` 同步；升级协议后先重新同步。`chat.*` 是协议 v3 新增内容，若本地参考副本与服务端 `info` 不一致，以服务端和仓库最新文档为准。
