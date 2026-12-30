@@ -88,9 +88,19 @@ public final class AeResourceViews {
         return data != null && ItemQuery.matches(data, query);
     }
 
+    public static boolean matchesItemQueryCompiled(ItemStackData data, ItemQuery.Compiled query) {
+        if (query == null || query.isMatchAll()) return true;
+        return data != null && query.matches(data);
+    }
+
     public static boolean matchesFluidQuery(FluidStackData data, String query) {
         if (query == null || query.isEmpty()) return true;
         return data != null && FluidQuery.matches(data, query);
+    }
+
+    public static boolean matchesFluidQueryCompiled(FluidStackData data, ItemQuery.Compiled query) {
+        if (query == null || query.isMatchAll()) return true;
+        return matchesFluidQuery(data, query.rawQuery());
     }
 
     public static JsonObject parseKey(JsonObject key, String path) {

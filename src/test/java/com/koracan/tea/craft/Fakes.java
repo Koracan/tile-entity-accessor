@@ -12,6 +12,7 @@ import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ContainerRef;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.EventSink;
+import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.MachineState;
 import com.koracan.tea.model.PartInfo;
@@ -322,6 +323,16 @@ final class Fakes {
         @Override
         public java.util.Collection<ItemStackData> knownInputItems() {
             return index.knownInputItems();
+        }
+
+        @Override
+        public List<ItemStackData> matchingPrototypes(ItemQuery.Compiled query, boolean usesInputs) {
+            return index.findMatchingPrototypes(query, usesInputs);
+        }
+
+        @Override
+        public List<RecipeDef> recipesUsingPrototypes(List<ItemStackData> targets) {
+            return index.findRecipesUsingPrototypes(targets);
         }
 
         @Override

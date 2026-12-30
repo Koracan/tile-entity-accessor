@@ -1,5 +1,7 @@
 package com.koracan.tea.craft;
 
+import java.util.concurrent.ConcurrentHashMap;
+
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -12,6 +14,9 @@ import com.koracan.tea.model.ItemStackData;
  * 02) to keep the craft package buildable and testable on its own.
  */
 public final class McItemCodec {
+
+    private static final ConcurrentHashMap<String, String> NO_NBT_DISPLAY_CACHE = new ConcurrentHashMap<String, String>();
+    private static final ConcurrentHashMap<String, ItemStackData> NO_NBT_STACK_CACHE = new ConcurrentHashMap<String, ItemStackData>();
 
     private McItemCodec() {}
 
@@ -29,6 +34,30 @@ public final class McItemCodec {
         return fromStack(stack, false);
     }
 
+    /** Lightweight item/meta pattern for recipe inputs; skips display name and NBT work. */
+    public static ItemPattern patternOf(ItemStack stack, boolean inputMeta) {
+        if (stack == null) return null;
+        Item item = stack.getItem();
+        if (item == null) return null;
+        String name = registryName(item);
+        if (name.isEmpty()) return null;
+        int meta = stack.getItemDamage();
+        if (inputMeta && meta == 32767) meta = ItemPattern.WILDCARD_META;
+        return new ItemPattern(name, meta);
+    }
+
+    /** Lightweight item/meta data for ore member comparisons; skips display name and NBT work. */
+    public static ItemStackData identity(ItemStack stack, boolean inputMeta) {
+        if (stack == null) return null;
+        Item item = stack.getItem();
+        if (item == null) return null;
+        String name = registryName(item);
+        if (name.isEmpty()) return null;
+        int meta = stack.getItemDamage();
+        if (inputMeta && meta == 32767) meta = ItemPattern.WILDCARD_META;
+        return new ItemStackData(name, meta, 1, "", null, "");
+    }
+
     /**
      * Converts a stack to ItemStackData. When {@code inputMeta} is true, meta 32767 (ore dictionary wildcard) is
      * normalised to -1.
@@ -41,15 +70,11 @@ public final class McItemCodec {
         if (name.isEmpty()) return null;
         int meta = stack.getItemDamage();
         if (inputMeta && meta == 32767) meta = ItemPattern.WILDCARD_META;
-        String display = "";
-        try {
-            display = stack.getDisplayName();
-        } catch (Throwable ignored) {}
-        if (display == null) display = "";
         JsonObject nbt = null;
         String digest = "";
+        NBTTagCompound tag = null;
         try {
-            NBTTagCompound tag = stack.getTagCompound();
+            tag = stack.getTagCompound();
             if (tag != null && !tag.hasNoTags()) {
                 nbt = CraftNbtCodec.toJson(tag);
                 digest = CraftNbtCodec.digest(nbt);
@@ -58,7 +83,39 @@ public final class McItemCodec {
             nbt = null;
             digest = "";
         }
+        if (tag == null || tag.hasNoTags()) {
+            String stackKey = name + '\0'
+                + stack.getItemDamage()
+                + '\0'
+                + (inputMeta ? '1' : '0')
+                + '\0'
+                + stack.stackSize;
+            ItemStackData cachedStack = NO_NBT_STACK_CACHE.get(stackKey);
+            if (cachedStack != null) return cachedStack;
+            String display = displayFor(name, stack);
+            ItemStackData data = new ItemStackData(name, meta, stack.stackSize, display, null, "");
+            ItemStackData existing = NO_NBT_STACK_CACHE.putIfAbsent(stackKey, data);
+            return existing == null ? data : existing;
+        }
+        String display = displayFor(name, stack);
         return new ItemStackData(name, meta, stack.stackSize, display, nbt, digest);
+    }
+
+    private static String displayFor(String name, ItemStack stack) {
+        String key = name + '\0' + stack.getItemDamage();
+        String cached = NO_NBT_DISPLAY_CACHE.get(key);
+        if (cached != null) return cached;
+        String computed = safeDisplay(stack);
+        String existing = NO_NBT_DISPLAY_CACHE.putIfAbsent(key, computed);
+        return existing == null ? computed : existing;
+    }
+
+    private static String safeDisplay(ItemStack stack) {
+        String display = "";
+        try {
+            display = stack.getDisplayName();
+        } catch (Throwable ignored) {}
+        return display == null ? "" : display;
     }
 
     public static ItemStack toStack(ItemStackData data) {

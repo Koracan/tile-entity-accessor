@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.OreDictionaryLookup;
 
@@ -75,6 +76,24 @@ public interface RecipeCatalog {
         return new ArrayList<ItemStackData>(known.values());
     }
 
+    /**
+     * Known prototypes matching a compiled recipe query. Catalogs backed by a {@link RecipeIndex} override this with
+     * indexed lookup; the default filters the flat known-prototype collection.
+     */
+    default List<ItemStackData> matchingPrototypes(ItemQuery.Compiled query, boolean usesInputs) {
+        if (query == null) return Collections.emptyList();
+        Collection<ItemStackData> known = usesInputs ? knownInputItems() : knownItems();
+        List<ItemStackData> out = new ArrayList<ItemStackData>();
+        if (known != null) {
+            for (ItemStackData proto : known) {
+                if (proto == null) continue;
+                ItemStackData one = proto.withCount(1);
+                if (RecipeIndex.matchesPrototype(query, one, usesInputs)) out.add(one);
+            }
+        }
+        return out;
+    }
+
     /** Recipes whose inputs literally accept the given ore dictionary name. */
     default List<RecipeDef> recipesUsingOre(String oreName) {
         if (oreName == null || oreName.isEmpty()) return Collections.emptyList();
@@ -86,6 +105,18 @@ public interface RecipeCatalog {
             }
         }
         return new ArrayList<RecipeDef>(found.values());
+    }
+
+    /** Union of recipes using any of the supplied prototypes. */
+    default List<RecipeDef> recipesUsingPrototypes(List<ItemStackData> targets) {
+        if (targets == null || targets.isEmpty()) return Collections.emptyList();
+        List<RecipeDef> out = new ArrayList<RecipeDef>();
+        for (ItemStackData target : targets) {
+            if (target == null) continue;
+            List<RecipeDef> list = recipesUsing(target);
+            if (list != null) out.addAll(list);
+        }
+        return out;
     }
 
     /** All recipes known to this catalog, in catalog order. */

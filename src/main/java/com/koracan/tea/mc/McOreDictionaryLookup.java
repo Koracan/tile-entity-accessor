@@ -24,6 +24,7 @@ public final class McOreDictionaryLookup implements OreDictionaryLookup {
 
     private final ConcurrentHashMap<String, List<String>> oreNamesCache = new ConcurrentHashMap<String, List<String>>();
     private final ConcurrentHashMap<String, List<ItemStackData>> oresCache = new ConcurrentHashMap<String, List<ItemStackData>>();
+    private volatile Map<String, List<String>> anyMetaOreNames;
     private volatile Map<String, String> canonicalNames;
     private volatile int canonicalCount = -1;
 
@@ -37,15 +38,8 @@ public final class McOreDictionaryLookup implements OreDictionaryLookup {
         if (cached != null) return cached;
         TreeSet<String> names = new TreeSet<String>();
         if (meta < 0) {
-            String[] all = safeOreNames();
-            for (String name : all) {
-                for (ItemStackData member : ores(name)) {
-                    if (member != null && item.equals(member.item)) {
-                        names.add(name);
-                        break;
-                    }
-                }
-            }
+            List<String> listed = anyMetaOreNames().get(item);
+            if (listed != null) names.addAll(listed);
         } else {
             ItemStack stack = createStack(item, meta);
             if (stack != null) {
@@ -107,27 +101,33 @@ public final class McOreDictionaryLookup implements OreDictionaryLookup {
     @Override
     public String canonicalOreName(String query) {
         if (query == null || query.isEmpty()) return null;
-        String[] names = safeOreNames();
+        String lower = query.toLowerCase(Locale.ROOT);
         Map<String, String> map = canonicalNames;
+        if (map != null) {
+            String hit = map.get(lower);
+            if (hit != null) return hit;
+        }
+        String[] names = safeOreNames();
         if (map == null || names.length != canonicalCount) {
             Map<String, String> built = new HashMap<String, String>();
             for (String name : names) {
                 if (name == null || name.isEmpty()) continue;
-                String lower = name.toLowerCase(Locale.ROOT);
-                if (!built.containsKey(lower)) built.put(lower, name);
+                String lowerName = name.toLowerCase(Locale.ROOT);
+                if (!built.containsKey(lowerName)) built.put(lowerName, name);
             }
             canonicalNames = built;
             canonicalCount = names.length;
             map = built;
         }
-        return map.get(query.toLowerCase(Locale.ROOT));
+        return map.get(lower);
     }
 
     @Override
     public boolean matchesOre(String oreName, String item, int meta) {
         if (oreName == null || oreName.isEmpty() || item == null || item.isEmpty()) return false;
         if (meta >= 0) return oreNames(item, meta).contains(oreName);
-        return OreDictionaryLookup.super.matchesOre(oreName, item, meta);
+        List<String> names = anyMetaOreNames().get(item);
+        return names != null && names.contains(oreName);
     }
 
     private static String[] safeOreNames() {
@@ -136,6 +136,56 @@ public final class McOreDictionaryLookup implements OreDictionaryLookup {
             return names == null ? new String[0] : names;
         } catch (RuntimeException | LinkageError ignored) {
             return new String[0];
+        }
+    }
+
+    private Map<String, List<String>> anyMetaOreNames() {
+        Map<String, List<String>> cached = anyMetaOreNames;
+        if (cached != null) return cached;
+        synchronized (this) {
+            cached = anyMetaOreNames;
+            if (cached != null) return cached;
+            Map<String, TreeSet<String>> sets = new HashMap<String, TreeSet<String>>();
+            for (String name : safeOreNames()) {
+                if (name == null || name.isEmpty()) continue;
+                List<ItemStack> stacks = rawOres(name);
+                if (stacks == null) continue;
+                for (ItemStack stack : stacks) {
+                    if (stack == null || stack.getItem() == null) continue;
+                    String itemName = rawRegistryName(stack.getItem());
+                    if (itemName == null || itemName.isEmpty()) continue;
+                    TreeSet<String> names = sets.get(itemName);
+                    if (names == null) {
+                        names = new TreeSet<String>();
+                        sets.put(itemName, names);
+                    }
+                    names.add(name);
+                }
+            }
+            Map<String, List<String>> built = new HashMap<String, List<String>>(sets.size());
+            for (Map.Entry<String, TreeSet<String>> entry : sets.entrySet()) {
+                built.put(entry.getKey(), Collections.unmodifiableList(new ArrayList<String>(entry.getValue())));
+            }
+            anyMetaOreNames = built;
+            return built;
+        }
+    }
+
+    private static List<ItemStack> rawOres(String oreName) {
+        try {
+            if (!OreDictionary.doesOreNameExist(oreName)) return Collections.emptyList();
+            return OreDictionary.getOres(oreName);
+        } catch (RuntimeException | LinkageError ignored) {
+            return Collections.emptyList();
+        }
+    }
+
+    private static String rawRegistryName(Item item) {
+        try {
+            String name = Item.itemRegistry.getNameForObject(item);
+            return name == null ? "" : name;
+        } catch (RuntimeException | LinkageError ignored) {
+            return "";
         }
     }
 

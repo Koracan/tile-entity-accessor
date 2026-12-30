@@ -42,6 +42,7 @@ public class RpcDispatcher implements ApiRegistry {
     public static final int METHOD_NOT_FOUND = -32601;
     public static final int INVALID_PARAMS = -32602;
     public static final int INTERNAL_ERROR = -32603;
+    private static final long SLOW_RPC_WARN_NANOS = 50L * 1000L * 1000L;
 
     private final TickQueue tickQueue;
     private final Map<String, RpcMethod> methods = new ConcurrentHashMap<>();
@@ -209,10 +210,12 @@ public class RpcDispatcher implements ApiRegistry {
 
     private void executeRequest(RpcConnection connection, String methodName, RpcMethod method, JsonObject params,
         JsonElement id, boolean expectResponse, String paramsSummary) {
+        long started = System.nanoTime();
         Object result;
         try {
             result = method.invoke(params, connection);
         } catch (Throwable t) {
+            logSlowRpc(connection, methodName, paramsSummary, started);
             completeError(connection, methodName, paramsSummary, id, expectResponse, t);
             return;
         }
@@ -230,7 +233,20 @@ public class RpcDispatcher implements ApiRegistry {
                 completeError(connection, methodName, paramsSummary, id, expectResponse, t);
             }
         } else {
+            logSlowRpc(connection, methodName, paramsSummary, started);
             completeSuccess(connection, methodName, paramsSummary, id, expectResponse, result);
+        }
+    }
+
+    private static void logSlowRpc(RpcConnection connection, String methodName, String paramsSummary, long started) {
+        long elapsed = System.nanoTime() - started;
+        if (elapsed >= SLOW_RPC_WARN_NANOS) {
+            LOG.warn(
+                "TEA slow RPC {} on {} took {} ms params={}",
+                methodName,
+                connection.connectionId(),
+                String.format("%.1f", Double.valueOf(elapsed / 1000000.0)),
+                paramsSummary);
         }
     }
 

@@ -14,6 +14,7 @@ import com.koracan.tea.ae.AeTopologyQuery;
 import com.koracan.tea.core.JsonParams;
 import com.koracan.tea.core.SlotSelector;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.rpc.RpcException;
@@ -100,6 +101,7 @@ public final class AePatternsService {
         }
         sortProviders(providers);
 
+        ItemQuery.Compiled compiledQuery = ItemQuery.compile(query);
         List<PatternEntry> entries = new ArrayList<PatternEntry>();
         for (PatternProviderSnapshot provider : providers) {
             if (box != null && !box.contains(provider.pos)) continue;
@@ -108,7 +110,7 @@ public final class AePatternsService {
             for (PatternSlotSnapshot slot : slots) {
                 if (slot == null || !slot.occupied) continue;
                 PatternViewData view = slot.view == null ? PatternViewData.invalid() : slot.view;
-                if (!view.matchesQuery(query)) continue;
+                if (!view.matchesQueryCompiled(compiledQuery)) continue;
                 entries.add(new PatternEntry(provider.node, slot.slot, view));
             }
         }

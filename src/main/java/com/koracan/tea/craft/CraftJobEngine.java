@@ -1,7 +1,6 @@
 package com.koracan.tea.craft;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
@@ -205,17 +204,27 @@ public final class CraftJobEngine implements ApiModule {
         String mapId = optionalString(params, "mapId", null);
         boolean uses = DIRECTION_USES.equals(direction);
 
+        ItemQuery.Compiled compiledQuery = ItemQuery.compile(query);
         LinkedHashMap<String, RecipeDef> found = new LinkedHashMap<String, RecipeDef>();
-        Collection<ItemStackData> known = uses ? lookupCatalog.knownInputItems() : lookupCatalog.knownItems();
-        if (known != null) {
-            for (ItemStackData proto : known) {
-                if (proto == null || !matchesRecipeQuery(proto.withCount(1), query)) continue;
-                List<RecipeDef> recipes = uses ? lookupCatalog.recipesUsing(proto.withCount(1))
-                    : lookupCatalog.recipesFor(proto.withCount(1));
-                if (recipes == null) continue;
-                for (RecipeDef recipe : recipes) {
-                    if (recipe == null || !matchesRecipeFilter(recipe, kind, mapId)) continue;
-                    if (!found.containsKey(recipe.id)) found.put(recipe.id, recipe);
+        List<ItemStackData> matching = lookupCatalog.matchingPrototypes(compiledQuery, uses);
+        if (matching != null) {
+            if (uses) {
+                List<RecipeDef> recipes = lookupCatalog.recipesUsingPrototypes(matching);
+                if (recipes != null) {
+                    for (RecipeDef recipe : recipes) {
+                        if (recipe == null || !matchesRecipeFilter(recipe, kind, mapId)) continue;
+                        if (!found.containsKey(recipe.id)) found.put(recipe.id, recipe);
+                    }
+                }
+            } else {
+                for (ItemStackData proto : matching) {
+                    if (proto == null) continue;
+                    List<RecipeDef> recipes = lookupCatalog.recipesFor(proto);
+                    if (recipes == null) continue;
+                    for (RecipeDef recipe : recipes) {
+                        if (recipe == null || !matchesRecipeFilter(recipe, kind, mapId)) continue;
+                        if (!found.containsKey(recipe.id)) found.put(recipe.id, recipe);
+                    }
                 }
             }
         }
@@ -246,15 +255,6 @@ public final class CraftJobEngine implements ApiModule {
         out.addProperty("total", found.size());
         out.addProperty("limit", limit);
         return out;
-    }
-
-    private static boolean matchesRecipeQuery(ItemStackData proto, String query) {
-        String expanded = ItemAliases.expandQuery(query);
-        if (ItemQuery.matches(proto, expanded)) return true;
-        if (proto.meta != ItemPattern.WILDCARD_META) return false;
-        String q = expanded.toLowerCase();
-        String item = proto.item.toLowerCase();
-        return q.equals(item) || q.startsWith(item + "@");
     }
 
     private static boolean matchesRecipeFilter(RecipeDef recipe, String kind, String mapId) {

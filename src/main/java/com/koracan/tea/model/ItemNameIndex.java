@@ -7,7 +7,6 @@ import java.nio.file.Files;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,6 +39,7 @@ public final class ItemNameIndex {
         public final boolean hasNbt;
         public final String displayZh;
         final String normalizedItem;
+        final String normalizedItemMeta;
         final String normalizedDisplay;
 
         Entry(String item, int meta, boolean hasNbt, String displayZh) {
@@ -48,6 +48,7 @@ public final class ItemNameIndex {
             this.hasNbt = hasNbt;
             this.displayZh = displayZh;
             this.normalizedItem = normalize(item);
+            this.normalizedItemMeta = normalize(item + "@" + meta);
             this.normalizedDisplay = normalize(displayZh);
         }
 
@@ -219,7 +220,10 @@ public final class ItemNameIndex {
 
     /** True when query equals or is contained in any Chinese display name for the item/meta. */
     public boolean matchesDisplay(String item, int meta, String query) {
-        String q = normalize(query);
+        return matchesDisplayNormalized(item, meta, normalize(query));
+    }
+
+    boolean matchesDisplayNormalized(String item, int meta, String q) {
         if (q.isEmpty()) return false;
         List<Entry> list = byItemMeta.get(itemMetaKey(item, meta));
         if (list == null) return false;
@@ -231,7 +235,10 @@ public final class ItemNameIndex {
 
     /** True when query equals a Chinese display name for the item/meta. */
     public boolean matchesExactDisplay(String item, int meta, String query) {
-        String q = normalize(query);
+        return matchesExactDisplayNormalized(item, meta, normalize(query));
+    }
+
+    boolean matchesExactDisplayNormalized(String item, int meta, String q) {
         if (q.isEmpty()) return false;
         List<Entry> list = byItemMeta.get(itemMetaKey(item, meta));
         if (list == null) return false;
@@ -245,18 +252,24 @@ public final class ItemNameIndex {
     public List<Match> search(String query) {
         String q = normalize(ItemAliases.expandQuery(query));
         if (q.isEmpty()) return Collections.emptyList();
-        List<Match> matches = new ArrayList<Match>();
+        List<Match> tier0 = new ArrayList<Match>();
+        List<Match> tier1 = new ArrayList<Match>();
+        List<Match> tier2 = new ArrayList<Match>();
+        List<Match> tier3 = new ArrayList<Match>();
         for (Entry entry : entries) {
-            Match match = match(entry, q);
-            if (match != null) matches.add(match);
+            int tier = matchTier(entry, q);
+            if (tier < 0) continue;
+            Match match = new Match(entry, tier, kindForTier(tier));
+            if (tier == 0) tier0.add(match);
+            else if (tier == 1) tier1.add(match);
+            else if (tier == 2) tier2.add(match);
+            else tier3.add(match);
         }
-        Collections.sort(matches, new Comparator<Match>() {
-
-            @Override
-            public int compare(Match a, Match b) {
-                return Integer.compare(a.tier, b.tier);
-            }
-        });
+        List<Match> matches = new ArrayList<Match>(tier0.size() + tier1.size() + tier2.size() + tier3.size());
+        matches.addAll(tier0);
+        matches.addAll(tier1);
+        matches.addAll(tier2);
+        matches.addAll(tier3);
         return matches;
     }
 
@@ -265,34 +278,51 @@ public final class ItemNameIndex {
      * considered. Results keep CSV order within the same tier.
      */
     public List<Match> bestMatches(String query, Integer metaFilter) {
-        List<Match> matches = search(query);
-        List<Match> filtered = new ArrayList<Match>();
-        for (Match match : matches) {
-            if (metaFilter != null && match.entry.meta != metaFilter.intValue()) continue;
-            filtered.add(match);
-        }
-        if (filtered.isEmpty()) return filtered;
-        int bestTier = filtered.get(0).tier;
+        String q = normalize(ItemAliases.expandQuery(query));
         List<Match> best = new ArrayList<Match>();
-        for (Match match : filtered) {
-            if (match.tier != bestTier) break;
-            best.add(match);
+        if (q.isEmpty()) return best;
+        int bestTier = Integer.MAX_VALUE;
+        for (Entry entry : entries) {
+            if (metaFilter != null && entry.meta != metaFilter.intValue()) continue;
+            int tier = matchTier(entry, q);
+            if (tier < 0) continue;
+            if (tier < bestTier) {
+                bestTier = tier;
+                best.clear();
+            }
+            if (tier == bestTier) best.add(new Match(entry, tier, kindForTier(tier)));
         }
         return best;
     }
 
-    private static Match match(Entry entry, String q) {
-        if (entry.normalizedItem.equals(q)) return new Match(entry, 0, MATCH_ITEM);
-        String itemMeta = normalize(entry.item + "@" + entry.meta);
-        if (itemMeta.equals(q)) return new Match(entry, 0, MATCH_ITEM);
-        if (entry.normalizedDisplay.equals(q)) return new Match(entry, 1, MATCH_EXACT);
+    /** Rows whose normalized Chinese display name contains the normalized query, in CSV order. */
+    List<Entry> matchingDisplayEntries(String query) {
+        String q = normalize(query);
+        if (q.isEmpty()) return Collections.emptyList();
+        List<Entry> out = new ArrayList<Entry>();
+        for (Entry entry : entries) {
+            if (!entry.normalizedDisplay.isEmpty() && entry.normalizedDisplay.contains(q)) out.add(entry);
+        }
+        return out;
+    }
+
+    private static int matchTier(Entry entry, String q) {
+        if (entry.normalizedItem.equals(q) || entry.normalizedItemMeta.equals(q)) return 0;
+        if (entry.normalizedDisplay.equals(q)) return 1;
         if (!entry.normalizedDisplay.isEmpty() && entry.normalizedDisplay.startsWith(q)) {
-            return new Match(entry, 2, MATCH_PREFIX);
+            return 2;
         }
         if (!entry.normalizedDisplay.isEmpty() && entry.normalizedDisplay.contains(q)) {
-            return new Match(entry, 3, MATCH_CONTAINS);
+            return 3;
         }
-        return null;
+        return -1;
+    }
+
+    private static String kindForTier(int tier) {
+        if (tier == 0) return MATCH_ITEM;
+        if (tier == 1) return MATCH_EXACT;
+        if (tier == 2) return MATCH_PREFIX;
+        return MATCH_CONTAINS;
     }
 
     static String normalize(String text) {

@@ -3,6 +3,7 @@ package com.koracan.tea.rpc;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -18,11 +19,25 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 public class ServerTickQueue implements TickQueue {
 
     private static final Logger LOG = LogManager.getLogger("tea");
+    private static final long SLOW_TICK_WARN_NANOS = 50L * 1000L * 1000L;
+    private static final long DEFAULT_BUDGET_NANOS = 8L * 1000L * 1000L;
 
     private final ConcurrentLinkedQueue<Runnable> pending = new ConcurrentLinkedQueue<>();
     private final CopyOnWriteArrayList<Runnable> tickTasks = new CopyOnWriteArrayList<>();
     private final Object attachLock = new Object();
     private final AtomicBoolean attached = new AtomicBoolean(false);
+    private final long budgetNanos;
+    private final LongSupplier clock;
+
+    public ServerTickQueue() {
+        this(DEFAULT_BUDGET_NANOS, System::nanoTime);
+    }
+
+    ServerTickQueue(long budgetNanos, LongSupplier clock) {
+        if (clock == null) throw new NullPointerException("clock");
+        this.budgetNanos = Math.max(0L, budgetNanos);
+        this.clock = clock;
+    }
 
     @Override
     public void submit(Runnable task) {
@@ -83,16 +98,32 @@ public class ServerTickQueue implements TickQueue {
      * event listener.
      */
     public void runTick() {
+        long tickStart = clock.getAsLong();
+        long deadline = tickStart + budgetNanos;
         int drainCount = pending.size();
+        int ran = 0;
         for (int i = 0; i < drainCount; i++) {
             Runnable task = pending.poll();
             if (task == null) {
                 break;
             }
             runSafely(task);
+            ran++;
+            if (clock.getAsLong() >= deadline) break;
         }
+        long afterPending = clock.getAsLong();
         for (Runnable tickTask : tickTasks) {
             runSafely(tickTask);
+        }
+        long tickEnd = clock.getAsLong();
+        if (tickEnd - tickStart >= SLOW_TICK_WARN_NANOS) {
+            LOG.warn(
+                "TEA server tick overrun: {} queued task(s) took {} ms, tick tasks took {} ms, total {} ms, {} still queued",
+                Integer.valueOf(ran),
+                String.format("%.1f", Double.valueOf((afterPending - tickStart) / 1000000.0)),
+                String.format("%.1f", Double.valueOf((tickEnd - afterPending) / 1000000.0)),
+                String.format("%.1f", Double.valueOf((tickEnd - tickStart) / 1000000.0)),
+                Integer.valueOf(pending.size()));
         }
     }
 

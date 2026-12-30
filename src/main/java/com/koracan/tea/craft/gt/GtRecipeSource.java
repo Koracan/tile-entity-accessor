@@ -21,6 +21,7 @@ import com.koracan.tea.craft.RecipeCatalog;
 import com.koracan.tea.craft.RecipeDef;
 import com.koracan.tea.craft.RecipeIndex;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.OreDictionaryLookup;
 
@@ -35,6 +36,8 @@ import gregtech.api.util.GTRecipe;
  */
 public final class GtRecipeSource implements RecipeCatalog {
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> FLUID_DISPLAY_CACHE = new java.util.concurrent.ConcurrentHashMap<String, String>();
+
     /** Supplies recipe map ids; called on the thread using the catalog. */
     public interface MapIdSupplier {
 
@@ -42,7 +45,7 @@ public final class GtRecipeSource implements RecipeCatalog {
     }
 
     private final MapIdSupplier mapIdSupplier;
-    private final RecipeIndex index = new RecipeIndex();
+    private final RecipeIndex index = new RecipeIndex(180000);
     private final Set<String> attemptedIds = new LinkedHashSet<String>();
     private final Set<String> indexedIds = new LinkedHashSet<String>();
     private final Set<String> unresolvedIds = new LinkedHashSet<String>();
@@ -110,11 +113,15 @@ public final class GtRecipeSource implements RecipeCatalog {
             if (recipes == null) continue;
             int recipeIndex = 0;
             for (GTRecipe recipe : recipes) {
+                RecipeDef def;
                 try {
-                    RecipeDef def = convert(id, recipeIndex, recipe);
-                    if (def != null) index.add(def);
+                    def = convert(id, recipeIndex, recipe);
                 } catch (Throwable t) {
                     skip("error");
+                    def = null;
+                }
+                if (def != null) {
+                    index.add(def);
                 }
                 recipeIndex++;
             }
@@ -144,13 +151,13 @@ public final class GtRecipeSource implements RecipeCatalog {
                 }
                 boolean consumed = stack.stackSize > 0;
                 int count = consumed ? stack.stackSize : 1;
-                LinkedHashMap<String, ItemPattern> options = new LinkedHashMap<String, ItemPattern>();
+                List<ItemPattern> options = new ArrayList<ItemPattern>();
                 ItemStack[] alternatives = altSlots != null && i < altSlots.length ? altSlots[i] : null;
                 String oreName = oreNameFor(oreDictIds, i);
                 if (oreName == null && alternatives != null && alternatives.length > 1) {
                     List<ItemStackData> members = new ArrayList<ItemStackData>();
                     for (ItemStack alternative : alternatives) {
-                        ItemStackData data = McItemCodec.fromStack(alternative, true);
+                        ItemStackData data = McItemCodec.identity(alternative, true);
                         if (data != null) members.add(data);
                     }
                     if (!members.isEmpty()) oreName = OreDictionaryLookup.current()
@@ -165,12 +172,15 @@ public final class GtRecipeSource implements RecipeCatalog {
                         addPattern(options, alternative);
                     }
                 }
-                if (options.isEmpty()) addPattern(options, stack);
+                if (options.isEmpty()) {
+                    ItemPattern pattern = McItemCodec.patternOf(stack, true);
+                    if (pattern != null) options.add(pattern);
+                }
                 if (options.isEmpty()) {
                     skip("unconvertible_input");
                     return null;
                 }
-                inputs.add(new Ingredient(new ArrayList<ItemPattern>(options.values()), count, consumed));
+                inputs.add(new Ingredient(options, count, consumed));
             }
         }
         List<FluidStackData> fluidInputs = convertFluids(recipe.mFluidInputs);
@@ -180,7 +190,7 @@ public final class GtRecipeSource implements RecipeCatalog {
         }
 
         List<ItemStackData> outputs = new ArrayList<ItemStackData>();
-        List<Integer> outputChances = new ArrayList<Integer>();
+        List<Integer> outputChances = null;
         if (recipe.mOutputs != null) {
             for (int i = 0; i < recipe.mOutputs.length; i++) {
                 ItemStack output = recipe.mOutputs[i];
@@ -188,25 +198,43 @@ public final class GtRecipeSource implements RecipeCatalog {
                 ItemStackData data = McItemCodec.fromStack(output);
                 if (data != null) {
                     outputs.add(data);
-                    outputChances.add(Integer.valueOf(normalizeChance(recipe.getOutputChance(i))));
+                    int chance = normalizeChance(recipe.getOutputChance(i));
+                    if (chance != RecipeDef.FULL_CHANCE || outputChances != null) {
+                        if (outputChances == null) {
+                            outputChances = new ArrayList<Integer>();
+                            for (int j = 0; j < outputs.size() - 1; j++) {
+                                outputChances.add(Integer.valueOf(RecipeDef.FULL_CHANCE));
+                            }
+                        }
+                        outputChances.add(Integer.valueOf(chance));
+                    }
                 }
             }
         }
         List<FluidStackData> fluidOutputs = new ArrayList<FluidStackData>();
-        List<Integer> fluidOutputChances = new ArrayList<Integer>();
+        List<Integer> fluidOutputChances = null;
         if (recipe.mFluidOutputs != null) {
             for (int i = 0; i < recipe.mFluidOutputs.length; i++) {
                 FluidStackData data = convertFluid(recipe.mFluidOutputs[i]);
                 if (data == null) continue;
                 fluidOutputs.add(data);
-                fluidOutputChances.add(Integer.valueOf(normalizeChance(recipe.getFluidOutputChance(i))));
+                int chance = normalizeChance(recipe.getFluidOutputChance(i));
+                if (chance != RecipeDef.FULL_CHANCE || fluidOutputChances != null) {
+                    if (fluidOutputChances == null) {
+                        fluidOutputChances = new ArrayList<Integer>();
+                        for (int j = 0; j < fluidOutputs.size() - 1; j++) {
+                            fluidOutputChances.add(Integer.valueOf(RecipeDef.FULL_CHANCE));
+                        }
+                    }
+                    fluidOutputChances.add(Integer.valueOf(chance));
+                }
             }
         }
         if (outputs.isEmpty() && fluidOutputs.isEmpty()) {
             skip("no_outputs");
             return null;
         }
-        return new RecipeDef(
+        return RecipeDef.trusted(
             "gt:" + mapId + ":" + recipeIndex,
             RecipeDef.KIND_MACHINE,
             mapId,
@@ -226,12 +254,14 @@ public final class GtRecipeSource implements RecipeCatalog {
         return chance;
     }
 
-    private static void addPattern(Map<String, ItemPattern> options, ItemStack stack) {
-        if (stack == null) return;
-        ItemStackData data = McItemCodec.fromStack(stack, true);
-        if (data == null) return;
-        ItemPattern pattern = new ItemPattern(data.item, data.meta);
-        if (!options.containsKey(pattern.key())) options.put(pattern.key(), pattern);
+    private static void addPattern(List<ItemPattern> options, ItemStack stack) {
+        ItemPattern pattern = McItemCodec.patternOf(stack, true);
+        if (pattern == null) return;
+        for (int i = 0; i < options.size(); i++) {
+            ItemPattern existing = options.get(i);
+            if (existing.meta == pattern.meta && existing.item.equals(pattern.item)) return;
+        }
+        options.add(pattern);
     }
 
     private static String oreNameFor(int[] oreDictIds, int index) {
@@ -274,12 +304,17 @@ public final class GtRecipeSource implements RecipeCatalog {
         }
         if (name == null || name.isEmpty()) return null;
         String display = "";
+        String cachedDisplay = FLUID_DISPLAY_CACHE.get(name);
+        if (cachedDisplay != null) {
+            return new FluidStackData(name, stack.amount, cachedDisplay);
+        }
         try {
             String localized = stack.getLocalizedName();
             if (localized != null) display = localized;
         } catch (RuntimeException | LinkageError ignored) {
             // display is optional
         }
+        FLUID_DISPLAY_CACHE.putIfAbsent(name, display);
         return new FluidStackData(name, stack.amount, display);
     }
 
@@ -307,6 +342,12 @@ public final class GtRecipeSource implements RecipeCatalog {
     }
 
     @Override
+    public List<RecipeDef> recipesUsingPrototypes(List<ItemStackData> targets) {
+        ensureIndexed();
+        return index.findRecipesUsingPrototypes(targets);
+    }
+
+    @Override
     public Collection<ItemStackData> knownItems() {
         ensureIndexed();
         return index.knownItems();
@@ -316,6 +357,12 @@ public final class GtRecipeSource implements RecipeCatalog {
     public Collection<ItemStackData> knownInputItems() {
         ensureIndexed();
         return index.knownInputItems();
+    }
+
+    @Override
+    public List<ItemStackData> matchingPrototypes(ItemQuery.Compiled query, boolean usesInputs) {
+        ensureIndexed();
+        return index.findMatchingPrototypes(query, usesInputs);
     }
 
     @Override

@@ -4,13 +4,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.model.ItemAliases;
-import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemQuery;
 
 /** Decoded, condensed view of one encoded pattern stored in a provider slot. */
@@ -60,35 +58,38 @@ public final class PatternViewData {
     /** True when query is empty or matches any input or output resource (name or display contains, ignoring case). */
     public boolean matchesQuery(String query) {
         if (query == null || query.isEmpty()) return true;
+        return matchesQueryCompiled(ItemQuery.compile(ItemAliases.expandQuery(query)));
+    }
+
+    public boolean matchesQueryCompiled(ItemQuery.Compiled query) {
+        if (query == null || query.isMatchAll()) return true;
         for (AeStoredResource resource : inputs) {
-            if (matchesResourceQuery(resource, query)) return true;
+            if (matchesResourceQueryCompiled(resource, query)) return true;
         }
         for (AeStoredResource resource : outputs) {
-            if (matchesResourceQuery(resource, query)) return true;
+            if (matchesResourceQueryCompiled(resource, query)) return true;
         }
         return false;
     }
 
     public static boolean matchesResourceQuery(AeStoredResource resource, String query) {
         if (query == null || query.isEmpty()) return true;
+        return matchesResourceQueryCompiled(resource, ItemQuery.compile(ItemAliases.expandQuery(query)));
+    }
+
+    public static boolean matchesResourceQueryCompiled(AeStoredResource resource, ItemQuery.Compiled query) {
+        if (query == null || query.isMatchAll()) return true;
         if (resource == null) return false;
-        String expanded = ItemAliases.expandQuery(query);
-        String q = expanded.toLowerCase(Locale.ROOT);
         if (resource.isItem() && resource.item != null) {
-            String name = resource.item.item == null ? "" : resource.item.item.toLowerCase(Locale.ROOT);
-            if (name.contains(q)) return true;
-            if ((name + "@" + resource.item.meta).contains(q)) return true;
-            String display = resource.item.display == null ? "" : resource.item.display.toLowerCase(Locale.ROOT);
-            if (!display.isEmpty() && display.contains(q)) return true;
-            if (ItemNameIndex.current()
-                .matchesDisplay(resource.item.item, resource.item.meta, expanded)) return true;
-            return ItemQuery.matchesOre(resource.item, expanded);
+            if (query.registryNameContains(resource.item.item)) return true;
+            if (query.registryMetaContains(resource.item.item, resource.item.meta)) return true;
+            if (query.displayContains(resource.item)) return true;
+            if (query.matchesChineseDisplay(resource.item)) return true;
+            return query.matchesOre(resource.item);
         }
         if (resource.isFluid() && resource.fluid != null) {
-            String name = resource.fluid.fluid == null ? "" : resource.fluid.fluid.toLowerCase(Locale.ROOT);
-            if (name.contains(q)) return true;
-            String display = resource.fluid.display == null ? "" : resource.fluid.display.toLowerCase(Locale.ROOT);
-            return !display.isEmpty() && display.contains(q);
+            if (query.textContains(resource.fluid.fluid)) return true;
+            return query.textContains(resource.fluid.display);
         }
         return false;
     }

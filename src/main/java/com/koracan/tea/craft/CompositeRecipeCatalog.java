@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 
+import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 
 /** Combines multiple catalogs (e.g. vanilla first, then GT machine recipes) preserving order. */
@@ -73,6 +74,19 @@ public final class CompositeRecipeCatalog implements RecipeCatalog {
     }
 
     @Override
+    public List<ItemStackData> matchingPrototypes(ItemQuery.Compiled query, boolean usesInputs) {
+        List<ItemStackData> out = new ArrayList<ItemStackData>();
+        for (RecipeCatalog c : catalogs) {
+            List<ItemStackData> list = c.matchingPrototypes(query, usesInputs);
+            if (list == null) continue;
+            for (ItemStackData proto : list) {
+                if (proto != null) out.add(proto);
+            }
+        }
+        return out;
+    }
+
+    @Override
     public List<RecipeDef> recipesUsing(ItemStackData target) {
         LinkedHashMap<String, RecipeDef> out = new LinkedHashMap<String, RecipeDef>();
         for (RecipeCatalog c : catalogs) {
@@ -97,6 +111,19 @@ public final class CompositeRecipeCatalog implements RecipeCatalog {
             }
         }
         return Collections.unmodifiableList(new ArrayList<RecipeDef>(out.values()));
+    }
+
+    @Override
+    public List<RecipeDef> recipesUsingPrototypes(List<ItemStackData> targets) {
+        List<RecipeDef> out = new ArrayList<RecipeDef>();
+        for (RecipeCatalog c : catalogs) {
+            List<RecipeDef> list = c.recipesUsingPrototypes(targets);
+            if (list == null) continue;
+            for (RecipeDef r : list) {
+                if (r != null) out.add(r);
+            }
+        }
+        return out;
     }
 
     @Override

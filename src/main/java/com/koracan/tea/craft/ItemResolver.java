@@ -8,7 +8,6 @@ import java.util.List;
 import com.google.gson.JsonArray;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemAliases;
-import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.rpc.RpcException;
@@ -22,13 +21,14 @@ public final class ItemResolver {
         if (query == null || query.isEmpty()) {
             throw new RpcException(ErrorCodes.NOT_FOUND, "Item query must not be empty");
         }
+        ItemQuery.Compiled compiled = ItemQuery.compile(query);
         LinkedHashMap<String, ItemStackData> distinct = new LinkedHashMap<String, ItemStackData>();
         int bestTier = 0;
         if (knownItems != null) {
             for (ItemStackData stack : knownItems) {
                 if (stack == null) continue;
-                if (!ItemQuery.matches(stack, query)) continue;
-                int tier = matchTier(stack, query);
+                if (!compiled.matches(stack)) continue;
+                int tier = matchTier(stack, compiled);
                 if (tier > bestTier) {
                     bestTier = tier;
                     distinct.clear();
@@ -69,21 +69,14 @@ public final class ItemResolver {
     }
 
     /** Exact registry name (or registry@meta) beats exact display name, which beats substring display matches. */
-    private static int matchTier(ItemStackData stack, String query) {
-        String q = ItemAliases.expandQuery(query)
-            .toLowerCase();
-        if (stack.item.toLowerCase()
-            .equals(q)
-            || (stack.item + "@" + stack.meta).toLowerCase()
-                .equals(q)) {
+    private static int matchTier(ItemStackData stack, ItemQuery.Compiled query) {
+        if (query.matchesExactRegistry(stack)) {
             return 3;
         }
-        if (!stack.display.isEmpty() && stack.display.toLowerCase()
-            .equals(q)) {
+        if (query.matchesExactDisplayName(stack)) {
             return 2;
         }
-        if (ItemNameIndex.current()
-            .matchesExactDisplay(stack.item, stack.meta, query)) {
+        if (query.matchesExactChineseDisplay(stack)) {
             return 2;
         }
         return 1;

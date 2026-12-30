@@ -11,6 +11,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.core.JsonParams;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 
 /** Pure list/get logic for AE storage, driven through {@link AeStorageReadAccess} so it is testable with fakes. */
@@ -50,17 +51,18 @@ public final class AeStorageService {
 
         AeStorageSnapshot snapshot = access.snapshot(handle);
         Normalized normalized = normalize(snapshot);
+        ItemQuery.Compiled compiledQuery = ItemQuery.compile(query);
         List<AeStoredResource> matching = new ArrayList<AeStoredResource>();
         for (AeStoredResource entry : normalized.items) {
             if (entry.count <= 0) continue;
             if (!"all".equals(channel) && !"item".equals(channel)) continue;
-            if (!entry.matchesQuery(query)) continue;
+            if (!entry.matchesQueryCompiled(compiledQuery)) continue;
             matching.add(entry);
         }
         for (AeStoredResource entry : normalized.fluids) {
             if (entry.count <= 0) continue;
             if (!"all".equals(channel) && !"fluid".equals(channel)) continue;
-            if (!entry.matchesQuery(query)) continue;
+            if (!entry.matchesQueryCompiled(compiledQuery)) continue;
             matching.add(entry);
         }
         Collections.sort(matching, comparatorFor(sort));

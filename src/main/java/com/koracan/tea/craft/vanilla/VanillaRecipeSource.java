@@ -23,6 +23,7 @@ import com.koracan.tea.craft.McItemCodec;
 import com.koracan.tea.craft.RecipeCatalog;
 import com.koracan.tea.craft.RecipeDef;
 import com.koracan.tea.craft.RecipeIndex;
+import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.OreDictionaryLookup;
 
@@ -33,7 +34,7 @@ import com.koracan.tea.model.OreDictionaryLookup;
  */
 public final class VanillaRecipeSource implements RecipeCatalog {
 
-    private final RecipeIndex index = new RecipeIndex();
+    private final RecipeIndex index = new RecipeIndex(1024);
     private final List<String> skipped = new ArrayList<String>();
 
     public VanillaRecipeSource() {
@@ -77,7 +78,7 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         List<ItemStackData> byproducts = new ArrayList<ItemStackData>();
         if (!extractInputs(recipe, inputs, byproducts)) return null;
         if (inputs.isEmpty()) return null;
-        return new RecipeDef(
+        return RecipeDef.trusted(
             "vanilla:" + index,
             RecipeDef.KIND_VANILLA,
             null,
@@ -354,8 +355,18 @@ public final class VanillaRecipeSource implements RecipeCatalog {
     }
 
     @Override
+    public List<RecipeDef> recipesUsingPrototypes(List<ItemStackData> targets) {
+        return index.findRecipesUsingPrototypes(targets);
+    }
+
+    @Override
     public Collection<ItemStackData> knownItems() {
         return index.knownItems();
+    }
+
+    @Override
+    public List<ItemStackData> matchingPrototypes(ItemQuery.Compiled query, boolean usesInputs) {
+        return index.findMatchingPrototypes(query, usesInputs);
     }
 
     @Override

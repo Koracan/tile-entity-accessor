@@ -1,5 +1,7 @@
 package com.koracan.tea.mc;
 
+import java.util.concurrent.ConcurrentHashMap;
+
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -10,6 +12,8 @@ import com.koracan.tea.model.ItemStackData;
 /** Converts between live Minecraft {@link ItemStack}s and the pure-data {@link ItemStackData} model. */
 public final class McItemCodec {
 
+    private static final ConcurrentHashMap<String, String> NO_NBT_DISPLAY_CACHE = new ConcurrentHashMap<String, String>();
+
     private McItemCodec() {}
 
     /** Converts a live stack to data. Returns null for null/invalid stacks. */
@@ -19,13 +23,6 @@ public final class McItemCodec {
         if (item == null) return null;
         String name = Item.itemRegistry.getNameForObject(item);
         if (name == null) name = "";
-        String display = "";
-        try {
-            String d = stack.getDisplayName();
-            if (d != null) display = d;
-        } catch (RuntimeException ignored) {
-            // Display name resolution can fail for broken modded stacks; the stack is still usable.
-        }
         JsonObject nbtJson = null;
         String digest = "";
         NBTTagCompound tag = stack.getTagCompound();
@@ -33,7 +30,31 @@ public final class McItemCodec {
             nbtJson = NbtJson.toJson(tag);
             digest = NbtJson.digest(nbtJson);
         }
+        String display;
+        if (tag == null || tag.hasNoTags()) {
+            String key = name + "\u0000" + stack.getItemDamage();
+            String cached = NO_NBT_DISPLAY_CACHE.get(key);
+            if (cached == null) {
+                String computed = safeDisplay(stack);
+                String existing = NO_NBT_DISPLAY_CACHE.putIfAbsent(key, computed);
+                cached = existing == null ? computed : existing;
+            }
+            display = cached;
+        } else {
+            display = safeDisplay(stack);
+        }
         return new ItemStackData(name, stack.getItemDamage(), stack.stackSize, display, nbtJson, digest);
+    }
+
+    private static String safeDisplay(ItemStack stack) {
+        String display = "";
+        try {
+            String d = stack.getDisplayName();
+            if (d != null) display = d;
+        } catch (RuntimeException ignored) {
+            // Display name resolution can fail for broken modded stacks; the stack is still usable.
+        }
+        return display;
     }
 
     /**

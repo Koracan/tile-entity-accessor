@@ -22,6 +22,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 
 /**
@@ -200,6 +201,11 @@ public final class RecipePool {
         }
 
         @Override
+        public List<ItemStackData> matchingPrototypes(ItemQuery.Compiled query, boolean usesInputs) {
+            return index.findMatchingPrototypes(query, usesInputs);
+        }
+
+        @Override
         public List<RecipeDef> recipesUsing(ItemStackData target) {
             return index.recipesUsing(target);
         }
@@ -207,6 +213,11 @@ public final class RecipePool {
         @Override
         public List<RecipeDef> recipesUsingOre(String oreName) {
             return index.recipesUsingOre(oreName);
+        }
+
+        @Override
+        public List<RecipeDef> recipesUsingPrototypes(List<ItemStackData> targets) {
+            return index.findRecipesUsingPrototypes(targets);
         }
 
         @Override

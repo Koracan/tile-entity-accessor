@@ -91,6 +91,7 @@ public final class ContainerService {
         int total;
         int end;
         if (item != null) {
+            ItemQuery.Compiled itemQuery = ItemQuery.compile(item);
             List<Hit> hits = new ArrayList<Hit>();
             for (ContainerRef ref : candidates) {
                 ContainerAccess access = openQuietly(ref.handle);
@@ -98,7 +99,7 @@ public final class ContainerService {
                 List<ItemStackData> matching = new ArrayList<ItemStackData>();
                 for (SlotAccess slot : slotsOf(access)) {
                     ItemStackData stack = slot.get();
-                    if (stack != null && stack.count > 0 && ItemQuery.matches(stack, item)) {
+                    if (stack != null && stack.count > 0 && itemQuery.matches(stack)) {
                         matching.add(stack);
                     }
                 }

@@ -2,6 +2,7 @@ package com.koracan.tea.ae;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 
 /** One stored AE resource (item or fluid) with its 64-bit stored count and craftable flag. */
@@ -49,6 +50,13 @@ public final class AeStoredResource {
         if (query == null || query.isEmpty()) return true;
         if (isItem()) return AeResourceViews.matchesItemQuery(item, query);
         if (isFluid()) return AeResourceViews.matchesFluidQuery(fluid, query);
+        return false;
+    }
+
+    public boolean matchesQueryCompiled(ItemQuery.Compiled query) {
+        if (query == null || query.isMatchAll()) return true;
+        if (isItem()) return AeResourceViews.matchesItemQueryCompiled(item, query);
+        if (isFluid()) return AeResourceViews.matchesFluidQueryCompiled(fluid, query);
         return false;
     }
 

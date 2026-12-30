@@ -48,12 +48,12 @@ public final class TransferService {
         ContainerAccess toAccess = to.handle.equals(from.handle) ? fromAccess : gateway.open(to.handle);
         List<SlotAccess> sources = selectSlots(fromAccess, from);
         List<SlotAccess> targets = selectSlots(toAccess, to);
-        final String query = itemQuery;
+        final ItemQuery.Compiled query = ItemQuery.compile(itemQuery);
         return moveSlots(sources, targets, new Predicate<ItemStackData>() {
 
             @Override
             public boolean test(ItemStackData stack) {
-                return ItemQuery.matches(stack, query);
+                return query.matches(stack);
             }
         }, maxCount, dryRun);
     }

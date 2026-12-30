@@ -107,4 +107,24 @@ public class ServerTickQueueTest {
         queue.detach();
         assertFalse(queue.isAttached());
     }
+
+    @Test
+    public void budgetDefersRemainingTasksToNextTick() {
+        final long[] now = new long[] { 0L };
+        ServerTickQueue queue = new ServerTickQueue(100L, () -> now[0]);
+        List<Integer> order = new ArrayList<>();
+        queue.submit(() -> {
+            order.add(1);
+            now[0] += 60L;
+        });
+        queue.submit(() -> {
+            order.add(2);
+            now[0] += 60L;
+        });
+        queue.submit(() -> order.add(3));
+        queue.runTick();
+        assertEquals(Arrays.asList(1, 2), order);
+        queue.runTick();
+        assertEquals(Arrays.asList(1, 2, 3), order);
+    }
 }

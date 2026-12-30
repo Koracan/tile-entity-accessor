@@ -866,4 +866,76 @@ public class CraftJobEngineApiTest {
             OreDictionaryLookup.install(null);
         }
     }
+
+    @Test
+    public void recipeFindUsesSeparatesInputMetasAndIncludesWildcardPatterns() throws Exception {
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
+            new RecipeDef(
+                "vanilla:meta0",
+                RecipeDef.KIND_VANILLA,
+                null,
+                Collections.singletonList(new Ingredient(new ItemPattern("item:x", 0), 1)),
+                Collections.singletonList(stack("item:out0", 0, 1)),
+                0),
+            new RecipeDef(
+                "vanilla:meta1",
+                RecipeDef.KIND_VANILLA,
+                null,
+                Collections.singletonList(new Ingredient(new ItemPattern("item:x", 1), 1)),
+                Collections.singletonList(stack("item:out1", 0, 1)),
+                0),
+            new RecipeDef(
+                "vanilla:wild",
+                RecipeDef.KIND_VANILLA,
+                null,
+                Collections.singletonList(new Ingredient(new ItemPattern("item:x", ItemPattern.WILDCARD_META), 1)),
+                Collections.singletonList(stack("item:out2", 0, 1)),
+                0));
+        Harness h = new Harness(catalog, new RecipePool(catalog, null));
+        JsonObject meta0 = new JsonObject();
+        meta0.addProperty("item", "item:x@0");
+        meta0.addProperty("direction", "uses");
+        JsonObject found0 = h.call("recipe.find", meta0);
+        assertEquals(
+            2,
+            found0.get("total")
+                .getAsInt());
+        assertEquals(
+            "vanilla:meta0",
+            found0.getAsJsonArray("recipes")
+                .get(0)
+                .getAsJsonObject()
+                .get("id")
+                .getAsString());
+        assertEquals(
+            "vanilla:wild",
+            found0.getAsJsonArray("recipes")
+                .get(1)
+                .getAsJsonObject()
+                .get("id")
+                .getAsString());
+
+        JsonObject meta1 = new JsonObject();
+        meta1.addProperty("item", "item:x@1");
+        meta1.addProperty("direction", "uses");
+        JsonObject found1 = h.call("recipe.find", meta1);
+        assertEquals(
+            2,
+            found1.get("total")
+                .getAsInt());
+        assertEquals(
+            "vanilla:meta1",
+            found1.getAsJsonArray("recipes")
+                .get(0)
+                .getAsJsonObject()
+                .get("id")
+                .getAsString());
+        assertEquals(
+            "vanilla:wild",
+            found1.getAsJsonArray("recipes")
+                .get(1)
+                .getAsJsonObject()
+                .get("id")
+                .getAsString());
+    }
 }
