@@ -25,6 +25,7 @@ const USAGE = [
   '    --search TEXT            Filter methods/types/concepts by text',
   '    --errors                 Also show the error code table',
   '  help <name>                Call help.get and print one method, type or concept',
+  '    --include-types          Also print referenced type definitions',
   '  call <method> [params]     Call any JSON-RPC method (params default {})',
   '                             params: inline JSON object, @file, or - for stdin',
   '  wait                       Call events.poll',
@@ -85,6 +86,10 @@ function parseArgs(argv) {
     }
     if (arg === '--errors') {
       flags.errors = true;
+      continue;
+    }
+    if (arg === '--include-types') {
+      flags['include-types'] = true;
       continue;
     }
     if (arg === '-' || !arg.startsWith('-')) {
@@ -409,6 +414,12 @@ function rejectHelpFlags(parsed) {
   }
 }
 
+function rejectIncludeTypes(parsed) {
+  if (parsed.flags['include-types']) {
+    throw new CliError('E_USAGE', '--include-types is only valid with help', null);
+  }
+}
+
 function formatField(field, indent) {
   let type = String(field.type || '');
   if (Array.isArray(field.enum) && field.enum.length > 0) {
@@ -481,20 +492,42 @@ function renderHelp(entry) {
   return JSON.stringify(entry, null, 2);
 }
 
+function normalizeList(data) {
+  const groups = (Array.isArray(data.groups) ? data.groups : []).map((group) => ({
+    id: Array.isArray(group) ? group[0] : String(group),
+    title: Array.isArray(group) && group[1] !== undefined && group[1] !== null ? String(group[1]) : '',
+  }));
+  const methods = (Array.isArray(data.methods) ? data.methods : []).map((method) => ({
+    name: Array.isArray(method) ? method[0] : String(method && method.name || ''),
+    group: Array.isArray(method) ? method[1] : String(method && method.group || ''),
+    brief: Array.isArray(method) && method[2] !== undefined && method[2] !== null ? String(method[2]) : '',
+  }));
+  const types = (Array.isArray(data.types) ? data.types : []).map((type) => Array.isArray(type)
+    ? { name: type[0], description: type[1] !== undefined && type[1] !== null ? String(type[1]) : '' }
+    : { name: String(type), description: '' });
+  const concepts = (Array.isArray(data.concepts) ? data.concepts : []).map((concept) => ({
+    id: Array.isArray(concept) ? concept[0] : String(concept),
+    title: Array.isArray(concept) && concept[1] !== undefined && concept[1] !== null ? String(concept[1]) : '',
+  }));
+  const errors = (Array.isArray(data.errors) ? data.errors : []).map((error) => ({
+    code: Array.isArray(error) ? error[0] : error && error.code,
+    name: Array.isArray(error) && error[1] !== undefined && error[1] !== null ? String(error[1]) : '',
+    description: Array.isArray(error) && error[2] !== undefined && error[2] !== null ? String(error[2]) : '',
+  }));
+  return { groups, methods, types, concepts, errors };
+}
+
 function renderList(data, flags) {
   const groupFilter = flags.group !== undefined ? String(flags.group) : null;
   const query = flags.search !== undefined ? String(flags.search).trim().toLowerCase() : '';
   const showErrors = Boolean(flags.errors);
   const matches = (text) => !query || String(text || '').toLowerCase().includes(query);
-  const groups = Array.isArray(data.groups) ? data.groups : [];
+  const { groups, methods: allMethods, types: allTypes, concepts: allConcepts, errors: allErrors } = normalizeList(data);
   const groupTitles = new Map(groups.map((group) => [group.id, group.title]));
-  const allTypes = data.types || [];
-  const allConcepts = data.concepts || [];
-  const allErrors = data.errors || [];
-  const methods = (data.methods || []).filter((method) => {
+  const methods = allMethods.filter((method) => {
     if (groupFilter && method.group !== groupFilter) return false;
     if (!query) return true;
-    return matches(method.name) || matches(method.brief) || matches(method.summary) || matches(method.group) ||
+    return matches(method.name) || matches(method.brief) || matches(method.group) ||
       matches(groupTitles.get(method.group) || '');
   });
   const types = groupFilter ? [] : allTypes.filter((type) =>
@@ -524,7 +557,7 @@ function renderList(data, flags) {
     lines.push('[' + group.id + '] ' + group.title);
     const width = Math.max(12, ...groupMethods.map((method) => method.name.length));
     for (const method of groupMethods) {
-      lines.push('  ' + method.name.padEnd(width) + '  ' + (method.brief || method.summary));
+      lines.push('  ' + method.name.padEnd(width) + '  ' + method.brief);
     }
   }
   if (!groupFilter) {
@@ -549,7 +582,7 @@ function renderList(data, flags) {
   if (showErrors) {
     lines.push('错误码:');
     for (const error of errors) {
-      lines.push('  ' + error.code + ' ' + error.name + ' — ' + error.description);
+      lines.push('  ' + error.code + ' ' + error.name + (error.description ? ' — ' + error.description : ''));
     }
   } else if (!query && allErrors.length > 0) {
     lines.push('错误码: ' + allErrors.length + ' 个（list --errors 查看）');
@@ -677,6 +710,7 @@ async function main(argv, secrets) {
     if (positionals.length > 1) throw new CliError('E_USAGE', 'info takes no arguments', null);
     rejectWaitFlags(parsed);
     rejectHelpFlags(parsed);
+    rejectIncludeTypes(parsed);
     method = 'session.info';
     params = {};
   } else if (command === 'call') {
@@ -684,14 +718,16 @@ async function main(argv, secrets) {
     if (positionals.length > 3) throw new CliError('E_USAGE', 'too many arguments for call', null);
     rejectWaitFlags(parsed);
     rejectHelpFlags(parsed);
+    rejectIncludeTypes(parsed);
     method = positionals[1];
     if (!method) throw new CliError('E_USAGE', 'call requires a non-empty method', null);
     params = await parseParams(positionals[2]);
   } else if (command === 'list') {
     if (positionals.length > 1) throw new CliError('E_USAGE', 'list takes no positional arguments', null);
     rejectWaitFlags(parsed);
+    rejectIncludeTypes(parsed);
     method = 'help.list';
-    params = {};
+    params = { details: true };
   } else if (command === 'help') {
     if (positionals.length !== 2 || !positionals[1]) {
       throw new CliError('E_USAGE', 'help requires <method|type|concept>', null);
@@ -702,9 +738,11 @@ async function main(argv, secrets) {
     }
     method = 'help.get';
     params = { name: positionals[1] };
+    if (flags['include-types']) params.includeTypes = true;
   } else {
     if (positionals.length > 1) throw new CliError('E_USAGE', 'wait takes no positional arguments', null);
     rejectHelpFlags(parsed);
+    rejectIncludeTypes(parsed);
     method = 'events.poll';
     params = buildWaitParams(parsed);
   }

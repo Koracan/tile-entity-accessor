@@ -42,6 +42,7 @@ node scripts/tea.mjs list --errors
 
 # 单项帮助（help.get）：方法、公共类型或概念主题
 node scripts/tea.mjs help transfer
+node scripts/tea.mjs help transfer --include-types
 node scripts/tea.mjs help Select
 node scripts/tea.mjs help select-rules
 
@@ -56,13 +57,14 @@ node scripts/tea.mjs wait --types machine.state,job.state --after 0 --timeout-ti
 node scripts/tea.mjs wait --types ae.craft.state --handles n-0123456789abcdef --after 12
 ```
 
-通用选项：`--url`、`--token`、`--cfg`、`--timeout-ms`（默认 180000，作用于连接和 RPC；`ae.craft.plan/order` 或长的 `wait` 可能需要调大）。`list` 选项：`--group ID`、`--search TEXT`、`--errors`；`list`/`help` 默认输出文本，加 `--json` 输出服务端原始结果。`wait` 选项：`--types a,b`、`--after SEQ`（省略时只等待新事件）、`--handles h1,h2`（逗号分隔或重复给出）、`--timeout-ticks N`（服务端等待 tick 数，0 表示不等待）、`--limit N`。
+通用选项：`--url`、`--token`、`--cfg`、`--timeout-ms`（默认 180000，作用于连接和 RPC；`ae.craft.plan/order` 或长的 `wait` 可能需要调大）。`list` 选项：`--group ID`、`--search TEXT`、`--errors`（CLI 以 `details:true` 调用 `help.list`，包含方法简述、类型与错误码描述）；`help` 选项：`--include-types`（以 `includeTypes:true` 调用 `help.get`，展开引用的公共类型定义；默认省略 `types`）；`list`/`help` 默认输出文本，加 `--json` 输出服务端原始结果。`wait` 选项：`--types a,b`、`--after SEQ`（省略时只等待新事件）、`--handles h1,h2`（逗号分隔或重复给出）、`--timeout-ticks N`（服务端等待 tick 数，0 表示不等待）、`--limit N`。
 
 - 成功：结果 JSON 输出到 stdout，退出码 0。
 - 失败：stderr 输出一行 `{"code","message","data"}` JSON，退出码非 0（RPC 错误退出码 1）。RPC 错误保留服务端的数值 `code`、`message` 和 `data`（没有时为 `null`）；本地错误使用字符串 code：`E_USAGE`、`E_CONFIG`、`E_CONNECT`、`E_TIMEOUT`。
 - **先查再调**：不记得能力先 `list`；不确定参数、返回、限制或错误码先 `help <方法名|类型名|概念id>`，不要猜参数形状或字段名。`help` 会给出参数、返回、说明、错误码、引用类型与相关概念索引。
 - `call` 不绑定方法列表：直接把方法名和 JSON 参数传给 `call`。
-- `list` 只给一行摘要（`--group`/`--search` 可过滤，`--errors` 附错误码表）；详细内容一律用 `help`。
+- `list` 只给简要能力索引（每个方法一行简述，`--group`/`--search` 可过滤，`--errors` 附错误码表）；`help` 默认省略引用类型定义，需要字段定义时加 `--include-types`；概念正文用 `help <概念id>`。
+- 协议 v6 默认返回精简结果（详见 `help compact-results`）：物品/流体使用紧凑 token（如 `item@meta*count!nbtDigest`、`~fluid*amount`），显示名集中在响应级 `names` 字典或 AE 存储条目内联名称（`|名称`）；`inspect` 只列占用槽位并用 `empty` 区间压缩空槽；`recipe.find/get/pool.list`、`craft.plan`、`ae.network.get/resolve`、`ae.storage.list`、`ae.providers.list`、`ae.part.list`、`help.list` 均按 v6 精简形状返回，不要按旧字段猜测。
 
 ## 工作流
 
@@ -123,8 +125,8 @@ node scripts/tea.mjs wait --types ae.craft.state --handles n-0123456789abcdef --
 
 ## 参考
 
-- **能力清单**：`node scripts/tea.mjs list`（服务端 `help.list`）；可按 `--group`/`--search` 过滤，`--errors` 附错误码表。
-- **单项说明**：`node scripts/tea.mjs help <方法名|类型名|概念id>`（服务端 `help.get`）；方法返回参数、返回形状、说明、错误码、引用类型与相关概念，类型返回字段定义，概念返回规则正文。
+- **能力清单**：`node scripts/tea.mjs list`（服务端 `help.list`，CLI 传 `details:true`）；可按 `--group`/`--search` 过滤，`--errors` 附错误码表（含描述）。直接 `call help.list` 默认不带描述，需要时传 `{"details":true}`。
+- **单项说明**：`node scripts/tea.mjs help <方法名|类型名|概念id>`（服务端 `help.get`）；方法返回参数、返回形状、说明、错误码与相关概念，类型返回字段定义，概念返回规则正文；默认省略引用的公共类型定义，加 `--include-types`（服务端 `includeTypes:true`）展开。
 - **规则与边界概念**：`help select-rules`、`help item-queries`、`help recipe-crafting`、`help ae-resources`、`help events`、`help chat`、`help boundaries` 等。
 - 需要原始 JSON 时给 `list`/`help` 加 `--json`，或直接 `call help.list` / `call help.get`。
 - 若本地 skill 与服务端 `info` 返回的 `protocolVersion` 不一致，以服务端版本为准并报告不匹配。

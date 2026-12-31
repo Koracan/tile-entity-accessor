@@ -30,26 +30,210 @@ function fail(msg) {
 function check(cond, msg) { if (!cond) fail(msg); }
 function nearPos(r, p) { return r && r.pos && r.pos.x === p[0] && r.pos.y === p[1] && r.pos.z === p[2]; }
 
-function findPlankRecipe(result) {
-  return (result.recipes || []).find((r) =>
-    r.kind === 'vanilla' &&
-    r.outputs.some((o) => o.item === 'minecraft:planks' && (o.meta || 0) === 0) &&
-    r.inputs.length === 1 &&
-    r.inputs[0].count === 1 &&
-    r.inputs[0].options.length === 1 &&
-    r.inputs[0].options[0].item === 'minecraft:log' &&
-    (r.inputs[0].options[0].meta || 0) === 0);
+const SIDES = new Set(['', 'down', 'up', 'north', 'south', 'east', 'west']);
+function checkSide(side, label) {
+  check(typeof side === 'string' && SIDES.has(side), 'bad ' + label + ' side ' + JSON.stringify(side));
 }
-function isPlanksOption(o) {
-  return o.ore === 'plankWood' || (o.item === 'minecraft:planks' && (o.meta === -1 || (o.meta || 0) === 0));
+function splitTokenSuffix(token) {
+  check(typeof token === 'string' && token.length > 0, 'bad stack token ' + JSON.stringify(token));
+  let body = token;
+  let name = null;
+  const bar = body.indexOf('|');
+  if (bar !== -1) {
+    name = body.slice(bar + 1);
+    check(name.length > 0, 'empty inline name in token ' + JSON.stringify(token));
+    body = body.slice(0, bar);
+  }
+  let chance = null;
+  const q = body.indexOf('?');
+  if (q !== -1) {
+    const rawChance = body.slice(q + 1);
+    check(/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(rawChance), 'bad chance in token ' + JSON.stringify(token));
+    chance = Number(rawChance);
+    check(Number.isFinite(chance) && chance >= 0 && chance < 1, 'bad chance in token ' + JSON.stringify(token));
+    body = body.slice(0, q);
+  }
+  let craftable = false;
+  if (body.endsWith('+')) {
+    craftable = true;
+    body = body.slice(0, -1);
+  }
+  return { body, craftable, name, chance };
+}
+function parseItemToken(token) {
+  const { body: rawBody, craftable, name, chance } = splitTokenSuffix(token);
+  let body = rawBody;
+  check(body.length > 0 && !body.startsWith('~'), 'bad item token ' + JSON.stringify(token));
+  let digest = '';
+  const bang = body.indexOf('!');
+  if (bang !== -1) {
+    digest = body.slice(bang + 1);
+    body = body.slice(0, bang);
+    check(digest.length > 0 && digest.indexOf('!') === -1, 'bad digest in token ' + JSON.stringify(token));
+  }
+  let count = 1;
+  const star = body.indexOf('*');
+  if (star !== -1) {
+    const raw = body.slice(star + 1);
+    check(/^\d+$/.test(raw), 'bad count in token ' + JSON.stringify(token));
+    count = Number(raw);
+    body = body.slice(0, star);
+  }
+  let meta = 0;
+  const at = body.indexOf('@');
+  if (at !== -1) {
+    const raw = body.slice(at + 1);
+    check(/^-?\d+$/.test(raw), 'bad meta in token ' + JSON.stringify(token));
+    meta = Number(raw);
+    body = body.slice(0, at);
+  }
+  check(body.length > 0 && body.indexOf('*') === -1 && body.indexOf('@') === -1 && body.indexOf('!') === -1,
+    'bad item token ' + JSON.stringify(token));
+  return { raw: token, item: body, meta, count, digest, craftable, name, chance };
+}
+function parseFluidToken(token) {
+  const { body, craftable, name, chance } = splitTokenSuffix(token);
+  check(body.startsWith('~'), 'bad fluid token ' + JSON.stringify(token));
+  const star = body.lastIndexOf('*');
+  check(star > 1, 'bad fluid token ' + JSON.stringify(token));
+  const fluid = body.slice(1, star);
+  const rawAmount = body.slice(star + 1);
+  check(fluid.length > 0 && fluid.indexOf('*') === -1 && /^\d+$/.test(rawAmount), 'bad fluid token ' + JSON.stringify(token));
+  return { raw: token, fluid, amount: Number(rawAmount), craftable, name, chance };
+}
+function itemIdentity(value) {
+  const t = typeof value === 'string' ? parseItemToken(value) : value;
+  return t.item + (t.meta !== 0 ? '@' + t.meta : '');
+}
+function recipeParts(view) {
+  check(Array.isArray(view) && (view.length === 3 || view.length === 4), 'bad recipe view ' + JSON.stringify(view));
+  const [id, inputs, outputs, meta] = view;
+  check(typeof id === 'string' && id.length > 0, 'bad recipe id ' + JSON.stringify(id));
+  check(Array.isArray(inputs) && Array.isArray(outputs), 'bad recipe inputs/outputs for ' + id);
+  if (view.length === 4) {
+    check(meta !== null && typeof meta === 'object' && !Array.isArray(meta) && Object.keys(meta).length > 0,
+      'bad recipe meta for ' + id + ': ' + JSON.stringify(meta));
+  }
+  return { id, inputs, outputs, meta: meta || {} };
+}
+function recipeKind(id) {
+  return id.startsWith('vanilla:') ? 'vanilla' : id.startsWith('gt:') ? 'gt' : 'other';
+}
+function normalizeIngredient(input) {
+  if (typeof input === 'string') return { count: 1, options: [input], consumed: true };
+  check(Array.isArray(input) && (input.length === 2 || input.length === 3), 'bad ingredient ' + JSON.stringify(input));
+  const count = input[0];
+  check(Number.isInteger(count) && count > 0, 'bad ingredient count ' + JSON.stringify(input));
+  const rawOptions = input[1];
+  const options = typeof rawOptions === 'string' ? [rawOptions] : rawOptions;
+  check(Array.isArray(options) && options.length >= 1 && options.every((o) => typeof o === 'string'),
+    'bad ingredient options ' + JSON.stringify(input));
+  let consumed = true;
+  if (input.length === 3) {
+    check(input[2] === 0, 'bad ingredient consumed marker ' + JSON.stringify(input));
+    consumed = false;
+  }
+  return { count, options, consumed };
+}
+function parseOptionToken(option) {
+  check(typeof option === 'string' && option.length > 0, 'bad option token ' + JSON.stringify(option));
+  if (option.startsWith('#')) {
+    check(option.length > 1, 'bad ore option token ' + JSON.stringify(option));
+    return { ore: option.slice(1) };
+  }
+  return parseItemToken(option);
+}
+function findPlankRecipe(result) {
+  for (const view of result.recipes || []) {
+    const recipe = recipeParts(view);
+    if (recipeKind(recipe.id) !== 'vanilla') continue;
+    if (!recipe.outputs.some((token) => {
+      const output = parseItemToken(token);
+      return output.item === 'minecraft:planks' && output.meta === 0;
+    })) continue;
+    if (recipe.inputs.length !== 1) continue;
+    const input = normalizeIngredient(recipe.inputs[0]);
+    if (input.count !== 1 || !input.consumed || input.options.length !== 1) continue;
+    const option = parseOptionToken(input.options[0]);
+    if (option.ore === undefined && option.item === 'minecraft:log' && option.meta === 0) return recipe;
+  }
+  return null;
+}
+function isPlanksOption(token) {
+  const option = parseOptionToken(token);
+  return option.ore === 'plankWood' ||
+    (option.item === 'minecraft:planks' && (option.meta === -1 || option.meta === 0));
 }
 function findStickRecipe(result) {
-  return (result.recipes || []).find((r) =>
-    r.kind === 'vanilla' &&
-    r.outputs.some((o) => o.item === 'minecraft:stick' && o.count >= 2) &&
-    r.inputs.length >= 1 &&
-    r.inputs.reduce((n, i) => n + i.count, 0) <= 2 &&
-    r.inputs.every((i) => i.options.some(isPlanksOption)));
+  for (const view of result.recipes || []) {
+    const recipe = recipeParts(view);
+    if (recipeKind(recipe.id) !== 'vanilla') continue;
+    if (!recipe.outputs.some((token) => {
+      const output = parseItemToken(token);
+      return output.item === 'minecraft:stick' && output.count >= 2;
+    })) continue;
+    if (recipe.inputs.length < 1) continue;
+    const inputs = recipe.inputs.map(normalizeIngredient);
+    if (inputs.reduce((n, input) => n + input.count, 0) > 2) continue;
+    if (inputs.every((input) => input.options.some(isPlanksOption))) return recipe;
+  }
+  return null;
+}
+function parseNetworkPage(res) {
+  check(res && typeof res === 'object', 'bad ae.network.get response');
+  const network = res.network;
+  check(network && typeof network === 'object', 'ae.network.get missing network');
+  check(typeof network.h === 'string' && network.h.length > 0, 'bad network.h ' + JSON.stringify(network.h));
+  check(typeof network.p === 'boolean', 'bad network.p ' + JSON.stringify(network.p));
+  check(Array.isArray(network.e) && network.e.length === 4 && network.e.every((v) => typeof v === 'number'),
+    'bad network.e ' + JSON.stringify(network.e));
+  check(Array.isArray(network.c) && network.c.length === 3 && network.c.every((v) => Number.isInteger(v)),
+    'bad network.c ' + JSON.stringify(network.c));
+  if (res.dim !== undefined) check(Number.isInteger(res.dim), 'bad network dim ' + JSON.stringify(res.dim));
+  check(Array.isArray(res.types) && res.types.every((t) => Array.isArray(t) && t.length === 2 &&
+    typeof t[0] === 'string' && typeof t[1] === 'string'), 'bad network types palette ' + JSON.stringify(res.types));
+  check(Array.isArray(res.nodes), 'bad network nodes ' + JSON.stringify(res.nodes));
+  check(typeof res.truncated === 'boolean', 'bad network truncated ' + JSON.stringify(res.truncated));
+  return res;
+}
+function networkPos(page, pos) {
+  check(Array.isArray(pos), 'bad network pos ' + JSON.stringify(pos));
+  if (page.dim !== undefined) {
+    check(pos.length === 3 && pos.every((v) => Number.isInteger(v)), 'bad compact pos ' + JSON.stringify(pos));
+    return { dim: page.dim, x: pos[0], y: pos[1], z: pos[2] };
+  }
+  check(pos.length === 4 && pos.every((v) => Number.isInteger(v)), 'bad full pos ' + JSON.stringify(pos));
+  return { dim: pos[0], x: pos[1], y: pos[2], z: pos[3] };
+}
+function parseNetworkNode(page, tuple) {
+  check(Array.isArray(tuple) && tuple.length === 7, 'bad node tuple ' + JSON.stringify(tuple));
+  const [handle, pos, typeIndex, side, flags, status, links] = tuple;
+  check(typeof handle === 'string' && handle.length > 0, 'bad node handle ' + JSON.stringify(handle));
+  const parsedPos = networkPos(page, pos);
+  check(Number.isInteger(typeIndex) && typeIndex >= 0 && typeIndex < page.types.length,
+    'bad node typeIndex ' + JSON.stringify(tuple));
+  const [type, name] = page.types[typeIndex];
+  checkSide(side, 'node');
+  check(typeof flags === 'string', 'bad node flags ' + JSON.stringify(flags));
+  check(typeof status === 'string' && /^(?:|x|m|xm)$/.test(status), 'bad node status ' + JSON.stringify(status));
+  check(Array.isArray(links), 'bad node links ' + JSON.stringify(links));
+  const parsedLinks = links.map((link) => {
+    check(Array.isArray(link) && (link.length === 3 || link.length === 4), 'bad link tuple ' + JSON.stringify(link));
+    const target = link[0];
+    if (Array.isArray(target)) {
+      check(target.length === 2 && typeof target[0] === 'string' && target[0].length > 0,
+        'bad link stub ref ' + JSON.stringify(target));
+      networkPos(page, target[1]);
+    } else {
+      check(Number.isInteger(target) && target >= 0 && target < page.nodes.length,
+        'bad link target index ' + JSON.stringify(link));
+    }
+    checkSide(link[1], 'link');
+    check(typeof link[2] === 'boolean', 'bad link inScope ' + JSON.stringify(link));
+    if (link.length === 4) check(Number.isInteger(link[3]), 'bad link channels ' + JSON.stringify(link));
+    return { target, side: link[1], inScope: link[2], channels: link.length === 4 ? link[3] : null };
+  });
+  return { handle, pos: parsedPos, typeIndex, type, name, side, flags, status, links: parsedLinks };
 }
 
 async function main() {
@@ -75,12 +259,13 @@ async function main() {
   const inspectSum = async (handle, item) => {
     const inv = await call('inspect', { handle });
     return (inv.slots || []).map((s) => s.item).filter(Boolean)
-      .filter((i) => i.item === item).reduce((a, i) => a + i.count, 0);
+      .map(parseItemToken)
+      .filter((t) => t.item === item).reduce((a, t) => a + t.count, 0);
   };
   const fluidAmount = async (handle) => {
     const inv = await call('inspect', { handle });
     const port = (inv.fluidPorts || [])[0];
-    return port && port.fluid ? port.fluid.amount : 0;
+    return port && port.fluid ? parseFluidToken(port.fluid).amount : 0;
   };
   const findTankHandle = async (pos) => {
     const s = await call('search', { kind: 'any', limit: 500 });
@@ -90,14 +275,15 @@ async function main() {
   };
   const networkWater = async (net) => {
     const l = await call('ae.storage.list', { handle: net, channel: 'fluid', limit: 100 });
-    const w = (l.resources || []).find((r) => r.fluid === 'water');
+    check(Array.isArray(l.fluids), 'ae.storage.list missing fluids array');
+    const w = l.fluids.map(parseFluidToken).find((t) => t.fluid === 'water');
     return w ? w.amount : 0;
   };
 
   try {
     const info = await call('session.info', {});
     log('session.info ' + JSON.stringify(info));
-    check(info.protocolVersion === 5, 'bad protocolVersion ' + info.protocolVersion);
+    check(info.protocolVersion === 6, 'bad protocolVersion ' + info.protocolVersion);
 
     // =====================================================================
     // Chat bridge v3: /tea debug chat -> chat.next/ack/send
@@ -203,13 +389,16 @@ async function main() {
       }, 5000, 100, 'oven finish after fast-forward');
     }
     log('oven finished, sawRunning=' + sawRunning);
+    const ovenOutputs = (ov.slots || []).filter((s) => s.role === 'output' && s.item).map((s) => parseItemToken(s.item));
+    check(ovenOutputs.length > 0, 'oven finished without an output item: ' + JSON.stringify(ov.slots));
 
     tr = await call('transfer', { from: { handle: ovenHandle, role: 'output' }, to: { handle: chestA.handle, role: 'all' } });
     log('transfer oven->chest: ' + JSON.stringify(tr));
     check(tr.moved >= 1, 'expected coke moved to chest');
     let ch = await call('inspect', { handle: chestA.handle });
-    const cokeStack = ch.slots.map((s) => s.item).filter(Boolean).find((i) => /coke/i.test(i.display || ''));
-    check(cokeStack, 'no coke found in chest after transfer');
+    const ovenOutputIds = new Set(ovenOutputs.map(itemIdentity));
+    const cokeStack = (ch.slots || []).map((s) => parseItemToken(s.item)).find((t) => ovenOutputIds.has(itemIdentity(t)));
+    check(cokeStack, 'no coke found in chest after transfer: ' + JSON.stringify(ch.slots));
 
     tr = await call('transfer', { from: { handle: chestA.handle, role: 'all' }, to: { handle: ovenHandle, role: 'input' }, item: 'minecraft:coal', count: 1 });
     log('transfer coal 1 back into oven: ' + JSON.stringify(tr));
@@ -225,7 +414,7 @@ async function main() {
     const plankOre = (oreResolve.candidates || []).find((c) => c.match === 'ore' && Array.isArray(c.ores) && c.ores.includes('plankWood'));
     check(plankOre, 'items.resolve ore query failed: ' + JSON.stringify(oreResolve).slice(0, 500));
     const sticksByOre = await call('recipe.find', { item: 'plankWood', direction: 'uses', limit: 200 });
-    check((sticksByOre.recipes || []).some((r) => r.id === sticksRecipe.id), 'recipe.find uses by ore name did not find stick recipe');
+    check((sticksByOre.recipes || []).some((r) => recipeParts(r).id === sticksRecipe.id), 'recipe.find uses by ore name did not find stick recipe');
     log('favorite recipes: ' + planksRecipe.id + ', ' + sticksRecipe.id);
     const add1 = await call('recipe.pool.add', { recipeId: planksRecipe.id });
     const add2 = await call('recipe.pool.add', { recipeId: sticksRecipe.id });
@@ -233,6 +422,20 @@ async function main() {
     const plan = await call('craft.plan', { item: 'minecraft:stick', count: 4 });
     log('craft.plan feasible=' + plan.feasible + ' steps=' + (plan.steps || []).length);
     check(plan.feasible, 'craft plan not feasible: ' + JSON.stringify(plan.missing));
+    const planItem = parseItemToken(plan.item);
+    check(planItem.item === 'minecraft:stick' && planItem.count === 4, 'craft.plan item token mismatch: ' + JSON.stringify(plan.item));
+    check(plan.count === 4, 'craft.plan count mismatch: ' + JSON.stringify(plan.count));
+    check(plan.missing === undefined, 'feasible craft.plan should omit missing: ' + JSON.stringify(plan.missing));
+    check(Array.isArray(plan.steps) && plan.steps.length > 0, 'craft.plan steps missing: ' + JSON.stringify(plan.steps));
+    for (const step of plan.steps) {
+      check(Array.isArray(step) && (step.length === 4 || step.length === 5), 'bad craft.plan step ' + JSON.stringify(step));
+      check(typeof step[0] === 'string' && step[0].length > 0, 'bad craft.plan step recipe id ' + JSON.stringify(step));
+      check(Number.isInteger(step[1]) && step[1] > 0, 'bad craft.plan step crafts ' + JSON.stringify(step));
+      check(Array.isArray(step[2]) && Array.isArray(step[3]), 'bad craft.plan step stacks ' + JSON.stringify(step));
+      step[2].forEach(parseItemToken);
+      step[3].forEach(parseItemToken);
+      if (step.length === 5) check(Number.isInteger(step[4]) && step[4] !== 0, 'bad craft.plan step duration ' + JSON.stringify(step));
+    }
     const order = await call('craft.order', { item: 'minecraft:stick', count: 4, to: { handle: chestB.handle } });
     await waitForAsync(async () => {
       const jobStatus = await call('job.status', { jobId: order.jobId });
@@ -262,21 +465,22 @@ async function main() {
     log('ae.list summary ' + JSON.stringify(netSummary));
 
     // --- topology: paging, scoped local view with boundary links, resolve ---
-    const page1 = await call('ae.network.get', { handle: net, limit: 3 });
+    const page1 = parseNetworkPage(await call('ae.network.get', { handle: net, limit: 3 }));
     check(Array.isArray(page1.nodes) && page1.nodes.length === 3, 'expected 3 nodes on first page');
     check(page1.truncated === true && page1.nextCursor, 'expected truncated page 1');
-    check(page1.network.counts.total >= 8, 'unexpected total node count ' + JSON.stringify(page1.network.counts));
+    check(page1.network.c[0] >= 8, 'unexpected total node count ' + JSON.stringify(page1.network.c));
+    const totalNodes = page1.network.c[0];
     const seenHandles = new Set();
     let cursor = null;
     let pageCount = 0;
     for (;;) {
       const page = cursor
-        ? await call('ae.network.get', { handle: net, limit: 3, cursor })
+        ? parseNetworkPage(await call('ae.network.get', { handle: net, limit: 3, cursor }))
         : page1;
-      for (const n of page.nodes) {
+      for (const tuple of page.nodes) {
+        const n = parseNetworkNode(page, tuple);
         check(!seenHandles.has(n.handle), 'duplicate node across pages ' + n.handle);
         seenHandles.add(n.handle);
-        check(n.pos && typeof n.lastRecheck !== 'string', 'bad node shape');
       }
       pageCount++;
       if (!page.nextCursor) {
@@ -286,39 +490,59 @@ async function main() {
       cursor = page.nextCursor;
       check(pageCount < 20, 'too many pages, cursor loop?');
     }
-    check(seenHandles.size === page1.network.counts.total, 'paged nodes ' + seenHandles.size + ' != total ' + page1.network.counts.total);
+    check(seenHandles.size === totalNodes, 'paged nodes ' + seenHandles.size + ' != total ' + totalNodes);
 
     const boxScope = { box: { dim: 0, min: [40, 41, 40], max: [40, 41, 40] } };
-    const scoped = await call('ae.network.get', { handle: net, scope: boxScope, limit: 50 });
+    const scoped = parseNetworkPage(await call('ae.network.get', { handle: net, scope: boxScope, limit: 50 }));
     check(scoped.nodes.length >= 1, 'box scope returned no nodes');
-    for (const n of scoped.nodes) {
-      check(n.pos.x === 40 && n.pos.y === 41 && n.pos.z === 40, 'node outside box scope: ' + JSON.stringify(n.pos));
+    const scopedNodes = scoped.nodes.map((tuple) => parseNetworkNode(scoped, tuple));
+    for (const n of scopedNodes) {
+      check(n.pos.dim === 0 && n.pos.x === 40 && n.pos.y === 41 && n.pos.z === 40, 'node outside box scope: ' + JSON.stringify(n.pos));
     }
-    const boundaryLinks = scoped.nodes.flatMap((n) => n.links || []).filter((l) => l.inScope === false);
+    const boundaryLinks = scopedNodes.flatMap((n) => n.links).filter((l) => l.inScope === false);
     check(boundaryLinks.length > 0, 'expected boundary link stubs outside box scope');
 
-    const aroundScope = await call('ae.network.get', {
+    const aroundScope = parseNetworkPage(await call('ae.network.get', {
       handle: net,
       scope: { around: { pos: posParam([40, 41, 40]), radius: 0 } },
       limit: 100
-    });
-    check(aroundScope.nodes.length >= 1 && aroundScope.nodes.length < page1.network.counts.total, 'around radius 0 should be a strict local subset');
-    for (const n of aroundScope.nodes) {
-      check(n.pos.x === 40 && n.pos.y === 41 && n.pos.z === 40, 'node outside radius 0: ' + JSON.stringify(n.pos));
+    }));
+    const aroundNodes = aroundScope.nodes.map((tuple) => parseNetworkNode(aroundScope, tuple));
+    check(aroundNodes.length >= 1 && aroundNodes.length < totalNodes, 'around radius 0 should be a strict local subset');
+    for (const n of aroundNodes) {
+      check(n.pos.dim === 0 && n.pos.x === 40 && n.pos.y === 41 && n.pos.z === 40, 'node outside radius 0: ' + JSON.stringify(n.pos));
     }
-    const ifaceFiltered = await call('ae.network.get', { handle: net, filter: { name: 'Interface' }, limit: 50 });
-    check(ifaceFiltered.nodes.length >= 1 && ifaceFiltered.nodes.every((n) => (n.name || '').toLowerCase().includes('interface')), 'name filter failed');
+    const ifaceFiltered = parseNetworkPage(await call('ae.network.get', { handle: net, filter: { name: 'Interface' }, limit: 50 }));
+    const ifaceNodes = ifaceFiltered.nodes.map((tuple) => parseNetworkNode(ifaceFiltered, tuple));
+    check(ifaceNodes.length >= 1 && ifaceNodes.every((n) => (n.name || '').toLowerCase().includes('interface')), 'name filter failed');
     const resolved = await call('ae.network.resolve', { pos: posParam([40, 41, 40]) });
-    check(resolved.handle === net && (resolved.nodes || []).length >= 1, 'ae.network.resolve mismatch');
+    check(resolved.handle === net, 'ae.network.resolve handle mismatch: ' + JSON.stringify(resolved.handle));
+    if (resolved.dim !== undefined) check(Number.isInteger(resolved.dim), 'bad resolve dim ' + JSON.stringify(resolved.dim));
+    check(Array.isArray(resolved.types) && resolved.types.every((t) => Array.isArray(t) && t.length === 2 &&
+      typeof t[0] === 'string' && typeof t[1] === 'string'), 'bad resolve types ' + JSON.stringify(resolved.types));
+    check(Array.isArray(resolved.nodes) && resolved.nodes.length >= 1, 'ae.network.resolve mismatch');
+    for (const tuple of resolved.nodes) {
+      check(Array.isArray(tuple) && tuple.length === 4, 'bad resolved node tuple ' + JSON.stringify(tuple));
+      check(typeof tuple[0] === 'string' && tuple[0].length > 0, 'bad resolved node handle ' + JSON.stringify(tuple));
+      const pos = networkPos(resolved, tuple[1]);
+      check(pos.dim === 0 && pos.x === 40 && pos.y === 41 && pos.z === 40, 'resolved node pos mismatch: ' + JSON.stringify(tuple[1]));
+      check(Number.isInteger(tuple[2]) && tuple[2] >= 0 && tuple[2] < resolved.types.length, 'bad resolved typeIndex ' + JSON.stringify(tuple));
+      checkSide(tuple[3], 'resolved node');
+    }
     log('topology scoping/paging/resolve OK');
 
     // --- storage read ---
     let storageAll = await call('ae.storage.list', { handle: net, channel: 'all', limit: 100 });
-    const coalRes = storageAll.resources.find((r) => r.item === 'minecraft:coal');
-    const blankRes = storageAll.resources.find((r) => r.display === 'Blank Pattern');
+    check(Array.isArray(storageAll.items) && Array.isArray(storageAll.fluids), 'bad ae.storage.list shape: ' + JSON.stringify(storageAll));
+    check(Array.isArray(storageAll.totalTypes) && storageAll.totalTypes.length === 2 &&
+      storageAll.totalTypes.every((v) => Number.isInteger(v)), 'bad ae.storage.list totalTypes: ' + JSON.stringify(storageAll.totalTypes));
+    const storageItems = storageAll.items.map(parseItemToken);
+    const coalRes = storageItems.find((t) => t.item === 'minecraft:coal');
+    const blankRes = storageItems.find((t) => /blank\s*pattern|空白样板/i.test(t.name || '')) ||
+      storageItems.find((t) => t.count === 64 && /appliedenergistics2|appeng/i.test(t.item));
     check(coalRes && coalRes.count === 16, 'expected 16 coal in AE, got ' + JSON.stringify(coalRes));
     check(blankRes && blankRes.count === 64, 'expected 64 blank patterns in AE, got ' + JSON.stringify(blankRes));
-    const blankKey = { kind: 'item', item: blankRes.item, meta: blankRes.meta || 0 };
+    const blankKey = { kind: 'item', item: blankRes.item, meta: blankRes.meta };
     check((await call('ae.storage.get', { handle: net, resource: { kind: 'item', item: 'minecraft:coal' } })).stored === 16, 'storage.get coal mismatch');
     log('storage read OK');
 
@@ -382,10 +606,21 @@ async function main() {
 
     // --- patterns + AE crafting plan/order/status/list/cancel/events ---
     const providers = await call('ae.providers.list', { handle: net, limit: 100 });
-    const ifaceProvider = (providers.providers || []).find((p) => p.type === 'TileInterface' || p.patternSlots);
+    check(Array.isArray(providers.providers), 'bad ae.providers.list shape: ' + JSON.stringify(providers));
+    if (providers.dim !== undefined) check(Number.isInteger(providers.dim), 'bad providers dim ' + JSON.stringify(providers.dim));
+    for (const tuple of providers.providers) {
+      check(Array.isArray(tuple) && tuple.length === 7, 'bad provider tuple ' + JSON.stringify(tuple));
+      check(typeof tuple[0] === 'string' && tuple[0].length > 0, 'bad provider node ' + JSON.stringify(tuple));
+      networkPos(providers, tuple[1]);
+      checkSide(tuple[2], 'provider');
+      check(typeof tuple[3] === 'string' && typeof tuple[4] === 'string', 'bad provider type/name ' + JSON.stringify(tuple));
+      check(Number.isInteger(tuple[5]) && tuple[5] >= 0 && Number.isInteger(tuple[6]) && tuple[6] >= 0 && tuple[6] <= tuple[5],
+        'bad provider size/used ' + JSON.stringify(tuple));
+    }
+    const ifaceProvider = providers.providers.find((tuple) => tuple[3] === 'TileInterface');
     check(ifaceProvider, 'no interface pattern provider found: ' + JSON.stringify(providers));
-    check(ifaceProvider.patternSlots && ifaceProvider.patternSlots.size >= 9, 'unexpected pattern slot size');
-    const provider = ifaceProvider.node;
+    check(ifaceProvider[5] >= 9, 'unexpected pattern slot size: ' + JSON.stringify(ifaceProvider));
+    const provider = ifaceProvider[0];
     check((await call('ae.patterns.list', { handle: net })).patterns.length === 0, 'expected no patterns initially');
 
     const infeasibleBefore = await call('ae.craft.plan', { handle: net, resource: { kind: 'item', item: 'minecraft:planks', meta: 0 }, count: 4 });
@@ -479,16 +714,35 @@ async function main() {
     const infeasibleAfter = await call('ae.craft.plan', { handle: net, resource: { kind: 'item', item: 'minecraft:planks', meta: 0 }, count: 4 });
     check(infeasibleAfter.feasible === false, 'plan should be infeasible after removing pattern');
     const storageAfterRemove = await call('ae.storage.list', { handle: net, limit: 200 });
-    check(storageAfterRemove.resources.some((r) => r.kind === 'item' && r.nbtDigest), 'removed encoded pattern item not delivered to network storage');
+    check(Array.isArray(storageAfterRemove.items), 'bad ae.storage.list shape after remove: ' + JSON.stringify(storageAfterRemove));
+    check(storageAfterRemove.items.map(parseItemToken).some((t) => t.digest.length > 0),
+      'removed encoded pattern item not delivered to network storage');
     log('patterns add/list/query/remove OK');
 
     // --- part config list/get/update ---
     await cmd('/teadebug addpart 40 41 40 north level_emitter');
     const partList = await call('ae.part.list', { handle: net, limit: 200 });
-    log('part.list ' + JSON.stringify(partList.parts.map((p) => ({ node: p.node, type: p.type, side: p.side, caps: p.capabilities }))));
-    const ifacePart = partList.parts.find((p) => p.type === 'TileInterface' && p.capabilities.patternProvider);
-    const busPart = partList.parts.find((p) => p.capabilities.oreFilter && p.capabilities.priority && p.side === 'up');
-    const emitterPart = partList.parts.find((p) => p.capabilities.levelEmitter);
+    check(Array.isArray(partList.types) && partList.types.every((t) => Array.isArray(t) && t.length === 2 &&
+      typeof t[0] === 'string' && typeof t[1] === 'string'), 'bad part.list types: ' + JSON.stringify(partList.types));
+    check(Array.isArray(partList.parts), 'bad part.list parts: ' + JSON.stringify(partList));
+    if (partList.dim !== undefined) check(Number.isInteger(partList.dim), 'bad part.list dim ' + JSON.stringify(partList.dim));
+    const partEntries = partList.parts.map((tuple) => {
+      check(Array.isArray(tuple) && tuple.length === 5, 'bad part tuple ' + JSON.stringify(tuple));
+      const [node, pos, typeIndex, side, capabilities] = tuple;
+      check(typeof node === 'string' && node.length > 0, 'bad part node ' + JSON.stringify(tuple));
+      networkPos(partList, pos);
+      check(Number.isInteger(typeIndex) && typeIndex >= 0 && typeIndex < partList.types.length,
+        'bad part typeIndex ' + JSON.stringify(tuple));
+      checkSide(side, 'part');
+      check(Array.isArray(capabilities) && capabilities.every((c) => typeof c === 'string'),
+        'bad part capabilities ' + JSON.stringify(tuple));
+      const [type, name] = partList.types[typeIndex];
+      return { node, pos, typeIndex, side, capabilities, type, name };
+    });
+    log('part.list ' + JSON.stringify(partEntries.map((p) => ({ node: p.node, type: p.type, side: p.side, caps: p.capabilities }))));
+    const ifacePart = partEntries.find((p) => p.type === 'TileInterface' && p.capabilities.includes('patternProvider'));
+    const busPart = partEntries.find((p) => p.capabilities.includes('oreFilter') && p.capabilities.includes('priority') && p.side === 'up');
+    const emitterPart = partEntries.find((p) => p.capabilities.includes('levelEmitter'));
     check(ifacePart && busPart && emitterPart, 'expected configurable parts missing');
 
     const ifaceGet = await call('ae.part.get', { node: ifacePart.node });
