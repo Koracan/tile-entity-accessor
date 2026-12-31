@@ -34,7 +34,7 @@ public class SessionApiTest {
             result.get("modVersion")
                 .getAsString());
         assertEquals(
-            5,
+            6,
             result.get("protocolVersion")
                 .getAsInt());
         assertEquals(

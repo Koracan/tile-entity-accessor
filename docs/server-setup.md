@@ -60,7 +60,7 @@ server {
 Tile Entity Accessor control server listening on 127.0.0.1:25580
 ```
 
-协议版本为 **5**（`session.info` 返回 `protocolVersion: 5`）。
+协议版本为 **6**（`session.info` 返回 `protocolVersion: 6`）。
 
 ## 收藏配方池
 

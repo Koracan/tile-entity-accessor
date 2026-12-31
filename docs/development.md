@@ -16,7 +16,7 @@ scripts/gradle build           # spotlessCheck + test + reobfJar -> build/libs/t
 
 ## 协议契约
 
-`src/main/resources/com/koracan/tea/protocol.json` 是协议的唯一机器可读来源（当前 protocolVersion 5）。修改协议后运行 `node scripts/protocol.mjs` 重新生成 `docs/protocol.md`（不要手改生成文档）；`node scripts/protocol.mjs --check` 校验生成文档与契约一致。Agent 侧通过 `help.list` / `help.get` RPC（CLI `list` / `help`）按需查询该契约。
+`src/main/resources/com/koracan/tea/protocol.json` 是协议的唯一机器可读来源（当前 protocolVersion 6）。修改协议后运行 `node scripts/protocol.mjs` 重新生成 `docs/protocol.md`（不要手改生成文档）；`node scripts/protocol.mjs --check` 校验生成文档与契约一致。Agent 侧通过 `help.list` / `help.get` RPC（CLI `list` / `help`）按需查询该契约。
 
 ## 高效调试链路（不反复重启服务器）
 
