@@ -1,5 +1,6 @@
 package com.koracan.tea.ae.config;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -12,6 +13,7 @@ import com.koracan.tea.ae.AeTopologyNode;
 import com.koracan.tea.ae.AeViews;
 import com.koracan.tea.ae.ResourceStack;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.Pos;
 
 public final class AePartConfigViews {
 
@@ -19,26 +21,49 @@ public final class AePartConfigViews {
 
     public static JsonObject partList(PartListResponse response, ItemLookup lookup) {
         JsonObject out = new JsonObject();
+        List<AePartSummary> summaries = new ArrayList<AePartSummary>();
+        if (response.parts != null) {
+            for (AePartSummary summary : response.parts) {
+                if (summary != null && summary.identity != null) summaries.add(summary);
+            }
+        }
+        List<Pos> positions = new ArrayList<Pos>();
+        for (AePartSummary summary : summaries) {
+            positions.add(summary.identity.pos);
+        }
+        Integer sharedDim = AeViews.sharedDim(positions);
+        AeViews.TypePalette palette = new AeViews.TypePalette();
+        for (AePartSummary summary : summaries) {
+            palette.indexOf(summary.identity.type, summary.identity.name);
+        }
+        out.add("types", palette.toJson());
         JsonArray parts = new JsonArray();
-        for (AePartSummary summary : response.parts) {
-            parts.add(summaryJson(summary, lookup));
+        for (AePartSummary summary : summaries) {
+            AePartIdentity identity = summary.identity;
+            JsonArray tuple = new JsonArray();
+            tuple.add(new JsonPrimitive(identity.handle));
+            tuple.add(AeViews.compactPos(identity.pos, sharedDim));
+            tuple.add(new JsonPrimitive(palette.indexOf(identity.type, identity.name)));
+            tuple.add(new JsonPrimitive(AeViews.sideText(identity.side)));
+            tuple.add(capabilityNames(summary.capabilities));
+            parts.add(tuple);
         }
         out.add("parts", parts);
+        if (sharedDim != null) out.addProperty("dim", sharedDim.intValue());
         if (response.nextOffset != null) out.addProperty("nextCursor", String.valueOf(response.nextOffset));
         return out;
     }
 
-    private static JsonObject summaryJson(AePartSummary summary, ItemLookup lookup) {
-        AePartIdentity identity = summary.identity;
-        JsonObject o = new JsonObject();
-        o.addProperty("node", identity.handle);
-        o.add("pos", AeViews.pos(identity.pos));
-        String sideName = AeTopologyNode.sideName(identity.side);
-        if (sideName != null) o.addProperty("side", sideName);
-        o.addProperty("type", identity.type);
-        o.addProperty("name", identity.name);
-        o.add("capabilities", capabilitiesJson(summary.capabilities));
-        return o;
+    private static JsonArray capabilityNames(AePartCapabilities capabilities) {
+        JsonArray out = new JsonArray();
+        if (capabilities == null) return out;
+        if (capabilities.settings) out.add(new JsonPrimitive("settings"));
+        if (capabilities.priority) out.add(new JsonPrimitive("priority"));
+        if (capabilities.filter) out.add(new JsonPrimitive("filter"));
+        if (capabilities.oreFilter) out.add(new JsonPrimitive("oreFilter"));
+        if (capabilities.levelEmitter) out.add(new JsonPrimitive("levelEmitter"));
+        if (capabilities.patternProvider) out.add(new JsonPrimitive("patternProvider"));
+        return out;
     }
 
     public static JsonObject snapshot(AePartSnapshot snapshot, ItemLookup lookup) {

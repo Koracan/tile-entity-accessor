@@ -23,7 +23,10 @@ import com.koracan.tea.mc.NbtJson;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.model.ItemRegistryLookup;
 import com.koracan.tea.model.ItemStackData;
+import com.koracan.tea.model.OreDictionaryLookup;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcException;
@@ -42,6 +45,10 @@ public class AeStorageServiceTest {
         private final Map<String, RawRpcMethod> methods = new HashMap<String, RawRpcMethod>();
 
         StorageQueryAdapter(AeStorageSnapshot snapshot) {
+            this(snapshot, ItemLookup.empty());
+        }
+
+        StorageQueryAdapter(AeStorageSnapshot snapshot, ItemLookup lookup) {
             final Map<String, AeStorageSnapshot> snapshots = new HashMap<String, AeStorageSnapshot>();
             snapshots.put(HANDLE, snapshot);
             AeApi api = new AeApi(new AeNetworkReadAccess() {
@@ -72,7 +79,7 @@ public class AeStorageServiceTest {
                     }
                     return found;
                 }
-            }, ItemLookup.empty());
+            }, lookup);
             api.register(new com.koracan.tea.rpc.ApiRegistry() {
 
                 @Override
@@ -106,11 +113,27 @@ public class AeStorageServiceTest {
         return new StorageQueryAdapter(snapshot);
     }
 
-    private static AeStorageSnapshot fixture() {
+    private static StorageQueryAdapter serviceWith(AeStorageSnapshot snapshot, ItemLookup lookup) {
+        return new StorageQueryAdapter(snapshot, lookup);
+    }
+
+    private static NBTTagCompound charcoalTag() {
         NBTTagCompound tag = new NBTTagCompound();
         tag.setInteger("v", 1);
-        JsonObject nbt = NbtJson.toJson(tag);
-        String digest = NbtJson.digest(nbt);
+        return tag;
+    }
+
+    private static String charcoalDigest() {
+        return NbtJson.digest(NbtJson.toJson(charcoalTag()));
+    }
+
+    private static JsonObject charcoalNbt() {
+        return NbtJson.toJson(charcoalTag());
+    }
+
+    private static AeStorageSnapshot fixture() {
+        JsonObject nbt = charcoalNbt();
+        String digest = charcoalDigest();
         List<AeStoredResource> items = new ArrayList<AeStoredResource>();
         items.add(AeStoredResource.item(new ItemStackData("minecraft:coal", 0, 1, "Coal", null, ""), 30L, false));
         items.add(AeStoredResource.item(new ItemStackData("minecraft:coal", 2, 1, "Charcoal", nbt, digest), 7L, false));
@@ -122,98 +145,82 @@ public class AeStorageServiceTest {
         return new AeStorageSnapshot(items, fluids);
     }
 
-    private static List<String> resourceKeys(JsonObject response) {
+    private static List<String> tokens(JsonArray array) {
         List<String> out = new ArrayList<String>();
-        JsonArray resources = response.getAsJsonArray("resources");
-        for (int i = 0; i < resources.size(); i++) {
-            JsonObject r = resources.get(i)
-                .getAsJsonObject();
-            if ("item".equals(
-                r.get("kind")
-                    .getAsString())) {
-                out.add(
-                    r.get("item")
-                        .getAsString() + "@"
-                        + (r.has("meta") ? r.get("meta")
-                            .getAsInt() : 0));
-            } else {
-                out.add(
-                    "fluid:" + r.get("fluid")
-                        .getAsString());
+        for (int i = 0; i < array.size(); i++) {
+            out.add(
+                array.get(i)
+                    .getAsString());
+        }
+        return out;
+    }
+
+    private static void assertTokens(JsonArray array, String... expected) {
+        assertEquals(Arrays.asList(expected), tokens(array));
+    }
+
+    private static void assertIntArray(JsonArray actual, int... expected) {
+        assertEquals(expected.length, actual.size());
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(
+                expected[i],
+                actual.get(i)
+                    .getAsInt());
+        }
+    }
+
+    private static List<String> itemKeys(JsonObject response) {
+        List<String> out = new ArrayList<String>();
+        JsonArray items = response.getAsJsonArray("items");
+        for (int i = 0; i < items.size(); i++) {
+            String token = items.get(i)
+                .getAsString();
+            int end = token.length();
+            for (int j = 0; j < token.length(); j++) {
+                char ch = token.charAt(j);
+                if (ch == '*' || ch == '!' || ch == '+' || ch == '|') {
+                    end = j;
+                    break;
+                }
             }
+            out.add(token.substring(0, end));
+        }
+        return out;
+    }
+
+    private static List<String> fluidKeys(JsonObject response) {
+        List<String> out = new ArrayList<String>();
+        JsonArray fluids = response.getAsJsonArray("fluids");
+        for (int i = 0; i < fluids.size(); i++) {
+            String token = fluids.get(i)
+                .getAsString();
+            int star = token.indexOf('*');
+            String name = token.substring(1, star < 0 ? token.length() : star);
+            out.add("fluid:" + name);
         }
         return out;
     }
 
     @Test
-    public void defaultListSortsByChannelThenNameAndReportsTotals() {
+    public void defaultListSortsByChannelThenNameAndReportsCompactTokensAndTotals() {
         StorageQueryAdapter service = serviceWith(fixture());
         JsonObject result = service.list(json("{\"handle\":\"" + HANDLE + "\"}"));
         assertEquals(
             5,
             result.get("matched")
                 .getAsInt());
-        assertEquals(
-            3,
-            result.getAsJsonObject("totalTypes")
-                .get("item")
-                .getAsInt());
-        assertEquals(
-            2,
-            result.getAsJsonObject("totalTypes")
-                .get("fluid")
-                .getAsInt());
-        assertEquals(
-            Arrays.asList("minecraft:coal@0", "minecraft:coal@2", "minecraft:diamond@0", "fluid:lava", "fluid:water"),
-            resourceKeys(result));
+        assertIntArray(result.getAsJsonArray("totalTypes"), 3, 2);
+        assertTokens(
+            result.getAsJsonArray("items"),
+            "minecraft:coal*30|Coal",
+            "minecraft:coal@2*7!" + charcoalDigest() + "|Charcoal",
+            "minecraft:diamond*5+|Diamond");
+        assertTokens(result.getAsJsonArray("fluids"), "~lava*2000+|Lava", "~water*1500|Water");
+        assertEquals(Arrays.asList("minecraft:coal", "minecraft:coal@2", "minecraft:diamond"), itemKeys(result));
+        assertEquals(Arrays.asList("fluid:lava", "fluid:water"), fluidKeys(result));
         assertFalse(result.has("nextCursor"));
-
-        JsonArray resources = result.getAsJsonArray("resources");
-        JsonObject coal = resources.get(0)
-            .getAsJsonObject();
-        assertEquals(
-            30L,
-            coal.get("count")
-                .getAsLong());
-        assertEquals(
-            "Coal",
-            coal.get("display")
-                .getAsString());
-        assertFalse(coal.has("craftable"));
-        assertFalse(coal.has("nbtDigest"));
-
-        JsonObject charcoal = resources.get(1)
-            .getAsJsonObject();
-        assertEquals(
-            2,
-            charcoal.get("meta")
-                .getAsInt());
-        assertEquals(
-            7L,
-            charcoal.get("count")
-                .getAsLong());
-        assertTrue(charcoal.has("nbtDigest"));
-        assertFalse(charcoal.has("nbt"));
-
-        JsonObject diamond = resources.get(2)
-            .getAsJsonObject();
-        assertTrue(
-            diamond.get("craftable")
-                .getAsBoolean());
-
-        JsonObject lava = resources.get(3)
-            .getAsJsonObject();
-        assertEquals(
-            "fluid",
-            lava.get("kind")
-                .getAsString());
-        assertEquals(
-            2000L,
-            lava.get("amount")
-                .getAsLong());
-        assertTrue(
-            lava.get("craftable")
-                .getAsBoolean());
+        assertFalse(result.has("nbt"));
+        assertFalse(result.has("resources"));
     }
 
     @Test
@@ -224,38 +231,42 @@ public class AeStorageServiceTest {
             3,
             items.get("matched")
                 .getAsInt());
-        assertEquals(Arrays.asList("minecraft:coal@0", "minecraft:coal@2", "minecraft:diamond@0"), resourceKeys(items));
+        assertEquals(Arrays.asList("minecraft:coal", "minecraft:coal@2", "minecraft:diamond"), itemKeys(items));
         assertEquals(
-            2,
-            items.getAsJsonObject("totalTypes")
-                .get("fluid")
-                .getAsInt());
+            0,
+            items.getAsJsonArray("fluids")
+                .size());
+        assertIntArray(items.getAsJsonArray("totalTypes"), 3, 2);
 
         JsonObject fluids = service.list(json("{\"handle\":\"" + HANDLE + "\",\"channel\":\"fluid\"}"));
         assertEquals(
             2,
             fluids.get("matched")
                 .getAsInt());
-        assertEquals(Arrays.asList("fluid:lava", "fluid:water"), resourceKeys(fluids));
+        assertEquals(
+            0,
+            fluids.getAsJsonArray("items")
+                .size());
+        assertEquals(Arrays.asList("fluid:lava", "fluid:water"), fluidKeys(fluids));
 
         JsonObject charcoal = service.list(json("{\"handle\":\"" + HANDLE + "\",\"query\":\"CHARCOAL\"}"));
-        assertEquals(Arrays.asList("minecraft:coal@2"), resourceKeys(charcoal));
+        assertEquals(Arrays.asList("minecraft:coal@2"), itemKeys(charcoal));
         assertEquals(
             1,
             charcoal.get("matched")
                 .getAsInt());
 
         JsonObject coalMetaZero = service.list(json("{\"handle\":\"" + HANDLE + "\",\"query\":\"minecraft:coal@0\"}"));
-        assertEquals(Arrays.asList("minecraft:coal@0"), resourceKeys(coalMetaZero));
+        assertEquals(Arrays.asList("minecraft:coal"), itemKeys(coalMetaZero));
 
         JsonObject displayQuery = service.list(json("{\"handle\":\"" + HANDLE + "\",\"query\":\"dia\"}"));
-        assertEquals(Arrays.asList("minecraft:diamond@0"), resourceKeys(displayQuery));
+        assertEquals(Arrays.asList("minecraft:diamond"), itemKeys(displayQuery));
 
         JsonObject fluidName = service.list(json("{\"handle\":\"" + HANDLE + "\",\"query\":\"WATER\"}"));
-        assertEquals(Arrays.asList("fluid:water"), resourceKeys(fluidName));
+        assertEquals(Arrays.asList("fluid:water"), fluidKeys(fluidName));
 
         JsonObject fluidDisplay = service.list(json("{\"handle\":\"" + HANDLE + "\",\"query\":\"lav\"}"));
-        assertEquals(Arrays.asList("fluid:lava"), resourceKeys(fluidDisplay));
+        assertEquals(Arrays.asList("fluid:lava"), fluidKeys(fluidDisplay));
 
         JsonObject none = service.list(json("{\"handle\":\"" + HANDLE + "\",\"query\":\"nothing\"}"));
         assertEquals(
@@ -264,28 +275,41 @@ public class AeStorageServiceTest {
                 .getAsInt());
         assertEquals(
             0,
-            none.getAsJsonArray("resources")
+            none.getAsJsonArray("items")
+                .size());
+        assertEquals(
+            0,
+            none.getAsJsonArray("fluids")
                 .size());
     }
 
     @Test
-    public void sortByCountAscendingAndDescending() {
+    public void sortByCountAscendingAndDescendingPreservesPerChannelOrder() {
         StorageQueryAdapter service = serviceWith(fixture());
         JsonObject asc = service.list(json("{\"handle\":\"" + HANDLE + "\",\"sort\":\"count\"}"));
-        assertEquals(
-            Arrays.asList("minecraft:diamond@0", "minecraft:coal@2", "minecraft:coal@0", "fluid:water", "fluid:lava"),
-            resourceKeys(asc));
+        assertEquals(Arrays.asList("minecraft:diamond", "minecraft:coal@2", "minecraft:coal"), itemKeys(asc));
+        assertEquals(Arrays.asList("fluid:water", "fluid:lava"), fluidKeys(asc));
+        assertTokens(
+            asc.getAsJsonArray("items"),
+            "minecraft:diamond*5+|Diamond",
+            "minecraft:coal@2*7!" + charcoalDigest() + "|Charcoal",
+            "minecraft:coal*30|Coal");
+        assertTokens(asc.getAsJsonArray("fluids"), "~water*1500|Water", "~lava*2000+|Lava");
+
         JsonObject desc = service.list(json("{\"handle\":\"" + HANDLE + "\",\"sort\":\"countDesc\"}"));
-        assertEquals(
-            Arrays.asList("fluid:lava", "fluid:water", "minecraft:coal@0", "minecraft:coal@2", "minecraft:diamond@0"),
-            resourceKeys(desc));
+        assertEquals(Arrays.asList("minecraft:coal", "minecraft:coal@2", "minecraft:diamond"), itemKeys(desc));
+        assertEquals(Arrays.asList("fluid:lava", "fluid:water"), fluidKeys(desc));
     }
 
     @Test
-    public void pagingUsesDecimalOffsetAndNbtFlag() {
+    public void pagingUsesDecimalOffsetAndNbtMapFlag() {
         StorageQueryAdapter service = serviceWith(fixture());
         JsonObject first = service.list(json("{\"handle\":\"" + HANDLE + "\",\"limit\":2}"));
-        assertEquals(Arrays.asList("minecraft:coal@0", "minecraft:coal@2"), resourceKeys(first));
+        assertEquals(Arrays.asList("minecraft:coal", "minecraft:coal@2"), itemKeys(first));
+        assertEquals(
+            0,
+            first.getAsJsonArray("fluids")
+                .size());
         assertEquals(
             5,
             first.get("matched")
@@ -296,7 +320,8 @@ public class AeStorageServiceTest {
                 .getAsString());
 
         JsonObject second = service.list(json("{\"handle\":\"" + HANDLE + "\",\"limit\":2,\"cursor\":\"2\"}"));
-        assertEquals(Arrays.asList("minecraft:diamond@0", "fluid:lava"), resourceKeys(second));
+        assertEquals(Arrays.asList("minecraft:diamond"), itemKeys(second));
+        assertEquals(Arrays.asList("fluid:lava"), fluidKeys(second));
         assertEquals(
             "4",
             second.get("nextCursor")
@@ -304,24 +329,41 @@ public class AeStorageServiceTest {
 
         JsonObject third = service
             .list(json("{\"handle\":\"" + HANDLE + "\",\"limit\":2,\"cursor\":\"4\",\"nbt\":true}"));
-        assertEquals(Arrays.asList("fluid:water"), resourceKeys(third));
+        assertEquals(
+            0,
+            third.getAsJsonArray("items")
+                .size());
+        assertEquals(Arrays.asList("fluid:water"), fluidKeys(third));
         assertFalse(third.has("nextCursor"));
+        assertFalse(third.has("nbt"));
 
         JsonObject withNbt = service.list(json("{\"handle\":\"" + HANDLE + "\",\"query\":\"charcoal\",\"nbt\":true}"));
-        JsonObject charcoal = withNbt.getAsJsonArray("resources")
-            .get(0)
-            .getAsJsonObject();
-        assertTrue(charcoal.has("nbt"));
+        assertTokens(withNbt.getAsJsonArray("items"), "minecraft:coal@2*7!" + charcoalDigest() + "|Charcoal");
+        JsonObject nbt = withNbt.getAsJsonObject("nbt");
+        assertEquals(
+            1,
+            nbt.entrySet()
+                .size());
+        assertEquals(charcoalNbt(), nbt.getAsJsonObject("minecraft:coal@2!" + charcoalDigest()));
         assertEquals(
             "compound",
-            charcoal.getAsJsonObject("nbt")
+            nbt.getAsJsonObject("minecraft:coal@2!" + charcoalDigest())
                 .get("type")
                 .getAsString());
+
+        JsonObject nbtWithoutEntries = service
+            .list(json("{\"handle\":\"" + HANDLE + "\",\"query\":\"diamond\",\"nbt\":true}"));
+        assertTokens(nbtWithoutEntries.getAsJsonArray("items"), "minecraft:diamond*5+|Diamond");
+        assertFalse(nbtWithoutEntries.has("nbt"));
 
         JsonObject pastEnd = service.list(json("{\"handle\":\"" + HANDLE + "\",\"limit\":2,\"cursor\":\"10\"}"));
         assertEquals(
             0,
-            pastEnd.getAsJsonArray("resources")
+            pastEnd.getAsJsonArray("items")
+                .size());
+        assertEquals(
+            0,
+            pastEnd.getAsJsonArray("fluids")
                 .size());
         assertEquals(
             5,
@@ -343,24 +385,64 @@ public class AeStorageServiceTest {
             2,
             result.get("matched")
                 .getAsInt());
-        JsonArray resources = result.getAsJsonArray("resources");
+        assertTokens(result.getAsJsonArray("items"), "a:b*30+|B", "a:c*9223372036854775807|C");
         assertEquals(
-            30L,
-            resources.get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsLong());
-        assertTrue(
-            resources.get(0)
-                .getAsJsonObject()
-                .get("craftable")
-                .getAsBoolean());
+            0,
+            result.getAsJsonArray("fluids")
+                .size());
+    }
+
+    @Test
+    public void storageListPrefersDisplayZhAndFallsBackToDisplay() throws Exception {
+        ItemLookup lookup = new ItemLookup(
+            ItemNameIndex.parse(
+                "Item Name,Item meta,Has NBT,Display Name\n" + "minecraft:coal,0,false,煤\n"
+                    + "minecraft:coal,2,true,木炭\n"),
+            OreDictionaryLookup.NONE,
+            ItemRegistryLookup.NONE);
+        StorageQueryAdapter service = serviceWith(fixture(), lookup);
+        JsonObject result = service.list(json("{\"handle\":\"" + HANDLE + "\"}"));
+        assertTokens(
+            result.getAsJsonArray("items"),
+            "minecraft:coal*30|煤",
+            "minecraft:coal@2*7!" + charcoalDigest() + "|木炭",
+            "minecraft:diamond*5+|Diamond");
+        assertTokens(result.getAsJsonArray("fluids"), "~lava*2000+|Lava", "~water*1500|Water");
+    }
+
+    @Test
+    public void storageListDerivesDigestFromNbtWhenMissingAndOmitsEmptyNbtMap() {
+        JsonObject nbt = charcoalNbt();
+        String digest = NbtJson.digest(nbt);
+        List<AeStoredResource> items = new ArrayList<AeStoredResource>();
+        items.add(AeStoredResource.item(new ItemStackData("minecraft:coal", 0, 1, "Coal", nbt, ""), 1L, false));
+        StorageQueryAdapter service = serviceWith(
+            new AeStorageSnapshot(items, Collections.<AeStoredResource>emptyList()));
+
+        JsonObject plain = service.list(json("{\"handle\":\"" + HANDLE + "\"}"));
+        assertTokens(plain.getAsJsonArray("items"), "minecraft:coal!" + digest + "|Coal");
         assertEquals(
-            Long.MAX_VALUE,
-            resources.get(1)
-                .getAsJsonObject()
-                .get("count")
-                .getAsLong());
+            0,
+            plain.getAsJsonArray("fluids")
+                .size());
+        assertIntArray(plain.getAsJsonArray("totalTypes"), 1, 0);
+        assertFalse(plain.has("nbt"));
+
+        JsonObject withNbt = service.list(json("{\"handle\":\"" + HANDLE + "\",\"nbt\":true}"));
+        assertTokens(withNbt.getAsJsonArray("items"), "minecraft:coal!" + digest + "|Coal");
+        assertEquals(
+            nbt,
+            withNbt.getAsJsonObject("nbt")
+                .getAsJsonObject("minecraft:coal!" + digest));
+
+        List<AeStoredResource> digestOnly = new ArrayList<AeStoredResource>();
+        digestOnly
+            .add(AeStoredResource.item(new ItemStackData("minecraft:coal", 0, 1, "Coal", null, "deadbeef"), 2L, false));
+        JsonObject digestOnlyResult = serviceWith(
+            new AeStorageSnapshot(digestOnly, Collections.<AeStoredResource>emptyList()))
+                .list(json("{\"handle\":\"" + HANDLE + "\",\"nbt\":true}"));
+        assertTokens(digestOnlyResult.getAsJsonArray("items"), "minecraft:coal*2!deadbeef|Coal");
+        assertFalse(digestOnlyResult.has("nbt"));
     }
 
     @Test
@@ -470,8 +552,12 @@ public class AeStorageServiceTest {
 
         JsonObject capped = service.list(json("{\"handle\":\"" + HANDLE + "\",\"limit\":5000}"));
         assertEquals(
-            5,
-            capped.getAsJsonArray("resources")
+            3,
+            capped.getAsJsonArray("items")
+                .size());
+        assertEquals(
+            2,
+            capped.getAsJsonArray("fluids")
                 .size());
 
         try {
