@@ -641,6 +641,7 @@ public final class TransferService {
             int remaining = 0;
             for (FluidApply apply : drained) remaining += apply.amount;
             int totalDrained = remaining;
+            int totalRefunded = 0;
             for (FluidAlloc alloc : targetApply) {
                 if (remaining <= 0) break;
                 if (alloc.amount <= 0) continue;
@@ -673,6 +674,7 @@ public final class TransferService {
                     accepted = Math.max(0, Math.min(accepted, want));
                     if (accepted > 0) {
                         refunded.put(source.key, Integer.valueOf(refundedAmount(refunded, source.key) + accepted));
+                        totalRefunded += accepted;
                         remaining -= accepted;
                     }
                 }
@@ -683,7 +685,7 @@ public final class TransferService {
                         ErrorCodes.INTERNAL,
                         "fluid transfer could not place or restore " + remaining + " mB of " + chosen.fluid));
             }
-            int movedActual = totalDrained;
+            int movedActual = totalDrained - totalRefunded;
             return new FluidTransferResult(
                 movedActual,
                 false,
