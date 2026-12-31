@@ -152,25 +152,14 @@ public class CraftJobEngineVanillaTest {
             plan.get("count")
                 .getAsInt());
         assertEquals(
-            STICK,
+            STICK + "*4",
             plan.get("item")
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
-        assertEquals(
-            4,
-            plan.get("item")
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
         assertEquals(
             2,
             plan.getAsJsonArray("steps")
                 .size());
-        assertEquals(
-            0,
-            plan.getAsJsonArray("missing")
-                .size());
+        assertFalse(plan.has("missing"));
         assertEquals(
             1,
             h.source.slot(0)
@@ -371,15 +360,17 @@ public class CraftJobEngineVanillaTest {
         assertFalse(
             plan.get("feasible")
                 .getAsBoolean());
+        JsonArray missing = plan.getAsJsonArray("missing")
+            .get(0)
+            .getAsJsonArray();
         assertEquals(
             "item:x",
-            plan.getAsJsonArray("missing")
-                .get(0)
-                .getAsJsonObject()
-                .get("item")
-                .getAsJsonObject()
-                .get("item")
+            missing.get(0)
                 .getAsString());
+        assertEquals(
+            1,
+            missing.get(1)
+                .getAsInt());
 
         // Once idle, the machine slots become eligible again.
         machine.machineState = Fakes.machineState(true, false, "", "idle");
@@ -749,16 +740,15 @@ public class CraftJobEngineVanillaTest {
             assertTrue(e.data instanceof JsonObject);
             JsonArray missing = ((JsonObject) e.data).getAsJsonArray("missing");
             assertEquals(1, missing.size());
-            JsonObject missingItem = missing.get(0)
-                .getAsJsonObject();
+            JsonArray missingItem = missing.get(0)
+                .getAsJsonArray();
             assertEquals(
                 LOG,
-                missingItem.getAsJsonObject("item")
-                    .get("item")
+                missingItem.get(0)
                     .getAsString());
             assertEquals(
                 1,
-                missingItem.get("count")
+                missingItem.get(1)
                     .getAsInt());
         }
         assertEquals(

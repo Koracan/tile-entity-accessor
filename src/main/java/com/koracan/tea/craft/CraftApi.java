@@ -1,6 +1,5 @@
 package com.koracan.tea.craft;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
@@ -70,9 +69,7 @@ public final class CraftApi implements ApiModule {
                     if (result.jobId == null) {
                         CraftPlan plan = result.plan;
                         JsonObject data = new JsonObject();
-                        JsonArray missing = new JsonArray();
-                        for (MissingItem item : plan.missing) missing.add(CraftViews.missing(item, lookup));
-                        data.add("missing", missing);
+                        data.add("missing", CraftViews.missingList(plan.missing, lookup, null));
                         throw new RpcException(
                             ErrorCodes.CRAFT_FAILED,
                             "Cannot craft " + describeStack(plan.target, plan.count)

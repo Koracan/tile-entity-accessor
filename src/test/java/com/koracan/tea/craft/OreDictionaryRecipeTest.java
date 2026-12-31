@@ -14,6 +14,7 @@ import java.util.List;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.FakeOreDictionary;
 import com.koracan.tea.model.ItemLookup;
@@ -141,17 +142,17 @@ public class OreDictionaryRecipeTest {
         assertEquals("ingotIron", missing.ore);
         assertEquals(2, missing.count);
         JsonObject json = CraftViews.plan(plan, lookup);
-        JsonObject missingJson = json.getAsJsonArray("missing")
+        JsonArray missingJson = json.getAsJsonArray("missing")
             .get(0)
-            .getAsJsonObject();
+            .getAsJsonArray();
         assertEquals(
-            "ingotIron",
-            missingJson.get("ore")
+            "#ingotIron",
+            missingJson.get(0)
                 .getAsString());
         assertEquals(
             2,
-            missingJson.get("count")
+            missingJson.get(1)
                 .getAsInt());
-        assertFalse(missingJson.has("item"));
+        assertEquals(2, missingJson.size());
     }
 }
