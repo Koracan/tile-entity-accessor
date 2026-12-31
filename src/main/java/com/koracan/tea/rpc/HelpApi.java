@@ -27,20 +27,21 @@ public final class HelpApi implements ApiModule {
 
     @Override
     public void register(ApiRegistry registry) {
-        registry.register("help.list", (params, ctx) -> listResult());
+        registry.register("help.list", (params, ctx) -> listResult(Params.of(params)));
         registry.register("help.get", (params, ctx) -> getResult(Params.of(params)));
     }
 
-    private JsonObject listResult() {
+    private JsonObject listResult(Params params) {
+        boolean details = params.optionalBoolean("details", false);
         JsonObject out = new JsonObject();
         out.addProperty("protocolVersion", contract.protocolVersion());
 
         JsonArray groups = new JsonArray();
         for (ProtocolContract.GroupDef group : contract.groups()
             .values()) {
-            JsonObject item = new JsonObject();
-            item.addProperty("id", group.id);
-            item.addProperty("title", safe(group.title));
+            JsonArray item = new JsonArray();
+            item.add(new JsonPrimitive(group.id));
+            item.add(new JsonPrimitive(safe(group.title)));
             groups.add(item);
         }
         out.add("groups", groups);
@@ -48,11 +49,10 @@ public final class HelpApi implements ApiModule {
         JsonArray methods = new JsonArray();
         for (ProtocolContract.MethodDef method : contract.methods()
             .values()) {
-            JsonObject item = new JsonObject();
-            item.addProperty("name", method.name);
-            item.addProperty("group", method.group);
-            item.addProperty("brief", brief(method.summary));
-            item.addProperty("summary", safe(method.summary));
+            JsonArray item = new JsonArray();
+            item.add(new JsonPrimitive(method.name));
+            item.add(new JsonPrimitive(method.group));
+            item.add(new JsonPrimitive(brief(method.summary)));
             methods.add(item);
         }
         out.add("methods", methods);
@@ -60,19 +60,23 @@ public final class HelpApi implements ApiModule {
         JsonArray types = new JsonArray();
         for (ProtocolContract.TypeDef type : contract.types()
             .values()) {
-            JsonObject item = new JsonObject();
-            item.addProperty("name", type.name);
-            item.addProperty("description", safe(type.description));
-            types.add(item);
+            if (details) {
+                JsonArray item = new JsonArray();
+                item.add(new JsonPrimitive(type.name));
+                item.add(new JsonPrimitive(safe(type.description)));
+                types.add(item);
+            } else {
+                types.add(new JsonPrimitive(type.name));
+            }
         }
         out.add("types", types);
 
         JsonArray concepts = new JsonArray();
         for (ProtocolContract.ConceptDef concept : contract.concepts()
             .values()) {
-            JsonObject item = new JsonObject();
-            item.addProperty("id", concept.id);
-            item.addProperty("title", safe(concept.title));
+            JsonArray item = new JsonArray();
+            item.add(new JsonPrimitive(concept.id));
+            item.add(new JsonPrimitive(safe(concept.title)));
             concepts.add(item);
         }
         out.add("concepts", concepts);
@@ -80,10 +84,10 @@ public final class HelpApi implements ApiModule {
         JsonArray errors = new JsonArray();
         for (ProtocolContract.ErrorDef error : contract.errors()
             .values()) {
-            JsonObject item = new JsonObject();
-            item.addProperty("code", error.code);
-            item.addProperty("name", error.name);
-            item.addProperty("description", safe(error.description));
+            JsonArray item = new JsonArray();
+            item.add(new JsonPrimitive(error.code));
+            item.add(new JsonPrimitive(error.name));
+            if (details) item.add(new JsonPrimitive(safe(error.description)));
             errors.add(item);
         }
         out.add("errors", errors);
@@ -96,17 +100,18 @@ public final class HelpApi implements ApiModule {
         if (name.isEmpty()) {
             throw ErrorCodes.invalidParams("parameter 'name' must not be empty");
         }
+        boolean includeTypes = params.optionalBoolean("includeTypes", false);
         ProtocolContract.MethodDef method = contract.method(name);
-        if (method != null) return encodeMethod(method);
+        if (method != null) return encodeMethod(method, includeTypes);
         ProtocolContract.TypeDef type = contract.type(name);
-        if (type != null) return encodeType(type);
+        if (type != null) return encodeType(type, includeTypes);
         ProtocolContract.ConceptDef concept = contract.concept(name);
         if (concept != null) return encodeConcept(concept);
         throw ErrorCodes
             .rpcError(ErrorCodes.NOT_FOUND, "Unknown help entry: " + name + " (use help.list to list names)");
     }
 
-    private JsonObject encodeMethod(ProtocolContract.MethodDef method) {
+    private JsonObject encodeMethod(ProtocolContract.MethodDef method, boolean includeTypes) {
         JsonObject out = new JsonObject();
         out.addProperty("kind", "method");
         out.addProperty("name", method.name);
@@ -151,7 +156,10 @@ public final class HelpApi implements ApiModule {
         for (String note : method.notes) {
             collectTypeNamesInText(note, typeNames);
         }
-        out.add("types", encodeReferencedTypes(typeNames, null));
+        if (includeTypes) {
+            JsonArray referenced = encodeReferencedTypes(typeNames, null);
+            if (referenced.size() > 0) out.add("types", referenced);
+        }
 
         JsonArray concepts = new JsonArray();
         for (String id : method.concepts) {
@@ -166,18 +174,21 @@ public final class HelpApi implements ApiModule {
         return out;
     }
 
-    private JsonObject encodeType(ProtocolContract.TypeDef type) {
+    private JsonObject encodeType(ProtocolContract.TypeDef type, boolean includeTypes) {
         JsonObject out = encodeTypeBody(type);
         JsonObject withKind = new JsonObject();
         withKind.addProperty("kind", "type");
         for (Map.Entry<String, JsonElement> entry : out.entrySet()) {
             withKind.add(entry.getKey(), entry.getValue());
         }
-        Set<String> typeNames = new LinkedHashSet<String>();
-        for (ProtocolContract.FieldDef field : type.fields) {
-            collectTypeNames(field.type, typeNames);
+        if (includeTypes) {
+            Set<String> typeNames = new LinkedHashSet<String>();
+            for (ProtocolContract.FieldDef field : type.fields) {
+                collectTypeNames(field.type, typeNames);
+            }
+            JsonArray referenced = encodeReferencedTypes(typeNames, type.name);
+            if (referenced.size() > 0) withKind.add("types", referenced);
         }
-        withKind.add("types", encodeReferencedTypes(typeNames, type.name));
         return withKind;
     }
 
