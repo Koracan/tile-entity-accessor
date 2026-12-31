@@ -69,6 +69,21 @@ public class AeTopologyQueryTest {
             .getAsJsonObject();
     }
 
+    private static AeTopologyScope scope(JsonObject scope) {
+        if (scope == null) return AeTopologyScope.all();
+        return AeTopologyParams.parseScope(AeRequestParams.nested(scope, "scope"));
+    }
+
+    private static AeTopologyFilter filter(JsonObject filter) {
+        if (filter == null) return AeTopologyFilter.none();
+        return AeTopologyParams.parseFilter(AeRequestParams.nested(filter, "filter"));
+    }
+
+    private static AeTopologyQuery.Page query(List<AeTopologyNode> nodes, JsonObject scope, JsonObject filter,
+        int offset, int limit) {
+        return AeTopologyQuery.query(nodes, scope(scope), filter(filter), offset, limit);
+    }
+
     private static List<String> handles(AeTopologyQuery.Page page) {
         List<String> out = new ArrayList<String>();
         for (AeTopologyQuery.NodePage node : page.nodes) out.add(node.node.handle);
@@ -77,7 +92,7 @@ public class AeTopologyQueryTest {
 
     @Test
     public void defaultScopeReturnsAllNodesDeterministicallyOrdered() {
-        AeTopologyQuery.Page page = AeTopologyQuery.query(fixture(), null, null, 0, 200);
+        AeTopologyQuery.Page page = query(fixture(), null, null, 0, 200);
         assertEquals(6, page.total);
         assertEquals(6, page.inScope);
         assertEquals(6, page.matched);
@@ -99,7 +114,7 @@ public class AeTopologyQueryTest {
     @Test
     public void boxScopeKeepsBoundaryLinksAsOutOfScopeStubs() {
         JsonObject scope = json("{\"box\":{\"dim\":0,\"min\":[0,64,0],\"max\":[0,64,0]}}");
-        AeTopologyQuery.Page page = AeTopologyQuery.query(fixture(), scope, null, 0, 200);
+        AeTopologyQuery.Page page = query(fixture(), scope, null, 0, 200);
         assertEquals(6, page.total);
         assertEquals(1, page.inScope);
         assertEquals(1, page.matched);
@@ -116,7 +131,7 @@ public class AeTopologyQueryTest {
     @Test
     public void boxScopeOnlyIncludesNodesInsideBox() {
         JsonObject scope = json("{\"box\":{\"dim\":0,\"min\":[0,64,0],\"max\":[2,64,0]}}");
-        AeTopologyQuery.Page page = AeTopologyQuery.query(fixture(), scope, null, 0, 200);
+        AeTopologyQuery.Page page = query(fixture(), scope, null, 0, 200);
         assertEquals(Arrays.asList("p-a", "p-b", "p-c"), handles(page));
         assertEquals(3, page.inScope);
         AeTopologyQuery.NodePage c = page.nodes.get(2);
@@ -130,24 +145,24 @@ public class AeTopologyQueryTest {
     @Test
     public void aroundRadiusIsChebyshevWithinSameDimension() {
         JsonObject scope = json("{\"around\":{\"pos\":{\"dim\":0,\"x\":2,\"y\":64,\"z\":0},\"radius\":1}}");
-        AeTopologyQuery.Page page = AeTopologyQuery.query(fixture(), scope, null, 0, 200);
+        AeTopologyQuery.Page page = query(fixture(), scope, null, 0, 200);
         assertEquals(Arrays.asList("p-b", "p-c", "p-d"), handles(page));
         assertEquals(3, page.inScope);
 
         JsonObject exact = json("{\"around\":{\"pos\":{\"dim\":0,\"x\":2,\"y\":64,\"z\":0},\"radius\":0}}");
-        AeTopologyQuery.Page exactPage = AeTopologyQuery.query(fixture(), exact, null, 0, 200);
+        AeTopologyQuery.Page exactPage = query(fixture(), exact, null, 0, 200);
         assertEquals(Collections.singletonList("p-c"), handles(exactPage));
 
         // Same block coordinates in another dimension are outside the radius scope.
         JsonObject otherDim = json("{\"around\":{\"pos\":{\"dim\":1,\"x\":0,\"y\":64,\"z\":0},\"radius\":0}}");
-        AeTopologyQuery.Page otherPage = AeTopologyQuery.query(fixture(), otherDim, null, 0, 200);
+        AeTopologyQuery.Page otherPage = query(fixture(), otherDim, null, 0, 200);
         assertEquals(Collections.singletonList("p-f"), handles(otherPage));
     }
 
     @Test
     public void aroundHopsTraversesGridConnectionsFromNearestNode() {
         JsonObject scope = json("{\"around\":{\"pos\":{\"dim\":0,\"x\":1,\"y\":64,\"z\":0},\"hops\":1}}");
-        AeTopologyQuery.Page page = AeTopologyQuery.query(fixture(), scope, null, 0, 200);
+        AeTopologyQuery.Page page = query(fixture(), scope, null, 0, 200);
         assertEquals(Arrays.asList("p-a", "p-b", "p-c", "p-e"), handles(page));
         assertEquals(4, page.inScope);
         AeTopologyQuery.NodePage c = page.nodes.get(2);
@@ -156,14 +171,14 @@ public class AeTopologyQueryTest {
         assertFalse(toD.inScope);
 
         JsonObject far = json("{\"around\":{\"pos\":{\"dim\":0,\"x\":100,\"y\":64,\"z\":0},\"hops\":1}}");
-        AeTopologyQuery.Page farPage = AeTopologyQuery.query(fixture(), far, null, 0, 200);
+        AeTopologyQuery.Page farPage = query(fixture(), far, null, 0, 200);
         assertEquals(Arrays.asList("p-b", "p-e"), handles(farPage));
     }
 
     @Test
     public void fromScopeUsesNodeHandleAndHops() {
         JsonObject scope = json("{\"from\":{\"node\":\"p-c\",\"hops\":1}}");
-        AeTopologyQuery.Page page = AeTopologyQuery.query(fixture(), scope, null, 0, 200);
+        AeTopologyQuery.Page page = query(fixture(), scope, null, 0, 200);
         assertEquals(Arrays.asList("p-b", "p-c", "p-d"), handles(page));
         AeTopologyQuery.NodePage b = page.nodes.get(0);
         assertEquals(Arrays.asList("p-a", "p-c", "p-e"), linkTargets(b));
@@ -172,13 +187,13 @@ public class AeTopologyQueryTest {
         assertFalse(b.links.get(2).inScope);
 
         JsonObject zero = json("{\"from\":{\"node\":\"p-a\",\"hops\":0}}");
-        assertEquals(Collections.singletonList("p-a"), handles(AeTopologyQuery.query(fixture(), zero, null, 0, 200)));
+        assertEquals(Collections.singletonList("p-a"), handles(query(fixture(), zero, null, 0, 200)));
     }
 
     @Test
     public void fromScopeRejectsNodeOutsideNetwork() {
         try {
-            AeTopologyQuery.query(fixture(), json("{\"from\":{\"node\":\"p-missing\",\"hops\":1}}"), null, 0, 200);
+            query(fixture(), json("{\"from\":{\"node\":\"p-missing\",\"hops\":1}}"), null, 0, 200);
             fail("expected TeaException");
         } catch (TeaException e) {
             assertEquals(ErrorCodes.UNKNOWN_HANDLE, e.code);
@@ -189,18 +204,17 @@ public class AeTopologyQueryTest {
     public void filtersMatchTypeNameActiveAndMeetsChannel() {
         assertEquals(
             Collections.singletonList("p-d"),
-            handles(AeTopologyQuery.query(fixture(), null, json("{\"type\":\"PART\"}"), 0, 200)));
+            handles(query(fixture(), null, json("{\"type\":\"PART\"}"), 0, 200)));
         assertEquals(
             Collections.singletonList("p-c"),
-            handles(AeTopologyQuery.query(fixture(), null, json("{\"name\":\"interface\"}"), 0, 200)));
+            handles(query(fixture(), null, json("{\"name\":\"interface\"}"), 0, 200)));
         assertEquals(
             Collections.singletonList("p-c"),
-            handles(AeTopologyQuery.query(fixture(), null, json("{\"active\":false}"), 0, 200)));
+            handles(query(fixture(), null, json("{\"active\":false}"), 0, 200)));
         assertEquals(
             Arrays.asList("p-c", "p-e"),
-            handles(AeTopologyQuery.query(fixture(), null, json("{\"meetsChannel\":false}"), 0, 200)));
-        AeTopologyQuery.Page combined = AeTopologyQuery
-            .query(fixture(), null, json("{\"type\":\"tile\",\"active\":true}"), 0, 200);
+            handles(query(fixture(), null, json("{\"meetsChannel\":false}"), 0, 200)));
+        AeTopologyQuery.Page combined = query(fixture(), null, json("{\"type\":\"tile\",\"active\":true}"), 0, 200);
         assertEquals(Arrays.asList("p-a", "p-b", "p-e", "p-f"), handles(combined));
         assertEquals(6, combined.inScope);
         assertEquals(4, combined.matched);
@@ -208,23 +222,23 @@ public class AeTopologyQueryTest {
 
     @Test
     public void pagingUsesDecimalOffsetAndReportsTruncation() {
-        AeTopologyQuery.Page first = AeTopologyQuery.query(fixture(), null, null, 0, 2);
+        AeTopologyQuery.Page first = query(fixture(), null, null, 0, 2);
         assertEquals(Arrays.asList("p-a", "p-b"), handles(first));
         assertEquals(6, first.matched);
         assertTrue(first.truncated);
         assertEquals("2", first.nextCursor());
 
-        AeTopologyQuery.Page second = AeTopologyQuery.query(fixture(), null, null, 2, 2);
+        AeTopologyQuery.Page second = query(fixture(), null, null, 2, 2);
         assertEquals(Arrays.asList("p-c", "p-d"), handles(second));
         assertTrue(second.truncated);
         assertEquals("4", second.nextCursor());
 
-        AeTopologyQuery.Page third = AeTopologyQuery.query(fixture(), null, null, 4, 2);
+        AeTopologyQuery.Page third = query(fixture(), null, null, 4, 2);
         assertEquals(Arrays.asList("p-e", "p-f"), handles(third));
         assertFalse(third.truncated);
         assertNull(third.nextCursor());
 
-        AeTopologyQuery.Page pastEnd = AeTopologyQuery.query(fixture(), null, null, 10, 2);
+        AeTopologyQuery.Page pastEnd = query(fixture(), null, null, 10, 2);
         assertTrue(pastEnd.nodes.isEmpty());
         assertEquals(6, pastEnd.matched);
         assertFalse(pastEnd.truncated);
@@ -233,14 +247,14 @@ public class AeTopologyQueryTest {
 
     @Test
     public void limitAndCursorParsing() {
-        assertEquals(200, AeTopologyQuery.parseLimit(null));
-        assertEquals(50, AeTopologyQuery.parseLimit(Integer.valueOf(50)));
-        assertEquals(1000, AeTopologyQuery.parseLimit(Integer.valueOf(1000)));
-        assertEquals(1000, AeTopologyQuery.parseLimit(Integer.valueOf(5000)));
+        assertEquals(200, AeTopologyParams.parseLimit(null));
+        assertEquals(50, AeTopologyParams.parseLimit(Integer.valueOf(50)));
+        assertEquals(1000, AeTopologyParams.parseLimit(Integer.valueOf(1000)));
+        assertEquals(1000, AeTopologyParams.parseLimit(Integer.valueOf(5000)));
         assertInvalidLimit(Integer.valueOf(0));
         assertInvalidLimit(Integer.valueOf(-1));
-        assertEquals(0, AeTopologyQuery.parseCursor("0"));
-        assertEquals(123, AeTopologyQuery.parseCursor("123"));
+        assertEquals(0, AeTopologyParams.parseCursor("0"));
+        assertEquals(123, AeTopologyParams.parseCursor("123"));
         assertInvalidCursor("");
         assertInvalidCursor("-1");
         assertInvalidCursor("x");
@@ -249,7 +263,7 @@ public class AeTopologyQueryTest {
 
     private static void assertInvalidLimit(Integer limit) {
         try {
-            AeTopologyQuery.parseLimit(limit);
+            AeTopologyParams.parseLimit(limit);
             fail("expected RpcException");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);
@@ -258,7 +272,7 @@ public class AeTopologyQueryTest {
 
     private static void assertInvalidCursor(String cursor) {
         try {
-            AeTopologyQuery.parseCursor(cursor);
+            AeTopologyParams.parseCursor(cursor);
             fail("expected RpcException");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);
@@ -271,10 +285,10 @@ public class AeTopologyQueryTest {
         nodes.add(new AeTopologyNode("p-3", new Pos(0, 0, 0, 0), 1, "B", "B", true, true, null, null));
         nodes.add(new AeTopologyNode("p-1", new Pos(0, 0, 0, 0), -1, "Z", "Z", true, true, null, null));
         nodes.add(new AeTopologyNode("p-2", new Pos(0, 0, 0, 0), 0, "A", "A", true, true, null, null));
-        AeTopologyQuery.Page page = AeTopologyQuery.query(nodes, null, null, 0, 200);
+        AeTopologyQuery.Page page = query(nodes, null, null, 0, 200);
         assertEquals(Arrays.asList("p-1", "p-2", "p-3"), handles(page));
         Collections.reverse(nodes);
-        AeTopologyQuery.Page reversed = AeTopologyQuery.query(nodes, null, null, 0, 200);
+        AeTopologyQuery.Page reversed = query(nodes, null, null, 0, 200);
         assertEquals(Arrays.asList("p-1", "p-2", "p-3"), handles(reversed));
     }
 
@@ -299,7 +313,7 @@ public class AeTopologyQueryTest {
 
     private static void assertInvalid(JsonObject scope, JsonObject filter) {
         try {
-            AeTopologyQuery.query(fixture(), scope, filter, 0, 200);
+            query(fixture(), scope, filter, 0, 200);
             fail("expected RpcException");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);

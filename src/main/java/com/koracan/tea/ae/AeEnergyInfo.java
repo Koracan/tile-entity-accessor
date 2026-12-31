@@ -1,8 +1,5 @@
 package com.koracan.tea.ae;
 
-import com.google.gson.JsonObject;
-
-/** Read-only snapshot of an AE network's energy grid. */
 public final class AeEnergyInfo {
 
     public final double stored;
@@ -19,14 +16,5 @@ public final class AeEnergyInfo {
 
     public static AeEnergyInfo empty() {
         return new AeEnergyInfo(0, 0, 0, 0);
-    }
-
-    public JsonObject toJson() {
-        JsonObject o = new JsonObject();
-        o.addProperty("stored", stored);
-        o.addProperty("maxStored", maxStored);
-        o.addProperty("avgUsage", avgUsage);
-        o.addProperty("avgInjection", avgInjection);
-        return o;
     }
 }

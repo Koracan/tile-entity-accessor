@@ -19,8 +19,8 @@ import com.koracan.tea.model.TeaException;
 
 public class AePartConfigServiceTest {
 
-    private static AePartConfigService service(FakePartConfigAccess fake) {
-        return new AePartConfigService(fake);
+    private static PartConfigServiceAdapter service(FakePartConfigAccess fake) {
+        return new PartConfigServiceAdapter(fake);
     }
 
     private static JsonObject update(FakePartConfigAccess fake, String paramsJson) {
@@ -119,10 +119,7 @@ public class AePartConfigServiceTest {
         assertTrue(patch.hasFilterSlots);
         assertEquals(3, patch.filterSlots.size());
         assertEquals("filterSlots[0]", patch.filterSlots.get(0).path);
-        assertEquals(
-            "minecraft:coal",
-            patch.filterSlots.get(0).spec.get("item")
-                .getAsString());
+        assertEquals("minecraft:coal", patch.filterSlots.get(0).spec.item);
         assertEquals(null, patch.filterSlots.get(1));
         assertEquals("filterSlots[2]", patch.filterSlots.get(2).path);
     }

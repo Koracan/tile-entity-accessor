@@ -6,9 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.google.gson.JsonObject;
+import com.koracan.tea.ae.ResourceStack;
 
-/** Fully validated patch produced by {@link AePartPatchParser} and applied through {@link AePartConfigAccess}. */
 public final class AePartConfigPatch {
 
     public final String node;
@@ -23,10 +22,9 @@ public final class AePartConfigPatch {
     public static final class FilterSlotSpec {
 
         public final String path;
-        /** Validated ResourceSpec JSON, or null for an empty slot. */
-        public final JsonObject spec;
+        public final ResourceStack spec;
 
-        public FilterSlotSpec(String path, JsonObject spec) {
+        public FilterSlotSpec(String path, ResourceStack spec) {
             this.path = path == null ? "filterSlots" : path;
             this.spec = spec;
         }

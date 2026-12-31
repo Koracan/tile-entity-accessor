@@ -179,48 +179,31 @@ public class AeResourceJsonTest {
         assertFalse(AeResourceViews.matchesFluidQuery(null, "x"));
     }
 
+    private static ResourceParser parser() {
+        return new ResourceParser(TestLookups.permissive());
+    }
+
+    private static ResourceRef parseKey(JsonObject key) {
+        return parser().parseKey(AeRequestParams.nested(key, "resource"), "resource");
+    }
+
     @Test
     public void parseKeyNormalizesResourceKeys() {
-        JsonObject item = AeResourceViews.parseKey(
-            json("{\"kind\":\"item\",\"item\":\"minecraft:coal\",\"meta\":0,\"nbtDigest\":\"\",\"count\":5}"),
-            "resource",
-            ItemLookup.empty());
-        assertEquals(
-            "item",
-            item.get("kind")
-                .getAsString());
-        assertEquals(
-            "minecraft:coal",
-            item.get("item")
-                .getAsString());
-        assertFalse(item.has("meta"));
-        assertFalse(item.has("nbtDigest"));
-        assertFalse(item.has("count"));
+        ResourceRef item = parseKey(
+            json("{\"kind\":\"item\",\"item\":\"minecraft:coal\",\"meta\":0,\"nbtDigest\":\"\",\"count\":5}"));
+        assertEquals("minecraft:coal", item.item);
+        assertEquals(0, item.meta);
+        assertEquals("", item.nbtDigest);
+        assertTrue(item.isItem());
 
-        JsonObject tagged = AeResourceViews.parseKey(
-            json("{\"kind\":\"item\",\"item\":\"minecraft:coal\",\"meta\":2,\"nbtDigest\":\"abc\"}"),
-            "resource",
-            ItemLookup.empty());
-        assertEquals(
-            2,
-            tagged.get("meta")
-                .getAsInt());
-        assertEquals(
-            "abc",
-            tagged.get("nbtDigest")
-                .getAsString());
+        ResourceRef tagged = parseKey(
+            json("{\"kind\":\"item\",\"item\":\"minecraft:coal\",\"meta\":2,\"nbtDigest\":\"abc\"}"));
+        assertEquals(2, tagged.meta);
+        assertEquals("abc", tagged.nbtDigest);
 
-        JsonObject fluid = AeResourceViews
-            .parseKey(json("{\"kind\":\"fluid\",\"fluid\":\"water\",\"amount\":1000}"), "resource", ItemLookup.empty());
-        assertEquals(
-            "fluid",
-            fluid.get("kind")
-                .getAsString());
-        assertEquals(
-            "water",
-            fluid.get("fluid")
-                .getAsString());
-        assertFalse(fluid.has("amount"));
+        ResourceRef fluid = parseKey(json("{\"kind\":\"fluid\",\"fluid\":\"water\",\"amount\":1000}"));
+        assertTrue(fluid.isFluid());
+        assertEquals("water", fluid.fluid);
     }
 
     @Test
@@ -240,7 +223,7 @@ public class AeResourceJsonTest {
 
     private static void assertInvalidKey(JsonObject key) {
         try {
-            AeResourceViews.parseKey(key, "resource", ItemLookup.empty());
+            parseKey(key);
             fail("expected RpcException");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);
@@ -248,7 +231,29 @@ public class AeResourceJsonTest {
     }
 
     @Test
-    public void parseStackRejectsInvalidSpecs() {
+    public void parseSpecNormalizesIdentityCountAndNbt() {
+        ResourceStack stack = parser().parseSpec(
+            AeRequestParams.nested(json("{\"item\":\"minecraft:coal\",\"meta\":2,\"count\":5}"), "resource"),
+            "resource",
+            1L,
+            false);
+        assertEquals("minecraft:coal", stack.item);
+        assertEquals(2, stack.meta);
+        assertEquals(5L, stack.count);
+        assertTrue(stack.isItem());
+
+        ResourceStack fluid = parser().parseSpec(
+            AeRequestParams.nested(json("{\"kind\":\"fluid\",\"fluid\":\"water\",\"amount\":1000}"), "resource"),
+            "resource",
+            1L,
+            false);
+        assertTrue(fluid.isFluid());
+        assertEquals("water", fluid.fluid);
+        assertEquals(1000L, fluid.count);
+    }
+
+    @Test
+    public void parseSpecRejectsInvalidSpecs() {
         assertInvalidStack(null);
         assertInvalidStack(json("{}"));
         assertInvalidStack(json("{\"kind\":\"bogus\",\"item\":\"a\"}"));
@@ -261,15 +266,26 @@ public class AeResourceJsonTest {
         assertInvalidStack(json("{\"kind\":\"item\",\"item\":\"a\",\"nbt\":\"not-an-object\"}"));
         assertInvalidStack(json("{\"kind\":\"item\",\"item\":\"a\",\"nbt\":{\"type\":\"bogus\",\"value\":1}}"));
         assertInvalidStack(json("{\"kind\":\"item\",\"item\":\"a\",\"nbtDigest\":\"abc\"}"));
-        assertInvalidStack(json("{\"kind\":\"item\",\"item\":\"minecraft:definitely_missing\"}"));
         assertInvalidStack(json("{\"kind\":\"fluid\"}"));
         assertInvalidStack(json("{\"kind\":\"fluid\",\"fluid\":\"\"}"));
         assertInvalidStack(json("{\"kind\":\"fluid\",\"fluid\":\"water\",\"amount\":0}"));
-        assertInvalidStack(json("{\"kind\":\"fluid\",\"fluid\":\"definitely_missing\"}"));
         try {
-            AeResourceViews
-                .parseStackSpec(json("{\"kind\":\"item\",\"item\":\"a\"}"), 0L, "resource", ItemLookup.empty());
+            parser().parseSpec(
+                AeRequestParams.nested(json("{\"kind\":\"item\",\"item\":\"a\"}"), "resource"),
+                "resource",
+                0L,
+                false);
             fail("expected RpcException for non-positive default count");
+        } catch (RpcException e) {
+            assertEquals(-32602, e.code);
+        }
+        try {
+            new ResourceParser(ItemLookup.empty()).parseSpec(
+                AeRequestParams.nested(json("{\"kind\":\"item\",\"item\":\"minecraft:coal\"}"), "resource"),
+                "resource",
+                1L,
+                false);
+            fail("expected RpcException for unknown item with empty lookup");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);
         }
@@ -277,7 +293,7 @@ public class AeResourceJsonTest {
 
     private static void assertInvalidStack(JsonObject spec) {
         try {
-            AeResourceViews.parseStackSpec(spec, 1L, "resource", ItemLookup.empty());
+            parser().parseSpec(AeRequestParams.nested(spec, "resource"), "resource", 1L, false);
             fail("expected RpcException");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);

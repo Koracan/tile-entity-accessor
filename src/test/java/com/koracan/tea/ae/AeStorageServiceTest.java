@@ -7,6 +7,7 @@ import static org.junit.Assert.fail;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,7 @@ import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.TeaException;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcException;
 
 public class AeStorageServiceTest {
@@ -35,20 +37,73 @@ public class AeStorageServiceTest {
             .getAsJsonObject();
     }
 
-    private static AeStorageService serviceWith(AeStorageSnapshot snapshot) {
-        final Map<String, AeStorageSnapshot> snapshots = new HashMap<String, AeStorageSnapshot>();
-        snapshots.put(HANDLE, snapshot);
-        return new AeStorageService(new AeStorageReadAccess() {
+    private static final class StorageQueryAdapter {
 
-            @Override
-            public AeStorageSnapshot snapshot(String networkHandle) {
-                AeStorageSnapshot found = snapshots.get(networkHandle);
-                if (found == null) {
+        private final Map<String, RawRpcMethod> methods = new HashMap<String, RawRpcMethod>();
+
+        StorageQueryAdapter(AeStorageSnapshot snapshot) {
+            final Map<String, AeStorageSnapshot> snapshots = new HashMap<String, AeStorageSnapshot>();
+            snapshots.put(HANDLE, snapshot);
+            AeApi api = new AeApi(new AeNetworkReadAccess() {
+
+                @Override
+                public List<AeNetworkSummary> listNetworks() {
+                    return Collections.<AeNetworkSummary>emptyList();
+                }
+
+                @Override
+                public AeNetworkView readNetwork(String networkHandle) {
                     throw new TeaException(ErrorCodes.UNKNOWN_HANDLE, "Unknown AE network handle: " + networkHandle);
                 }
-                return found;
+
+                @Override
+                public AeResolveResult resolve(int dim, int x, int y, int z, Integer side) {
+                    throw new TeaException(ErrorCodes.UNKNOWN_HANDLE, "No AE node at position");
+                }
+            }, new AeStorageReadAccess() {
+
+                @Override
+                public AeStorageSnapshot snapshot(String networkHandle) {
+                    AeStorageSnapshot found = snapshots.get(networkHandle);
+                    if (found == null) {
+                        throw new TeaException(
+                            ErrorCodes.UNKNOWN_HANDLE,
+                            "Unknown AE network handle: " + networkHandle);
+                    }
+                    return found;
+                }
+            }, ItemLookup.empty());
+            api.register(new com.koracan.tea.rpc.ApiRegistry() {
+
+                @Override
+                public void register(String method, RawRpcMethod implementation) {
+                    methods.put(method, implementation);
+                }
+            });
+        }
+
+        JsonObject list(JsonObject params) {
+            return invoke("ae.storage.list", params);
+        }
+
+        JsonObject get(JsonObject params) {
+            return invoke("ae.storage.get", params);
+        }
+
+        private JsonObject invoke(String method, JsonObject params) {
+            try {
+                return (JsonObject) methods.get(method)
+                    .invoke(params, null);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new RuntimeException(e);
             }
-        }, ItemLookup.empty());
+        }
+    }
+
+    private static StorageQueryAdapter serviceWith(AeStorageSnapshot snapshot) {
+        return new StorageQueryAdapter(snapshot);
     }
 
     private static AeStorageSnapshot fixture() {
@@ -92,7 +147,7 @@ public class AeStorageServiceTest {
 
     @Test
     public void defaultListSortsByChannelThenNameAndReportsTotals() {
-        AeStorageService service = serviceWith(fixture());
+        StorageQueryAdapter service = serviceWith(fixture());
         JsonObject result = service.list(json("{\"handle\":\"" + HANDLE + "\"}"));
         assertEquals(
             5,
@@ -163,7 +218,7 @@ public class AeStorageServiceTest {
 
     @Test
     public void channelAndQueryFilters() {
-        AeStorageService service = serviceWith(fixture());
+        StorageQueryAdapter service = serviceWith(fixture());
         JsonObject items = service.list(json("{\"handle\":\"" + HANDLE + "\",\"channel\":\"item\"}"));
         assertEquals(
             3,
@@ -215,7 +270,7 @@ public class AeStorageServiceTest {
 
     @Test
     public void sortByCountAscendingAndDescending() {
-        AeStorageService service = serviceWith(fixture());
+        StorageQueryAdapter service = serviceWith(fixture());
         JsonObject asc = service.list(json("{\"handle\":\"" + HANDLE + "\",\"sort\":\"count\"}"));
         assertEquals(
             Arrays.asList("minecraft:diamond@0", "minecraft:coal@2", "minecraft:coal@0", "fluid:water", "fluid:lava"),
@@ -228,7 +283,7 @@ public class AeStorageServiceTest {
 
     @Test
     public void pagingUsesDecimalOffsetAndNbtFlag() {
-        AeStorageService service = serviceWith(fixture());
+        StorageQueryAdapter service = serviceWith(fixture());
         JsonObject first = service.list(json("{\"handle\":\"" + HANDLE + "\",\"limit\":2}"));
         assertEquals(Arrays.asList("minecraft:coal@0", "minecraft:coal@2"), resourceKeys(first));
         assertEquals(
@@ -282,7 +337,7 @@ public class AeStorageServiceTest {
         items.add(AeStoredResource.item(new ItemStackData("a:b", 0, 1, "B", null, ""), 20L, true));
         items.add(AeStoredResource.item(new ItemStackData("a:c", 0, 1, "C", null, ""), Long.MAX_VALUE - 2, false));
         items.add(AeStoredResource.item(new ItemStackData("a:c", 0, 1, "C", null, ""), 10L, false));
-        AeStorageService service = serviceWith(new AeStorageSnapshot(items, null));
+        StorageQueryAdapter service = serviceWith(new AeStorageSnapshot(items, null));
         JsonObject result = service.list(json("{\"handle\":\"" + HANDLE + "\"}"));
         assertEquals(
             2,
@@ -321,7 +376,7 @@ public class AeStorageServiceTest {
         List<AeStoredResource> fluids = new ArrayList<AeStoredResource>();
         fluids.add(AeStoredResource.fluid(new FluidStackData("water", 1, "Water"), 1500L, false));
         fluids.add(AeStoredResource.fluid(new FluidStackData("lava", 1, "Lava"), 2000L, true));
-        AeStorageService service = serviceWith(new AeStorageSnapshot(items, fluids));
+        StorageQueryAdapter service = serviceWith(new AeStorageSnapshot(items, fluids));
 
         JsonObject plainCoal = service
             .get(json("{\"handle\":\"" + HANDLE + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\"}}"));
@@ -400,7 +455,7 @@ public class AeStorageServiceTest {
 
     @Test
     public void validationAndErrorPropagation() {
-        AeStorageService service = serviceWith(fixture());
+        StorageQueryAdapter service = serviceWith(fixture());
         assertInvalidList(service, null);
         assertInvalidList(service, new JsonObject());
         assertInvalidList(service, json("{\"handle\":\"\"}"));
@@ -441,7 +496,7 @@ public class AeStorageServiceTest {
         }
     }
 
-    private static void assertInvalidList(AeStorageService service, JsonObject params) {
+    private static void assertInvalidList(StorageQueryAdapter service, JsonObject params) {
         try {
             service.list(params);
             fail("expected RpcException");
@@ -450,7 +505,7 @@ public class AeStorageServiceTest {
         }
     }
 
-    private static void assertInvalidGet(AeStorageService service, JsonObject params) {
+    private static void assertInvalidGet(StorageQueryAdapter service, JsonObject params) {
         try {
             service.get(params);
             fail("expected RpcException");

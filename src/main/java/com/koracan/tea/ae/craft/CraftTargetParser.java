@@ -1,9 +1,8 @@
 package com.koracan.tea.ae.craft;
 
-import com.google.gson.JsonObject;
+import com.koracan.tea.ae.ResourceStack;
 
-/** Parses a ResourceSpec into a craft target for a requested count. */
 public interface CraftTargetParser {
 
-    CraftTarget parse(JsonObject resourceSpec, long count);
+    CraftTarget parse(ResourceStack resource, long count);
 }

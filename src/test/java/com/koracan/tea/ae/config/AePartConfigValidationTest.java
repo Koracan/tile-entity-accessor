@@ -13,7 +13,7 @@ public class AePartConfigValidationTest {
     private static void assertError(FakePartConfigAccess fake, String node, String fields, int expectedCode) {
         String params = "{\"node\":\"" + node + "\"" + (fields.isEmpty() ? "" : "," + fields) + "}";
         try {
-            new AePartConfigService(fake).update(PartConfigFixtures.json(params));
+            new PartConfigServiceAdapter(fake).update(PartConfigFixtures.json(params));
             fail("expected error " + expectedCode + " for " + params);
         } catch (RpcException e) {
             assertEquals("for " + params, expectedCode, e.code);
@@ -138,19 +138,19 @@ public class AePartConfigValidationTest {
         assertInvalid(fake, PartConfigFixtures.INTERFACE, "\"bogus\":1");
         assertInvalid(fake, PartConfigFixtures.INTERFACE, "\"setings\":{}");
         try {
-            new AePartConfigService(fake).update(PartConfigFixtures.json("{}"));
+            new PartConfigServiceAdapter(fake).update(PartConfigFixtures.json("{}"));
             fail("expected RpcException");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);
         }
         try {
-            new AePartConfigService(fake).update(PartConfigFixtures.json("{\"node\":\"\"}"));
+            new PartConfigServiceAdapter(fake).update(PartConfigFixtures.json("{\"node\":\"\"}"));
             fail("expected RpcException");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);
         }
         try {
-            new AePartConfigService(fake).update(PartConfigFixtures.json("{\"node\":3}"));
+            new PartConfigServiceAdapter(fake).update(PartConfigFixtures.json("{\"node\":3}"));
             fail("expected RpcException");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);

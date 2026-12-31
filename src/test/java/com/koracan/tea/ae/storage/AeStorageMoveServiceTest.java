@@ -16,7 +16,6 @@ import com.google.gson.JsonParser;
 import com.koracan.tea.mc.NbtJson;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidStackData;
-import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Roles;
 import com.koracan.tea.model.TeaException;
@@ -87,7 +86,7 @@ public class AeStorageMoveServiceTest {
 
         final FakeStorageAccess ae = new FakeStorageAccess(NET);
         final FakeWorld world = new FakeWorld();
-        final AeStorageMoveService service = new AeStorageMoveService(ae, world, ItemLookup.empty());
+        final StorageMoveAdapter service = new StorageMoveAdapter(ae, world);
         final FakeWorldContainer chest = new FakeWorldContainer(CHEST, "chest", "Chest");
         final FakeWorldContainer tank = new FakeWorldContainer(TANK, "fluid", "Tank");
 

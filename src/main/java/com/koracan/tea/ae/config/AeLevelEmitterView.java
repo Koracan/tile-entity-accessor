@@ -4,10 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-
-/** Immutable view of a basic or advanced level emitter's threshold state. */
 public final class AeLevelEmitterView {
 
     public final boolean advanced;
@@ -46,27 +42,5 @@ public final class AeLevelEmitterView {
 
     public static AeLevelEmitterView advancedSlots(List<Slot> slots) {
         return new AeLevelEmitterView(true, 0L, 0L, slots);
-    }
-
-    public JsonObject toJson() {
-        JsonObject o = new JsonObject();
-        if (!advanced) {
-            o.addProperty("threshold", threshold);
-            o.addProperty("stored", stored);
-            return o;
-        }
-        JsonArray array = new JsonArray();
-        for (Slot slot : slots) {
-            if (slot == null) continue;
-            JsonObject s = new JsonObject();
-            s.addProperty("index", slot.index);
-            s.addProperty("threshold", slot.threshold);
-            s.addProperty("active", slot.active);
-            s.addProperty("inverted", slot.inverted);
-            s.addProperty("stored", slot.stored);
-            array.add(s);
-        }
-        o.add("slots", array);
-        return o;
     }
 }

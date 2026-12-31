@@ -1,8 +1,5 @@
 package com.koracan.tea.ae;
 
-import com.google.gson.JsonObject;
-
-/** Summary row returned by {@code ae.list}. */
 public final class AeNetworkSummary {
 
     public final String handle;
@@ -22,17 +19,5 @@ public final class AeNetworkSummary {
         this.fluidTypes = fluidTypes;
         this.craftingCpus = craftingCpus;
         this.busyCpus = busyCpus;
-    }
-
-    public JsonObject toJson() {
-        JsonObject o = new JsonObject();
-        o.addProperty("handle", handle);
-        o.addProperty("powered", powered);
-        o.addProperty("nodeCount", nodeCount);
-        o.addProperty("itemTypes", itemTypes);
-        o.addProperty("fluidTypes", fluidTypes);
-        o.addProperty("craftingCpus", craftingCpus);
-        o.addProperty("busyCpus", busyCpus);
-        return o;
     }
 }

@@ -12,17 +12,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.koracan.tea.core.JsonParams;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.TeaException;
 
-/**
- * Pure scope/filter/paging logic for {@code ae.network.get}. Operates only on {@link AeTopologyNode} values so it can
- * be unit tested without a live AE world.
- */
 public final class AeTopologyQuery {
 
     public static final int DEFAULT_LIMIT = 200;
@@ -58,7 +51,6 @@ public final class AeTopologyQuery {
         public final int inScope;
         public final int matched;
         public final boolean truncated;
-        /** Next decimal offset when more matched nodes exist, else null. */
         public final Integer nextOffset;
         public final List<NodePage> nodes;
 
@@ -76,40 +68,12 @@ public final class AeTopologyQuery {
         }
     }
 
-    public static int parseLimit(Integer limitParam) {
-        int limit = limitParam == null ? DEFAULT_LIMIT : limitParam.intValue();
-        if (limit <= 0) throw JsonParams.invalid("parameter 'limit' must be a positive integer");
-        if (limit > MAX_LIMIT) limit = MAX_LIMIT;
-        return limit;
-    }
-
-    public static int parseCursor(String cursor) {
-        if (cursor == null || cursor.isEmpty()) {
-            throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-        }
-        for (int i = 0; i < cursor.length(); i++) {
-            char ch = cursor.charAt(i);
-            if (ch < '0' || ch > '9') {
-                throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-            }
-        }
-        try {
-            long value = Long.parseLong(cursor);
-            if (value > Integer.MAX_VALUE) {
-                throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-            }
-            return (int) value;
-        } catch (NumberFormatException ex) {
-            throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-        }
-    }
-
-    public static Page query(List<AeTopologyNode> allNodes, JsonObject scopeJson, JsonObject filterJson, int offset,
+    public static Page query(List<AeTopologyNode> allNodes, AeTopologyScope scope, AeTopologyFilter filter, int offset,
         int limit) {
-        if (offset < 0) throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-        if (limit <= 0) throw JsonParams.invalid("parameter 'limit' must be a positive integer");
-        Scope scope = parseScope(scopeJson);
-        Filter filter = parseFilter(filterJson);
+        if (offset < 0) throw ErrorCodes.invalidParams("parameter 'cursor' must be a non-negative integer");
+        if (limit <= 0) throw ErrorCodes.invalidParams("parameter 'limit' must be a positive integer");
+        AeTopologyScope effectiveScope = scope == null ? AeTopologyScope.all() : scope;
+        AeTopologyFilter effectiveFilter = filter == null ? AeTopologyFilter.none() : filter;
 
         List<AeTopologyNode> sorted = new ArrayList<AeTopologyNode>();
         if (allNodes != null) {
@@ -121,12 +85,12 @@ public final class AeTopologyQuery {
         Map<String, AeTopologyNode> byHandle = new LinkedHashMap<String, AeTopologyNode>();
         for (AeTopologyNode node : sorted) byHandle.put(node.handle, node);
         Map<String, Set<String>> adjacency = buildAdjacency(sorted, byHandle);
-        Set<String> scopeHandles = selectScope(scope, sorted, byHandle, adjacency);
+        Set<String> scopeHandles = selectScope(effectiveScope, sorted, byHandle, adjacency);
 
         List<AeTopologyNode> matched = new ArrayList<AeTopologyNode>();
         for (AeTopologyNode node : sorted) {
             if (!scopeHandles.contains(node.handle)) continue;
-            if (!filter.matches(node)) continue;
+            if (!filterMatches(effectiveFilter, node)) continue;
             matched.add(node);
         }
 
@@ -152,139 +116,18 @@ public final class AeTopologyQuery {
         return new Page(total, inScope, matchedCount, truncated, nextOffset, pages);
     }
 
-    /** Validates scope/filter JSON syntax without needing any node data. */
-    public static void validate(JsonObject scopeJson, JsonObject filterJson) {
-        parseScope(scopeJson);
-        parseFilter(filterJson);
-    }
-
-    // ---------------------------------------------------------------------
-    // Scope / filter parsing and evaluation
-    // ---------------------------------------------------------------------
-
-    private static final class Scope {
-
-        String kind; // all | box | around | from
-        int boxDim;
-        int[] boxMin;
-        int[] boxMax;
-        Pos aroundPos;
-        Integer radius;
-        Integer hops;
-        String fromNode;
-        int fromHops;
-
-        static Scope all() {
-            Scope s = new Scope();
-            s.kind = "all";
-            return s;
+    private static boolean filterMatches(AeTopologyFilter filter, AeTopologyNode node) {
+        if (filter.type != null) {
+            String t = node.type.toLowerCase(Locale.ROOT);
+            if (!t.contains(filter.type.toLowerCase(Locale.ROOT))) return false;
         }
-    }
-
-    private static final class Filter {
-
-        String type;
-        String name;
-        Boolean active;
-        Boolean meetsChannel;
-
-        boolean matches(AeTopologyNode node) {
-            if (type != null) {
-                String t = node.type.toLowerCase(Locale.ROOT);
-                if (!t.contains(type.toLowerCase(Locale.ROOT))) return false;
-            }
-            if (name != null) {
-                String n = node.name.toLowerCase(Locale.ROOT);
-                if (!n.contains(name.toLowerCase(Locale.ROOT))) return false;
-            }
-            if (active != null && node.active != active.booleanValue()) return false;
-            if (meetsChannel != null && node.meetsChannel != meetsChannel.booleanValue()) return false;
-            return true;
+        if (filter.name != null) {
+            String n = node.name.toLowerCase(Locale.ROOT);
+            if (!n.contains(filter.name.toLowerCase(Locale.ROOT))) return false;
         }
-    }
-
-    private static Scope parseScope(JsonObject scope) {
-        if (scope == null) return Scope.all();
-        boolean hasBox = JsonParams.has(scope, "box");
-        boolean hasAround = JsonParams.has(scope, "around");
-        boolean hasFrom = JsonParams.has(scope, "from");
-        int count = (hasBox ? 1 : 0) + (hasAround ? 1 : 0) + (hasFrom ? 1 : 0);
-        if (count == 0) {
-            throw JsonParams.invalid("parameter 'scope' must specify exactly one of 'box', 'around' or 'from'");
-        }
-        if (count > 1) {
-            throw JsonParams.invalid("parameter 'scope' must specify exactly one of 'box', 'around' or 'from'");
-        }
-        Scope s = new Scope();
-        if (hasBox) {
-            JsonObject box = JsonParams.requireObject(scope, "box", "scope.box");
-            s.kind = "box";
-            s.boxDim = requireInt(box, "dim", "scope.box.dim");
-            s.boxMin = JsonParams.requireIntArray(box, "min", "scope.box.min", 3);
-            s.boxMax = JsonParams.requireIntArray(box, "max", "scope.box.max", 3);
-            for (int i = 0; i < 3; i++) {
-                if (s.boxMin[i] > s.boxMax[i]) {
-                    throw JsonParams.invalid("parameter 'scope.box.min' must be <= 'scope.box.max' on every axis");
-                }
-            }
-            return s;
-        }
-        if (hasAround) {
-            JsonObject around = JsonParams.requireObject(scope, "around", "scope.around");
-            s.kind = "around";
-            JsonObject posObj = JsonParams.requireObject(around, "pos", "scope.around.pos");
-            s.aroundPos = parsePos(posObj, "scope.around.pos");
-            s.radius = JsonParams.optionalInt(around, "radius", "scope.around.radius");
-            s.hops = JsonParams.optionalInt(around, "hops", "scope.around.hops");
-            if (s.radius == null && s.hops == null) {
-                throw JsonParams.invalid("parameter 'scope.around' must specify 'radius' or 'hops'");
-            }
-            if (s.radius != null && s.radius.intValue() < 0) {
-                throw JsonParams.invalid("parameter 'scope.around.radius' must be >= 0");
-            }
-            if (s.hops != null && s.hops.intValue() < 0) {
-                throw JsonParams.invalid("parameter 'scope.around.hops' must be >= 0");
-            }
-            return s;
-        }
-        JsonObject from = JsonParams.requireObject(scope, "from", "scope.from");
-        s.kind = "from";
-        s.fromNode = JsonParams.requireNonEmptyString(from, "node", "scope.from.node");
-        if (!JsonParams.has(from, "hops")) {
-            throw JsonParams.invalid("missing required parameter 'scope.from.hops'");
-        }
-        s.fromHops = requireInt(from, "hops", "scope.from.hops");
-        if (s.fromHops < 0) throw JsonParams.invalid("parameter 'scope.from.hops' must be >= 0");
-        return s;
-    }
-
-    private static Filter parseFilter(JsonObject filter) {
-        Filter f = new Filter();
-        if (filter == null) return f;
-        f.type = JsonParams.optionalString(filter, "type", "filter.type");
-        f.name = JsonParams.optionalString(filter, "name", "filter.name");
-        if (JsonParams.has(filter, "active")) {
-            f.active = Boolean.valueOf(JsonParams.optionalBoolean(filter, "active", "filter.active", false));
-        }
-        if (JsonParams.has(filter, "meetsChannel")) {
-            f.meetsChannel = Boolean
-                .valueOf(JsonParams.optionalBoolean(filter, "meetsChannel", "filter.meetsChannel", false));
-        }
-        return f;
-    }
-
-    private static Pos parsePos(JsonObject pos, String path) {
-        int dim = requireInt(pos, "dim", path + ".dim");
-        int x = requireInt(pos, "x", path + ".x");
-        int y = requireInt(pos, "y", path + ".y");
-        int z = requireInt(pos, "z", path + ".z");
-        return new Pos(dim, x, y, z);
-    }
-
-    private static int requireInt(JsonObject obj, String key, String path) {
-        if (!JsonParams.has(obj, key)) throw JsonParams.invalid("missing required parameter '" + path + "'");
-        JsonElement e = obj.get(key);
-        return JsonParams.asInt(e, path);
+        if (filter.active != null && node.active != filter.active.booleanValue()) return false;
+        if (filter.meetsChannel != null && node.meetsChannel != filter.meetsChannel.booleanValue()) return false;
+        return true;
     }
 
     private static Map<String, Set<String>> buildAdjacency(List<AeTopologyNode> sorted,
@@ -311,7 +154,7 @@ public final class AeTopologyQuery {
         return adjacency;
     }
 
-    private static Set<String> selectScope(Scope scope, List<AeTopologyNode> sorted,
+    private static Set<String> selectScope(AeTopologyScope scope, List<AeTopologyNode> sorted,
         Map<String, AeTopologyNode> byHandle, Map<String, Set<String>> adjacency) {
         Set<String> selected = new LinkedHashSet<String>();
         if ("all".equals(scope.kind)) {
@@ -320,12 +163,7 @@ public final class AeTopologyQuery {
         }
         if ("box".equals(scope.kind)) {
             for (AeTopologyNode node : sorted) {
-                Pos p = node.pos;
-                if (p.dim != scope.boxDim) continue;
-                if (p.x < scope.boxMin[0] || p.x > scope.boxMax[0]) continue;
-                if (p.y < scope.boxMin[1] || p.y > scope.boxMax[1]) continue;
-                if (p.z < scope.boxMin[2] || p.z > scope.boxMax[2]) continue;
-                selected.add(node.handle);
+                if (scope.box.contains(node.pos)) selected.add(node.handle);
             }
             return selected;
         }
@@ -356,7 +194,6 @@ public final class AeTopologyQuery {
             }
             return selected;
         }
-        // from
         AeTopologyNode anchor = byHandle.get(scope.fromNode);
         if (anchor == null) {
             throw new TeaException(

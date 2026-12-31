@@ -13,11 +13,11 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.google.common.collect.ImmutableSet;
-import com.google.gson.JsonObject;
 import com.koracan.tea.TeaMod;
 import com.koracan.tea.ae.AeNetworkIndex;
 import com.koracan.tea.ae.AeResourceJson;
 import com.koracan.tea.ae.AeSystem;
+import com.koracan.tea.ae.ResourceStack;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.TeaException;
@@ -205,7 +205,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         } catch (RuntimeException ignored) {
             bytes = 0L;
         }
-        List<JsonObject> plan = planOf(job, lookup);
+        List<ResourceStack> plan = planOf(job, lookup);
         if (cancelled || simulation) {
             String error = errorMessage;
             if (error.isEmpty()) {
@@ -217,8 +217,8 @@ public final class Ae2CraftAccess implements AeCraftAccess {
     }
 
     @SuppressWarnings("rawtypes")
-    private static List<JsonObject> planOf(ICraftingJob job, ItemLookup lookup) {
-        List<JsonObject> out = new ArrayList<JsonObject>();
+    private static List<ResourceStack> planOf(ICraftingJob job, ItemLookup lookup) {
+        List<ResourceStack> out = new ArrayList<ResourceStack>();
         try {
             IItemList<IAEStack<?>> list = AEApi.instance()
                 .storage()
@@ -237,8 +237,8 @@ public final class Ae2CraftAccess implements AeCraftAccess {
                         rendered = rendered.copy();
                         rendered.setStackSize(requestable);
                     }
-                    JsonObject json = AeResourceJson.stackToJson(rendered, false, lookup);
-                    if (json != null) out.add(json);
+                    ResourceStack stackView = AeResourceJson.toResourceStack(rendered, false, lookup);
+                    if (stackView != null) out.add(stackView);
                 } catch (RuntimeException e) {
                     TeaMod.LOG.debug("ae craft: skipped a plan entry that could not be rendered", e);
                 }
@@ -250,70 +250,25 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         return out;
     }
 
-    private static final Comparator<JsonObject> PLAN_ORDER = new Comparator<JsonObject>() {
+    private static final Comparator<ResourceStack> PLAN_ORDER = new Comparator<ResourceStack>() {
 
         @Override
-        public int compare(JsonObject a, JsonObject b) {
-            int cmp = Integer.compare(kindRank(a), kindRank(b));
+        public int compare(ResourceStack a, ResourceStack b) {
+            int cmp = Integer.compare(a.isItem() ? 0 : 1, b.isItem() ? 0 : 1);
             if (cmp != 0) return cmp;
-            cmp = stringField(a, "item").compareTo(stringField(b, "item"));
+            cmp = a.item.compareTo(b.item);
             if (cmp != 0) return cmp;
-            cmp = stringField(a, "fluid").compareTo(stringField(b, "fluid"));
+            cmp = a.fluid.compareTo(b.fluid);
             if (cmp != 0) return cmp;
-            cmp = Integer.compare(intField(a, "meta"), intField(b, "meta"));
+            cmp = Integer.compare(a.meta, b.meta);
             if (cmp != 0) return cmp;
-            cmp = stringField(a, "nbtDigest").compareTo(stringField(b, "nbtDigest"));
+            cmp = a.nbtDigest.compareTo(b.nbtDigest);
             if (cmp != 0) return cmp;
-            cmp = Long.compare(
-                longField(a, "count") + longField(a, "amount"),
-                longField(b, "count") + longField(b, "amount"));
+            cmp = Long.compare(a.count, b.count);
             if (cmp != 0) return cmp;
-            return stringField(a, "display").compareTo(stringField(b, "display"));
+            return a.display.compareTo(b.display);
         }
     };
-
-    private static int kindRank(JsonObject o) {
-        return "item".equals(stringField(o, "kind")) ? 0 : 1;
-    }
-
-    private static String stringField(JsonObject o, String key) {
-        if (o == null || !o.has(key)
-            || !o.get(key)
-                .isJsonPrimitive())
-            return "";
-        try {
-            return o.get(key)
-                .getAsString();
-        } catch (RuntimeException e) {
-            return "";
-        }
-    }
-
-    private static int intField(JsonObject o, String key) {
-        if (o == null || !o.has(key)
-            || !o.get(key)
-                .isJsonPrimitive())
-            return 0;
-        try {
-            return o.get(key)
-                .getAsInt();
-        } catch (RuntimeException e) {
-            return 0;
-        }
-    }
-
-    private static long longField(JsonObject o, String key) {
-        if (o == null || !o.has(key)
-            || !o.get(key)
-                .isJsonPrimitive())
-            return 0L;
-        try {
-            return o.get(key)
-                .getAsLong();
-        } catch (RuntimeException e) {
-            return 0L;
-        }
-    }
 
     // ---------------------------------------------------------------------
     // Grid / CPU helpers
@@ -493,10 +448,10 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         } catch (RuntimeException ignored) {
             elapsedTicks = null;
         }
-        JsonObject finalOutput = null;
+        ResourceStack finalOutput = null;
         try {
             IAEStack<?> out = cpu.getFinalMultiOutput();
-            if (out != null) finalOutput = AeResourceJson.stackToJson(out, false, lookup);
+            if (out != null) finalOutput = AeResourceJson.toResourceStack(out, false, lookup);
         } catch (RuntimeException ignored) {
             finalOutput = null;
         }
@@ -640,9 +595,9 @@ public final class Ae2CraftAccess implements AeCraftAccess {
                 Long used = Long.valueOf(cpu.getUsedStorage());
                 Long start = Long.valueOf(cpu.getStartItemCount());
                 Long remaining = Long.valueOf(cpu.getRemainingItemCount());
-                JsonObject finalOutput = null;
+                ResourceStack finalOutput = null;
                 IAEStack<?> out = cpu.getFinalMultiOutput();
-                if (out != null) finalOutput = AeResourceJson.stackToJson(out, false, lookup);
+                if (out != null) finalOutput = AeResourceJson.toResourceStack(out, false, lookup);
                 return new CraftProgress(used, start, remaining, finalOutput);
             } catch (RuntimeException e) {
                 return null;

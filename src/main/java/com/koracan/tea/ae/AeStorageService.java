@@ -7,15 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import com.koracan.tea.core.JsonParams;
-import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
-import com.koracan.tea.model.ItemStackData;
 
-/** Pure list/get logic for AE storage, driven through {@link AeStorageReadAccess} so it is testable with fakes. */
 public final class AeStorageService {
 
     public static final int DEFAULT_LIMIT = 100;
@@ -30,105 +24,55 @@ public final class AeStorageService {
         this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
-    public JsonObject list(JsonObject params) {
-        JsonObject p = params == null ? new JsonObject() : params;
-        String handle = JsonParams.requireNonEmptyString(p, "handle", "handle");
-        String channel = JsonParams.optionalString(p, "channel", "channel");
-        if (channel == null) channel = "all";
-        if (!"item".equals(channel) && !"fluid".equals(channel) && !"all".equals(channel)) {
-            throw JsonParams.invalid("parameter 'channel' must be \"item\", \"fluid\" or \"all\"");
-        }
-        String query = JsonParams.optionalString(p, "query", "query");
-        String sort = JsonParams.optionalString(p, "sort", "sort");
-        if (sort == null) sort = "name";
-        if (!"name".equals(sort) && !"count".equals(sort) && !"countDesc".equals(sort)) {
-            throw JsonParams.invalid("parameter 'sort' must be \"name\", \"count\" or \"countDesc\"");
-        }
-        Integer limitParam = JsonParams.optionalInt(p, "limit", "limit");
-        int limit = limitParam == null ? DEFAULT_LIMIT : limitParam.intValue();
-        if (limit <= 0) throw JsonParams.invalid("parameter 'limit' must be a positive integer");
-        if (limit > MAX_LIMIT) limit = MAX_LIMIT;
-        String cursor = JsonParams.optionalString(p, "cursor", "cursor");
-        int offset = cursor == null ? 0 : parseCursor(cursor);
-        boolean includeNbt = JsonParams.optionalBoolean(p, "nbt", "nbt", false);
-
-        AeStorageSnapshot snapshot = access.snapshot(handle);
+    public StorageListResponse list(StorageListRequest request) {
+        AeStorageSnapshot snapshot = access.snapshot(request.handle);
         Normalized normalized = normalize(snapshot);
-        ItemQuery.Compiled compiledQuery = lookup.compile(query);
+        ItemQuery.Compiled compiledQuery = lookup.compile(request.query);
         List<AeStoredResource> matching = new ArrayList<AeStoredResource>();
         for (AeStoredResource entry : normalized.items) {
             if (entry.count <= 0) continue;
-            if (!"all".equals(channel) && !"item".equals(channel)) continue;
+            if (!"all".equals(request.channel) && !"item".equals(request.channel)) continue;
             if (!entry.matchesQueryCompiled(compiledQuery)) continue;
             matching.add(entry);
         }
         for (AeStoredResource entry : normalized.fluids) {
             if (entry.count <= 0) continue;
-            if (!"all".equals(channel) && !"fluid".equals(channel)) continue;
+            if (!"all".equals(request.channel) && !"fluid".equals(request.channel)) continue;
             if (!entry.matchesQueryCompiled(compiledQuery)) continue;
             matching.add(entry);
         }
-        Collections.sort(matching, comparatorFor(sort));
+        Collections.sort(matching, comparatorFor(request.sort));
 
         int matched = matching.size();
-        int start = Math.min(offset, matched);
-        int end = (int) Math.min((long) matched, (long) start + (long) limit);
-        JsonArray resources = new JsonArray();
+        int start = Math.min(request.offset, matched);
+        int end = (int) Math.min((long) matched, (long) start + (long) request.limit);
+        List<AeStoredResource> page = new ArrayList<AeStoredResource>();
         for (int i = start; i < end; i++) {
-            JsonObject resourceJson = matching.get(i)
-                .toJson(includeNbt, lookup);
-            if (resourceJson != null) resources.add(resourceJson);
+            AeStoredResource entry = matching.get(i);
+            if (entry != null) page.add(entry);
         }
-        JsonObject out = new JsonObject();
-        out.add("resources", resources);
-        out.addProperty("matched", matched);
-        JsonObject totalTypes = new JsonObject();
-        totalTypes.addProperty("item", countStored(normalized.items));
-        totalTypes.addProperty("fluid", countStored(normalized.fluids));
-        out.add("totalTypes", totalTypes);
-        if (end < matched) out.addProperty("nextCursor", String.valueOf(end));
-        return out;
+        Integer nextOffset = end < matched ? Integer.valueOf(end) : null;
+        return new StorageListResponse(
+            page,
+            matched,
+            countStored(normalized.items),
+            countStored(normalized.fluids),
+            nextOffset,
+            request.includeNbt);
     }
 
-    public JsonObject get(JsonObject params) {
-        JsonObject p = params == null ? new JsonObject() : params;
-        String handle = JsonParams.requireNonEmptyString(p, "handle", "handle");
-        JsonObject resourceKey = JsonParams.requireObject(p, "resource", "resource");
-        JsonObject normalizedKey = AeResourceViews.parseKey(resourceKey, "resource", lookup);
-        String kind = normalizedKey.get("kind")
-            .getAsString();
-        String desiredKey;
-        if ("item".equals(kind)) {
-            String item = normalizedKey.get("item")
-                .getAsString();
-            int meta = normalizedKey.has("meta") ? normalizedKey.get("meta")
-                .getAsInt() : 0;
-            String digest = normalizedKey.has("nbtDigest") ? normalizedKey.get("nbtDigest")
-                .getAsString() : "";
-            desiredKey = AeResourceViews.key(new ItemStackData(item, meta, 1, "", null, digest));
-        } else {
-            String fluid = normalizedKey.get("fluid")
-                .getAsString();
-            desiredKey = AeResourceViews.key(new FluidStackData(fluid, 1));
-        }
-
-        AeStorageSnapshot snapshot = access.snapshot(handle);
+    public StorageGetResponse get(StorageGetRequest request) {
+        AeStorageSnapshot snapshot = access.snapshot(request.handle);
         Normalized normalized = normalize(snapshot);
-        AeStoredResource found = null;
-        if ("item".equals(kind)) {
+        String desiredKey = request.resource.key();
+        AeStoredResource found;
+        if (request.resource.isItem()) {
             found = normalized.itemByKey.get(desiredKey);
         } else {
             found = normalized.fluidByKey.get(desiredKey);
         }
-        JsonObject out = new JsonObject();
-        if (found == null) {
-            out.addProperty("stored", 0L);
-            out.addProperty("craftable", false);
-        } else {
-            out.addProperty("stored", found.count);
-            out.addProperty("craftable", found.craftable);
-        }
-        return out;
+        if (found == null) return new StorageGetResponse(0L, false);
+        return new StorageGetResponse(found.count, found.craftable);
     }
 
     private static final class Normalized {
@@ -219,7 +163,6 @@ public final class AeStorageService {
     }
 
     private static int compareByName(AeStoredResource a, AeStoredResource b) {
-        // Channel order: item before fluid.
         if (a.isItem() != b.isItem()) return a.isItem() ? -1 : 1;
         if (a.isItem()) {
             int cmp = a.item.item.compareTo(b.item.item);
@@ -233,26 +176,5 @@ public final class AeStorageService {
         int cmp = a.fluid.fluid.compareTo(b.fluid.fluid);
         if (cmp != 0) return cmp;
         return a.fluid.display.compareTo(b.fluid.display);
-    }
-
-    private static int parseCursor(String cursor) {
-        if (cursor == null || cursor.isEmpty()) {
-            throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-        }
-        for (int i = 0; i < cursor.length(); i++) {
-            char ch = cursor.charAt(i);
-            if (ch < '0' || ch > '9') {
-                throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-            }
-        }
-        try {
-            long value = Long.parseLong(cursor);
-            if (value > Integer.MAX_VALUE) {
-                throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-            }
-            return (int) value;
-        } catch (NumberFormatException ex) {
-            throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-        }
     }
 }
