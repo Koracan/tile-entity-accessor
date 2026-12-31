@@ -2,4 +2,4 @@ plugins {
     id("com.gtnewhorizons.gtnhconvention")
 }
 
-project.extensions.extraProperties["modVersion"] = "0.1.0"
+project.extensions.extraProperties["modVersion"] = "0.1.1"
