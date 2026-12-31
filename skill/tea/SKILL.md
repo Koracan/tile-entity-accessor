@@ -26,7 +26,7 @@ CLI 位于**本 SKILL.md 所在目录的 `scripts/tea.mjs`**
 
 - token 是唯一凭据，等于全部权限。CLI 不会把 token 写进 stdout、stderr 或日志（出错时也会脱敏）；你也不要把它写入回复、聊天、提交的文件或日志。优先使用 `.tea.json`、`--cfg` 或环境变量，而不是把 token 直接写在 `--token` 命令行参数里（命令行可能出现在进程列表/历史中）。
 - 若连接失败（例如 401 或 `E_CONNECT`），按上面的优先级检查配置来源，或询问用户 `tea.cfg` / `.tea.json` 的位置；不要猜 token。
-- **协议版本检查**：开始操作前先运行 `node scripts/tea.mjs info`，确认返回的 `protocolVersion === 5`。若版本不匹配，停止操作并告知调用方需要匹配的服务端 mod 与 skill 版本；不提供旧协议兼容。
+- **协议版本检查**：开始操作前先运行 `node scripts/tea.mjs info`，确认返回的 `protocolVersion === 6`。若版本不匹配，停止操作并告知调用方需要匹配的服务端 mod 与 skill 版本；不提供旧协议兼容。
 
 ## 命令速查
 

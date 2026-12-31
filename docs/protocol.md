@@ -1,6 +1,6 @@
-# tea 协议与 API 参考（Protocol v5）
+# tea 协议与 API 参考（Protocol v6）
 
-tea（Tile Entity Accessor）是 GTNH 1.7.10 服务端 mod 的 WebSocket JSON-RPC 控制面，用于读取与操作已加载的容器、机器、流体、AE2 网络和玩家聊天桥。本文档由 `scripts/protocol.mjs` 从 `src/main/resources/com/koracan/tea/protocol.json` 生成，是协议契约的唯一文档副本；安装与配置见 [server-setup.md](server-setup.md)。
+tea（Tile Entity Accessor）是 GTNH 1.7.10 服务端 mod 的 WebSocket JSON-RPC 控制面，用于读取与操作已加载的容器、机器、流体、AE2 网络和玩家聊天桥。协议 v6 起高频方法默认使用紧凑结果（栈令牌、短数组/元组与响应级名称字典，见概念 `compact-results`），不兼容 v5 旧形状。本文档由 `scripts/protocol.mjs` 从 `src/main/resources/com/koracan/tea/protocol.json` 生成，是协议契约的唯一文档副本；安装与配置见 [server-setup.md](server-setup.md)。
 
 ## 错误码
 
@@ -79,7 +79,7 @@ tea（Tile Entity Accessor）是 GTNH 1.7.10 服务端 mod 的 WebSocket JSON-RP
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `owner` | `string` | 是 | 所属物理部件句柄（同 `slots[].owner`）。 |
+| `owner` | `string` | 是 | 所属物理部件句柄（同 `inspect.parts` 中元素的 `handle`）。 |
 | `index` | `int` | 是 | 该部件物品栏中的电路槽索引。 |
 | `label` | `string` | 是 | 槽位说明。 |
 | `circuit` | `int` | 是 | 当前配置的电路编号；`0` 表示未配置/空。 |
@@ -87,7 +87,7 @@ tea（Tile Entity Accessor）是 GTNH 1.7.10 服务端 mod 的 WebSocket JSON-RP
 
 ### `StackView`
 
-世界容器的物品栈形状（`search`/`inspect`/`transfer`/配方产物/合成投递等）。
+世界容器的物品栈形状（`search`/`transfer`/`tool.redeem` 等未紧凑化的响应）。协议 v6 的紧凑响应（`inspect` 槽位、配方产物/步骤、`craft.plan`、`ae.storage.list` 等）使用紧凑栈令牌，见概念 `compact-results`。
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
@@ -114,7 +114,7 @@ AE 统一资源栈；`kind:"item"` 与 `kind:"fluid"` 两个变体。
 | `display` | `string` | 否 | 英文显示名。 |
 | `displayZh` | `string` | 否 | 唯一中文名（若有）。 |
 | `nbtDigest` | `string` | 否 | 物品有 NBT 时出现。 |
-| `nbt` | `object` | 否 | 物品 NBT（仅 `ae.storage.list` 传 `nbt:true` 时返回）。 |
+| `nbt` | `object` | 否 | 物品 NBT；协议 v6 的紧凑方法改用响应级 `nbt` 映射（见 `compact-results`）。 |
 
 ### `ResourceKey`
 
@@ -207,7 +207,7 @@ AE 输入资源规格（样板/过滤槽/合成目标等）；ResourceStack 形�
 - 每个请求都会写服务端审计日志。
 - 所有方法都在服务器 tick 线程执行；阻塞查询（`events.poll`、`chat.next`）和需要多 tick 的计算（`ae.craft.plan/order` 等）通过延迟响应实现，不阻塞主线程。
 - 服务器请求队列满/繁忙时返回 `-32003`。
-- `session.info` 的 `protocolVersion` 当前为 **5**；客户端应校验该值。
+- `session.info` 的 `protocolVersion` 当前为 **6**；客户端应校验该值。协议 v6 默认紧凑结果（见概念 `compact-results`），不兼容 v5 旧形状。
 - 能力清单与单项帮助用 `help.list` / `help.get` 查询（CLI 的 `list` / `help`）；不需要通读协议文档。
 - 所有方法都可能返回标准 JSON-RPC 错误；业务错误码与含义见 `help.list` 的 `errors` 表。
 
@@ -225,9 +225,9 @@ AE 输入资源规格（样板/过滤槽/合成目标等）；ResourceStack 形�
 
 ## 物品/流体查询串与中文物品名
 
-物品 JSON（`StackView`、AE `ResourceStack`、配方输入选项/输出、合成结果等）在索引加载且中文名唯一时带 `displayZh`，同时保留 `item`/`meta` 作为精确定位标识。服务端内部只使用规范注册名（如 `gregtech:gt.metaitem.01`）配合 `meta` 或 `@meta`。
+物品 JSON（`StackView`、AE `ResourceStack`、`items.resolve` 候选、job/事件中的物品等）在索引加载且中文名唯一时带 `displayZh`，同时保留 `item`/`meta` 作为精确定位标识。服务端内部只使用规范注册名（如 `gregtech:gt.metaitem.01`）配合 `meta` 或 `@meta`。紧凑响应中的物品栈令牌沿用相同的外部 `itemId` 别名与 `@meta` 规则，见概念 `compact-results`。
 
-物品 ID 别名：`gregtech:gt.metaitem.01` 在协议边界统一缩写为 `:gmi`（以冒号开头，避免与其他物品注册名冲突）。所有返回物品 JSON 的 `item` 字段（`StackView`、AE `ResourceStack`/`ResourceKey`、配方输入选项/输出、`items.resolve` 候选、job/事件中的物品）以及错误信息和调试输出都缩写为 `:gmi`，需要 meta 时配合 `meta` 字段或 `:gmi@<meta>` 使用；完整注册名写法继续兼容。其他物品 ID 不受影响。
+物品 ID 别名：`gregtech:gt.metaitem.01` 在协议边界统一缩写为 `:gmi`（以冒号开头，避免与其他物品注册名冲突）。所有返回物品 JSON 的 `item` 字段（`StackView`、AE `ResourceStack`/`ResourceKey`、`items.resolve` 候选、job/事件中的物品）、紧凑令牌的 `itemId` 以及错误信息和调试输出都缩写为 `:gmi`，需要 meta 时配合 `meta` 字段或 `:gmi@<meta>` 使用；完整注册名写法继续兼容。其他物品 ID 不受影响。
 
 物品查询串（`search.item`、`transfer.item`、`ae.storage.list.query`、`ae.patterns.list.query`、`recipe.find.item`、`craft.plan/order.item`、`items.resolve.query`、`ResourceSpec`/`ResourceKey` 的 `item`、调试命令的 `<item[@meta]>`）：
 
@@ -248,10 +248,32 @@ AE 输入资源规格（样板/过滤槽/合成目标等）；ResourceStack 形�
 
 - `slot` 与 `port` 在同一 Select 中互斥（同时给返回 `-32602`）。
 - 物品操作只能用 `owner`、`slot` 或 `role`，传 `port` 返回 `-32602`；流体操作只能用 `port` 或 `role`，传 `slot` 或 `owner` 返回 `-32602`。
-- `owner` 是 `inspect.slots[].owner` 返回的 part 物理句柄，不存在返回 `-32602`。
+- `owner` 是 `inspect.parts` 返回的 part 物理句柄（`parts` 元素 `[handle,name,kind]` 的 `handle`），不存在返回 `-32602`。
 - 普通容器物品：`slot` 指定槽位（可带 `owner`），否则 `role` 默认 `all`（可带 `owner` 限定范围）。
-- 机器/多方块物品：可用 `owner` + `slot` 精确选择某个 part 内的槽位（`slot` 取 `inspect.slots[].index`，不存在返回 `-32602`）；也可显式给 `role:"input"`、`"output"` 或 `"storage"`（存储型机器的存储槽用 `"storage"`，可再带 `owner` 限定到某个 part）；机器上只给 `slot` 不给 `owner`，或不给 `role`/精确槽，或给 `"all"`/`"other"` 均返回 `-32602`。
-- 流体：`port` 用 `inspect.fluidPorts` 的 `index` 精确选择一个逻辑端口（不存在返回 `-32602`）；否则 `role` 过滤，默认 `all`；已知角色为 `all|input|output|storage|other`，未知角色返回 `-32602`。
+- 机器/多方块物品：可用 `owner` + `slot` 精确选择某个 part 内的槽位（`slot` 取 `inspect.slots[].i`，不存在返回 `-32602`）；也可显式给 `role:"input"`、`"output"` 或 `"storage"`（存储型机器的存储槽用 `"storage"`，可再带 `owner` 限定到某个 part）；机器上只给 `slot` 不给 `owner`，或不给 `role`/精确槽，或给 `"all"`/`"other"` 均返回 `-32602`。
+- 流体：`port` 用 `inspect.fluidPorts[].i`（紧凑字段 `i`）精确选择一个逻辑端口（不存在返回 `-32602`）；否则 `role` 过滤，默认 `all`；已知角色为 `all|input|output|storage|other`，未知角色返回 `-32602`。
+
+## 紧凑结果与栈令牌（协议 v6 默认）
+
+协议 v6 起以下方法默认返回紧凑表示，不兼容 v5 旧形状：`recipe.find`/`recipe.get`/`recipe.pool.list`、`craft.plan`、`inspect`、`ae.network.get`/`ae.network.resolve`、`ae.storage.list`、`ae.providers.list`、`ae.part.list`、`help.list` 与 `help.get`（帮助方法的元组与布尔选项见各自方法说明）。
+
+**物品栈令牌**：`<itemId>[@<meta>][*<count>][!<nbtDigest>][+][|<name>][?<chance>]`。
+
+- `itemId`：协议边界的外部物品 ID（沿用别名规则，如 `:gmi`）。
+- `@meta` 仅在 `meta != 0` 时出现（`meta:-1` 通配写为 `@-1`）。
+- `*count` 仅在 `count != 1` 时出现。
+- `!nbtDigest` 仅在摘要非空时出现。
+- `+` 仅用于 AE 存储资源且 `craftable` 为 true 时。
+- `|<name>` 仅用于 `ae.storage.list` 的内联名称；`name` 取 `displayZh`（非空时），否则取 `display`；`|<name>` 位于令牌末尾（终止段），不与 `?chance` 同时出现。
+- `?chance` 仅用于配方的物品产物/流体产物且概率小于 1.0 时；小数按 `Double.toString(rawChance/(double)fullChance)` 渲染（例如 `0.1`）。
+
+**流体令牌**：`~<fluidName>*<amount>[+][|<name>][?<chance>]`；`amount` 始终出现；`+`、`|<name>`、`?chance` 规则同上。
+
+示例：物品 `:gmi@11305`、`:gmi@-1*4!ab12cd`；流体 `~water*1000`；AE 存储可合成物品 `minecraft:stick*4+|木棍`；概率产物 `minecraft:coal*2?0.1`。
+
+**响应级 `names` 字典**（`recipe.find`/`recipe.get`/`recipe.pool.list`、`inspect`、`craft.plan`）：可选字段 `names` 是 物品/流体身份键 -> 单个显示名（`displayZh` 非空时取它，否则取 `display`）的对象；配方家族覆盖输入选项、输出、副产物与流体输入/输出出现的身份，`inspect` 覆盖已占用槽位物品与流体端口。物品身份键为 `item[@meta]`（`meta != 0` 时追加 `@<meta>`），流体身份键为 `~<fluidName>`。空显示名不加入字典；字典为空时省略 `names` 字段；键按首次出现顺序确定性插入。
+
+**NBT 映射**（带 `nbt:true` 选项的方法，如 `inspect`、`ae.storage.list`）：可选字段 `nbt` 是 物品身份含摘要键 -> 完整类型化 NBT JSON 对象 的对象；键为 `item[@meta]`（`meta != 0` 时追加 `@<meta>`），摘要非空时追加 `!<digest>`（与令牌中的 `!nbtDigest` 同一摘要）。令牌中仍保留 `!nbtDigest`；没有 NBT 条目时省略 `nbt` 字段。
 
 ## 配方目录、收藏池与工作台合成
 
@@ -272,11 +294,11 @@ const order = await rpc.call('craft.order', { item: 'minecraft:stick', count: 4,
 
 语义与限制：
 
-- 配方输入（IngredientView）：`{count, consumed?:false, options:[...]}`。每个 option 是该输入接受的物品/矿辞选项之一：精确物品为 `{item, meta, displayZh?}`（`meta:-1` 表示该精确物品通配任意 meta，`displayZh` 仅在物品名索引已加载且该物品身份有唯一中文名时出现），矿辞为 `{ore:"ingotIron"}`（表示接受该矿辞任意成员，不再展开为具体成员物品列表）。源配方中明确是矿辞的输入按矿辞显示；工作台配方中若矿辞包含不可安全消耗的工具/容器候选而被过滤，则保留过滤后的具体安全物品选项。`consumed:false` 表示模具/催化剂等不消耗的输入（当前仅机器配方）。
-- 配方视图（RecipeView）：`{id, kind:"vanilla"|"machine", mapId?, durationTicks, voltageTier?, euPerTick?, amperage?, inputs:[IngredientView], fluidInputs?, outputs:[StackView], byproducts?:[StackView], fluidOutputs?, favorite:bool}`。`outputs` 元素为 StackView，概率性产物额外带 `chance`（0–1 小数概率，例如 `0.1` 表示 10%；仅非 100% 时出现，省略表示必定产出）；`fluidInputs`/`fluidOutputs` 仅在有流体时出现，`fluidInputs` 元素为 `{fluid, amount, display?}`、`fluidOutputs` 元素为 `{fluid, amount, display?, chance?}`（`amount` 单位 mB，`chance` 规则同上）；`byproducts` 仅在配方有固定副产物（例如容器物品返还的空桶）时出现；配方 id 形如 `vanilla:<index>` 或 `gt:<mapId>:<index>`。消耗 EU/t 的 GT 机器配方带电压等级需求：`voltageTier` 是 GT 电压等级短名（如 `LV`、`MV`、`HV`、`EV`、`IV`、`LuV`、`ZPM`、`UV`、`UHV` 等，按配方 EU/t 除以所属配方表电流后取最低等级，低电压配方按 `LV` 显示）；`euPerTick` 是配方总 EU/t（已含配方表电流）；`amperage` 是配方表电流（与 `euPerTick` 相除即每安电压）。不消耗 EU/t 的机器配方（例如燃料/锅炉配方）和原版配方省略这三个字段。
+- 配方输入（IngredientCompact）：当 `count == 1 && consumed == true && options` 只有一个选项时简化为单个选项字符串（如 `#ingotIron` 或 `minecraft:stick`），否则为数组 `[count, options, nonConsumed?]`：`options` 在只有一个选项时为字符串、多个选项时为字符串数组；第三元素字面量 `0` 仅在 `consumed == false` 时出现（省略表示 `consumed == true`）。选项字符串中精确物品为 `item[@meta]`（`meta:-1` 表示该精确物品通配任意 meta），矿辞为 `#<ore>`（表示接受该矿辞任意成员，不再展开为具体成员物品列表）。源配方中明确是矿辞的输入按矿辞显示；工作台配方中若矿辞包含不可安全消耗的工具/容器候选而被过滤，则保留过滤后的具体安全物品选项。`consumed:false` 表示模具/催化剂等不消耗的输入（当前仅机器配方）。
+- 配方视图（RecipeView）：紧凑数组 `[id, inputs, outputs, meta?]`。`id` 形如 `vanilla:<index>` 或 `gt:<mapId>:<index>`，不再返回 `kind`/`mapId`（可由 id 推导）。`inputs` 为 `[IngredientCompact]`；`outputs` 为物品栈令牌数组（数量不为 1 时带 `*count`，概率性产物带 `?chance`）。`meta` 为可选对象（为空时省略）：`d`=`durationTicks`（为 0 时省略）、`tier`=`voltageTier`（为 null 时省略）、`eu`=`euPerTick`（<=0 时省略）、`amp`=`amperage`（<=0 时省略）、`fi`=`fluidInputs`（流体令牌数组 `~fluid*amount`）、`by`=`byproducts`（物品令牌数组）、`fo`=`fluidOutputs`（流体令牌数组，概率性产物带 `?chance`）、`fav:true` 表示收藏（false 时省略；`recipe.pool.list` 所有条目都是收藏，因此省略 `fav`）。`fi`/`by`/`fo` 仅在非空时出现；`byproducts` 仅在配方有固定副产物（例如容器物品返还的空桶）时出现。消耗 EU/t 的 GT 机器配方带电压等级需求：`voltageTier` 是 GT 电压等级短名（如 `LV`、`MV`、`HV`、`EV`、`IV`、`LuV`、`ZPM`、`UV`、`UHV` 等，按配方 EU/t 除以所属配方表电流后取最低等级，低电压配方按 `LV` 显示）；`euPerTick` 是配方总 EU/t（已含配方表电流）；`amperage` 是配方表电流（与 `euPerTick` 相除即每安电压）。不消耗 EU/t 的机器配方（例如燃料/锅炉配方）和原版配方省略这三个字段。概率 `?chance` 为 0–1 小数概率（例如 `0.1` 表示 10%；仅非 100% 时出现，省略表示必定产出），按 `compact-results` 的渲染规则。响应附带的可选 `names` 字典（覆盖输入选项、输出、副产物与流体输入/输出）与令牌语法见概念 `compact-results`；`recipe.find` 返回 `{recipes:[RecipeView], total:int, limit:int, names?:{}}`，`recipe.get` 返回 `{recipe:RecipeView, names?:{}}`，`recipe.pool.list` 返回 `{recipes:[RecipeView], unresolved:[recipeId], names?:{}}`。
 - `craft.plan`/`craft.order` 的目标只在收藏池可产出物中解析；找不到返回 `-32004` 并提示先 `recipe.find` + `recipe.pool.add`；多个候选且查询不够精确返回 `-32005`（`data` 为候选 StackView 数组）。
-- 根目标增量合成（要合成 N 个就新做 N 个，不使用世界中已有的目标产物）；递归展开配方时，非根节点的原料需求优先扣当前库存，再按收藏顺序展开配方；缺料返回 `feasible:false` 和聚合后的 `missing`（非错误）。`missing` 普通元素为 `{item:StackView, count}`；若缺的是矿辞输入则为 `{ore:"ingotIron", count}`。
-- `craft.plan.steps[]`：`{recipe, kind, crafts, durationTicks, consumes:[StackView], produces:[StackView]}`，依赖在前；`produces` 包含配方副产物；`consumes`/`produces` 是实际消耗/产出的具体物品身份（精确 `item`/`meta`，不是矿辞）。
+- 根目标增量合成（要合成 N 个就新做 N 个，不使用世界中已有的目标产物）；递归展开配方时，非根节点的原料需求优先扣当前库存，再按收藏顺序展开配方；缺料返回 `feasible:false` 和聚合后的 `missing`（非错误；为空时省略 `missing`）。`missing` 元素（`Missing`）为紧凑数组：普通缺料 `[itemToken, count]`，矿辞缺料 `["#<ore>", count]`。`craft.order` 不可行错误 `data.missing` 使用相同的 `Missing` 数组。
+- `craft.plan` 结果：`{item:itemToken, count:int, feasible:boolean, steps:[Step], missing?:[Missing], names?:{}}`；`item` 是目标物品栈令牌（数量不为 1 时带 `*count`）；`steps` 始终为数组（可为空），依赖在前。`Step` 为 `[recipeId, crafts, consumes:[itemToken], produces:[itemToken], durationTicks?]`：`durationTicks` 仅在不为 0 时出现，不再返回 `kind`/`mapId`；`produces` 包含配方副产物；`consumes`/`produces` 是实际消耗/产出的具体物品令牌（精确 `item`/`meta`，不是矿辞）。`names` 字典见 `compact-results`。
 - 执行是虚拟工作台（无需世界中有工作台方块）：普通容器 → 空闲机器输出 → 空闲机器输入取料，不碰运行中的机器；只支持 `kind:"vanilla"` 的工作台步骤。
 - 成品与多余中间产物投递到 `to`；若放不下则尝试其他普通容器，最后以掉落物形式掉在 `to` 位置。结果见 `job.status.result = {delivered, produced, leftoverDropped}`。
 - 只支持从 `CraftingManager` 可内省的有序/无序/矿物词典配方；自定义 `IRecipe` 会被跳过。配方输入中的工具选项会逐个过滤：普通耐久工具不会在规划时被整把消耗，矿物词典中可用的一次性工具（例如 GigaGramFab 一次性工具）会保留，因此带 GT 工具的常见工作台配方可以先用 `tool.redeem` 兑换出一次性工具再合成；没有可用一次性工具选项的配方仍会被跳过。单个明确指定的非工具容器物品（例如装水桶）会保留其配方，其返还的容器物品（例如空桶）记入 `byproducts`，规划时计入库存、执行时随产物投递；选择列表里的容器物品选项仍会被过滤。
@@ -329,7 +351,7 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 - `ResourceKey`：省略 `meta` = 0；省略 `nbtDigest` 或给空串匹配无 NBT 变体（不是歧义错误）。
 - `ResourceSpec`：省略 `count`/`amount` 默认 1；物品用 `count`，流体优先用 `amount`，也接受 `count` 作为别名；物品 NBT 只能用类型化 JSON 对象 `nbt` 给出，只给非空 `nbtDigest` 无法重建物品栈（`-32602`）；省略 `kind` 时可由唯一出现的 `item`/`fluid` 推断类型。
 - 物品名索引：服务端加载 `config/itempanel.csv`（NEI 物品面板 CSV；配置项 `itemNames.itemPanelCsv`）后，`ResourceSpec`/`ResourceKey` 的 `item` 除注册名外也接受 CSV 中文名或注册名查询；解析出多个不同 `item`/`meta` 候选时返回 `-32005` 且 `data` 为候选数组；省略 `meta` 时使用唯一候选的 meta，显式给出 `meta` 时按该 meta 过滤候选。
-- 读取：`ResourceStack` 物品为 `{kind:"item", item, meta?, count, display?, displayZh?, nbtDigest?, nbt?}`，流体为 `{kind:"fluid", fluid, amount, display?}`。
+- 读取：`ResourceStack` 物品为 `{kind:"item", item, meta?, count, display?, displayZh?, nbtDigest?, nbt?}`，流体为 `{kind:"fluid", fluid, amount, display?}`。协议 v6 起 `ae.storage.list` 返回紧凑令牌与响应级 `nbt` 映射（见“AE 存储”和“紧凑结果”），不再返回 ResourceStack 数组。
 
 ## AE 拓扑
 
@@ -339,24 +361,27 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 ```
 {
-  network: {handle, powered, energy:{stored,maxStored,avgUsage,avgInjection},
-            counts:{total, inScope, matched}},
-  nodes: [{handle, pos:{dim,x,y,z}, side?, type, name, active, meetsChannel,
-           flags:[string],
-           links:[{to, pos:{dim,x,y,z}, side?, inScope, channels?}]}],
+  network: { h: handle, p: powered, e: [stored, maxStored, avgUsage, avgInjection], c: [total, inScope, matched] },
+  dim?: int,
+  types: [[type, name], ...],
+  nodes: [[handle, pos, typeIndex, side, flags, status, links], ...],
   truncated: bool, nextCursor?: string
 }
 ```
 
-- `side` 为 `down|up|north|south|west`；方块节点（side=-1）省略该字段；
-- `flags` 是 AE `GridFlags` 名称；`type` 为节点机器类名，`name` 为物品表示显示名；
-- 每条 `links` 是来自该节点的有向边；指向范围外节点的边保留为边界桩（`inScope:false`）；`channels` 在 AE 报告时出现；
-- 节点按 `(dim,x,y,z,side,type,handle)` 确定性排序，links 按目标 handle 等确定性排序；
-- 响应总是分页；`counts.total` 是网格节点总数，`inScope` 是范围过滤后数量，`matched` 是再经 `filter` 后数量。
+- 紧凑坐标：`dim` 仅在至少有一个返回/范围内位置且这些位置共享同一维度时出现；此时所有 `pos`（节点与范围外链接桩）为 `[x,y,z]`，否则 `pos` 为 `[dim,x,y,z]`。`ae.network.resolve`、`ae.providers.list`、`ae.part.list` 使用相同的 `dim`/`pos` 规则。
+- `types` 是按节点首次出现顺序排列的 `[type,name]` 调色板，节点的 `typeIndex` 指向它；`type` 为节点机器类名，`name` 为物品表示显示名。
+- `side` 为 `down|up|north|south|east|west`；无面（方块节点）时为 `""`。
+- `flags` 是 AE `GridFlags` 名称逗号连接，无 flag 时为 `""`。
+- `status` 编码激活/频道状态：`active && meetsChannel` 时为 `""`；否则不激活为 `x`、不满足频道为 `m`，同时满足为 `xm`。
+- 每条 `links` 是来自该节点的有向边，保留节点/链接顺序与方向；链接目标在本次返回的 `nodes` 中时 `targetRef` 为该数组的整数下标，否则为 `[toHandle, posCompact]` 边界桩（`inScope:false`）。链接元组为 `[targetRef, side, inScope]`，AE 报告 `channels`（非 null）时追加为第四元素 `[targetRef, side, inScope, channels]`。
+- 节点按 `(dim,x,y,z,side,type,handle)` 确定性排序，links 按目标 handle 等确定性排序。
+- 响应总是分页；`c.total` 是网格节点总数，`c.inScope` 是范围过滤后数量，`c.matched` 是再经 `filter` 后数量。
+- `ae.network.resolve` 返回 `{handle, dim?, types:[[type,name], ...], nodes:[[handle, pos, typeIndex, side], ...]}`，`dim`/`pos`/`types`/`side` 规则同上。
 
 ## AE 存储
 
-`ae.storage.list` 默认按通道（物品在流体之前）及名称/meta/nbtDigest 确定性排序；`sort:"count"` 升序、`"countDesc"` 降序，同数量按名称；`craftable:true` 仅在可合成时出现；`matched` 是过滤后条目数，`totalTypes` 是整个网络正数量条目数（`{item,fluid}`）；`query` 按物品/流体查询串过滤。
+`ae.storage.list` 默认按通道（物品在流体之前）及名称/meta/nbtDigest 确定性排序；`sort:"count"` 升序、`"countDesc"` 降序，同数量按名称；结果为 `{items:[itemResourceToken], fluids:[fluidResourceToken], matched:int, totalTypes:[item,fluid], nextCursor?, nbt?}`。`items`/`fluids` 始终为数组（保持物品在前、流体在后的通道顺序）；`matched` 是过滤后条目数；`totalTypes` 是整个网络正数量条目数 `[物品数, 流体数]`；`query` 按物品/流体查询串过滤。`itemResourceToken` = 物品栈令牌 + `+`（`craftable:true` 时）+ `|<name>`（显示名非空时，取 `displayZh` 非空否则 `display`）；`fluidResourceToken` = 流体令牌 + `+`（`craftable:true` 时）+ `|<display>`（非空时）。`nbt:true` 时附加可选 `nbt` 映射（键为物品身份含摘要 `item[@meta][!digest]`），没有 NBT 条目时省略。令牌语法与字典约定见 `compact-results`。
 
 `ae.storage.get` 找不到条目的资源返回 `stored:0, craftable:false`（不是错误）。
 
@@ -373,7 +398,7 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 样板供应器是机器实现 `IInterfaceHost` 的 AE 网络节点（方块或线缆部件），节点句柄同拓扑 `p-...`。
 
-- `ae.providers.list` → `{providers:[{node, pos, side?, type, name, patternSlots:{size, used}}], nextCursor?}`，按节点位置/类型/句柄确定性排序分页。
+- `ae.providers.list` → `{providers:[[node, pos, side, type, name, size, used], ...], dim?, nextCursor?}`；`dim`/`pos` 规则同 AE 拓扑紧凑坐标；`side` 无面时为 `""`；`size`/`used` 为样板槽总数/已用数。按节点位置/类型/句柄确定性排序分页。
 - `ae.patterns.list` → `{patterns:[{provider, slot, type:"crafting"|"processing", inputs:[ResourceStack], outputs:[ResourceStack], substitutes, beSubstitute, valid}], nextCursor?}`；`provider` 指定时必须是该网络中的样板供应器（否则 `-32000`/`-32002`）；`inputs`/`outputs` 合并重复资源并求和，顺序确定；`query` 匹配任意输入/输出资源的名称（含 `item@meta`）或显示名包含，不区分大小写；非空但无法解码的槽位仍会列出，`valid:false`。
 - `ae.patterns.add`：`{provider, slot?, replace?, spec:PatternSpec}` → `{provider, slot, pattern}`（`pattern` 含 `type/inputs/outputs/substitutes/beSubstitute/valid`，不含 provider/slot）。`spec` 字段见 `PatternSpec`。工作台样板使用 `encodedPattern` 并校验匹配工作台配方；处理样板使用 `encodedUltimatePattern`（支持流体栈）；编码结果必须能通过 `ICraftingPatternItem.getPatternForItem` 解码校验，否则 `-32602`。新增样板从网络物品存储消耗 1 个 AE2 空白样板（先模拟提取）；没有空白样板返回 `-32004`。省略 `slot` 使用第一个空槽位；提供槽位时若已被占用必须传 `replace:true`，否则 `-32003`；无空槽位返回 `-32003`；槽位越界返回 `-32602`。替换时旧编码样板回收到同一网络物品存储（写入前先模拟能否接收，不能接收返回 `-32003` 且不改动）；写入槽位后校验供应器能识别该样板并在需要时调用保存钩子；失败/异常会回滚槽位并归还空白样板，错误带说明（`-32003` 或失败原因）。未知 `provider` 句柄 `-32000`；节点不是样板供应器 `-32002`；供应器世界未加载 `-32001`。
 - `ae.patterns.remove`：`{provider, slot, to?:Select}` → `{removed: patternView}`。`to` 省略时编码样板回收到同一 AE 网络物品存储；给了 `to` 时必须是物品选择（`handle` + 可选 `owner`/`slot`/`role`，不允许 `port`），先模拟能否接收再把编码样板投递到该世界容器；空槽位返回 `-32004`；槽位越界 `-32602`；目标/AE 存储无法接收返回 `-32003` 且槽位保持不变；未知提供者 `-32000`，非供应器 `-32002`；清空槽位后需通过 AE 变更路径刷新供应器合成列表并校验，失败则回滚。
@@ -391,9 +416,9 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 ## AE 部件配置
 
-`ae.part.list` 只返回至少有一项能力为 true 的节点，按节点顺序确定性分页：`{parts:[{node, pos:{dim,x,y,z}, side?, type, name, capabilities}], nextCursor?}`。
+`ae.part.list` 只返回至少有一项能力为 true 的节点，按节点顺序确定性分页：`{types:[[type,name], ...], parts:[[node, pos, typeIndex, side, capabilities], ...], dim?, nextCursor?}`。`types` 是按首次出现顺序排列的 `[type,name]` 调色板，`typeIndex` 指向它；`dim`/`pos` 规则同 AE 拓扑紧凑坐标；`side` 无面时为 `""`；`capabilities` 为按固定顺序 `settings, priority, filter, oreFilter, levelEmitter, patternProvider` 排列的 true 能力名数组。
 
-`capabilities`：`{settings, priority, filter, oreFilter, levelEmitter, patternProvider}`（布尔值，通用探测 AE 主机接口能力）。
+`ae.part.get`/`ae.part.update` 的 `capabilities`：`{settings, priority, filter, oreFilter, levelEmitter, patternProvider}`（布尔值，通用探测 AE 主机接口能力）；`ae.part.list` 的 `capabilities` 是 true 能力名数组。
 
 `ae.part.get` 快照形状：
 
@@ -483,7 +508,7 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 **说明**：
 
-- `protocolVersion` 当前为 5。
+- `protocolVersion` 当前为 6。
 
 **相关概念**：`connection` 连接、鉴权与通用约定
 
@@ -555,14 +580,17 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | `handle` | `string` | 是 | - | 容器/机器句柄。 |
 | `nbt` | `bool` | 否 | `false` | 是否在槽位物品中返回完整 `nbt`。 |
 
-**返回**：{handle, kind, name, pos, machine?, parts:[{handle,name,kind}], slots:[{owner,index,role,label,capacity,canInsert,canExtract,item?:StackView}], circuits:[CircuitSlot], fluidPorts:[{owner,index,role,label,capacity,canInsert,canExtract,fluid?:{fluid,amount,display?}}]}
+**返回**：{handle, kind, name, pos:[dim,x,y,z], machine?, parts:[[handle,name,kind]], slots:[{i, o?, role?, l?, cap?, io?, item:itemToken}], empty?:[[ownerRef, role, capacity, io, ranges]], slotCount:int, circuits:[CircuitSlot], fluidPorts:[{i, o?, r, l, cap, io?, fluid?:fluidToken}], names?:{}, nbt?:{}}
 
 **说明**：
 
-- `fluidPorts` 空端口省略 `fluid`；`machine` 为 `{formed, running, active, progress, maxProgress, error?, reason?, extra?}`，焦炉等机器的流体信息也可能在 `machine.extra.fluids`。
-- `circuits` 列出该句柄下所有可配置的虚拟编程电路槽（不支持时为空数组）；`nbt:true` 时槽位物品带 `nbt`。未知句柄 `-32000`、未加载 `-32001`。
+- `parts` 元素为 `[handle,name,kind]`；`pos` 为紧凑数组 `[dim,x,y,z]`；`machine` 形状不变（`{formed, running, active, progress, maxProgress, error?, reason?, extra?}`，焦炉等机器的流体信息也可能在 `machine.extra.fluids`）。
+- `slots` 只列已占用槽位（`item` 为物品栈令牌），`slotCount` 是旧版槽位总数；空槽位不列入 `slots`，而是按 `(owner, role, capacity, canExtract, canInsert)` 分组列在可选 `empty` 元组 `[ownerRef, role, capacity, io, ranges]` 中（`ranges` 为升序索引列表，单个索引为数字、连续索引合并为 `[from,to]` 闭区间；`ownerRef` 为 `parts` 下标，所属物主等于顶层 handle 时为 `-1`；空槽位不输出标签）。
+- 紧凑槽位对象：`i` 槽位索引；`o` 物主引用（`parts` 下标，所属物主等于顶层 handle 时省略；其他未列出物主为原始句柄字符串）；`role` 为 `"storage"` 时省略；`l` 标签等于 `"slot "+i` 时省略；`cap` 容量等于 64 时省略；`io` 为 `r`（`canExtract`）与 `w`（`canInsert`）按 `rw` 顺序拼接（值可为 `rw`/`r`/`w`/`""`，`rw` 时省略）；`item` 为物品栈令牌。
+- 紧凑流体端口对象：`i` 索引；`o` 物主引用（顶层 handle 时省略）；`r` 角色、`l` 标签、`cap` 容量总是出现；`io` 规则同槽位（`rw` 时省略）；空端口省略 `fluid`，否则 `fluid` 为流体栈令牌。
+- `circuits` 列出该句柄下所有可配置的虚拟编程电路槽（形状不变，不支持时为空数组）；`names` 记录已占用物品与流体令牌的显示名（`displayZh` 非空优先，否则 `display`），为空时省略；`nbt:true` 时附加 `nbt` 映射（键为含摘要的物品身份，没有 NBT 条目时省略）。令牌与字典规则见“紧凑结果”。未知句柄 `-32000`、未加载 `-32001`。
 
-**相关概念**：`handles` 句柄、`select-rules` Select 选择规则
+**相关概念**：`handles` 句柄、`select-rules` Select 选择规则、`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded
 
@@ -654,14 +682,14 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | `mapId` | `string` | 否 | - | GT 配方表 id 过滤。 |
 | `limit` | `int` | 否 | `50` | 正整数，默认 50，最大 200（超出截为 200）。 |
 
-**返回**：{recipes:[RecipeView], total:int, limit:int}
+**返回**：{recipes:[RecipeView], total:int, limit:int, names?:{}}
 
 **说明**：
 
 - `direction:"produces"` 查产物（类似 NEI R）；`"uses"` 查把该物品作为输入的配方（类似 NEI U，也匹配直接接受该矿辞的输入）。`kind`/`mapId` 可过滤工作台/机器或具体 GT 配方表；`item` 支持中文名和矿辞名。
-- `total` 是匹配总数，`recipes` 按 `limit` 截断；配方形状见“配方目录、收藏池与工作台合成”。
+- `total` 是匹配总数，`recipes` 按 `limit` 截断；`RecipeView` 为紧凑数组 `[id, inputs, outputs, meta?]`，`names` 为可选的物品/流体显示名字典；详细形状见“配方目录、收藏池与工作台合成”与“紧凑结果”。
 
-**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成、`item-queries` 物品/流体查询串与中文物品名
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成、`item-queries` 物品/流体查询串与中文物品名、`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：`-32602` invalid_params
 
@@ -675,9 +703,13 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | --- | --- | --- | --- | --- |
 | `recipeId` | `string` | 是 | - | 配方 id（`vanilla:<index>` 或 `gt:<mapId>:<index>`）。 |
 
-**返回**：RecipeView
+**返回**：{recipe:RecipeView, names?:{}}
 
-**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
+**说明**：
+
+- `recipe` 为紧凑 RecipeView 数组 `[id, inputs, outputs, meta?]`（外层包装以便携带响应级 `names` 字典）；形状见“配方目录、收藏池与工作台合成”与“紧凑结果”。
+
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成、`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：`-32602` invalid_params、`-32004` not_found
 
@@ -689,13 +721,14 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 无。
 
-**返回**：{recipes:[RecipeView], unresolved:[recipeId]}
+**返回**：{recipes:[RecipeView], unresolved:[recipeId], names?:{}}
 
 **说明**：
 
 - `unresolved` 是无法解析但保留在 `config/tea-pool.json` 的 id，不影响其余配方。
+- 收藏池条目均为收藏，`RecipeView` 省略 `fav`；`names` 字典与紧凑形状见“紧凑结果”。
 
-**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成、`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：仅标准 JSON-RPC 错误。
 
@@ -778,14 +811,14 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | `item` | `string` | 是 | - | 目标物品查询串（只在收藏池可产出物中解析）。 |
 | `count` | `int` | 是 | - | 正整数目标数量。 |
 
-**返回**：{item:StackView, count:int, feasible:boolean, steps:[{recipe, kind, crafts, durationTicks, consumes:[StackView], produces:[StackView]}], missing:[{item:StackView, count}|{ore, count}]}
+**返回**：{item:itemToken, count:int, feasible:boolean, steps:[Step], missing?:[Missing], names?:{}}
 
 **说明**：
 
 - 目标找不到返回 `-32004`（提示先 `recipe.find` + `recipe.pool.add`）；多个候选且查询不够精确返回 `-32005`（`data` 为候选 StackView 数组）。
-- 缺料返回 `feasible:false` 和聚合 `missing`（非错误）；`steps` 依赖在前、`produces` 包含副产物；语义见“配方目录、收藏池与工作台合成”。
+- 缺料返回 `feasible:false` 和聚合 `missing`（非错误；为空时省略 `missing`）；`steps` 始终为数组（可为空），依赖在前、`produces` 包含副产物。`Step = [recipeId, crafts, consumes:[itemToken], produces:[itemToken], durationTicks?]`（`durationTicks` 为 0 时省略，不返回 `kind`/`mapId`）；`Missing = [itemToken, count]` 或 `["#<ore>", count]`；`item` 是目标物品栈令牌（数量不为 1 时带 `*count`）；语义与令牌规则见“配方目录、收藏池与工作台合成”与“紧凑结果”。
 
-**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成、`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：`-32602` invalid_params、`-32004` not_found、`-32005` ambiguous
 
@@ -805,10 +838,10 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 **说明**：
 
-- 不可行返回 `-32006`，`data.missing` 为聚合缺料数组；成功返回 `jobId`，任务按 FIFO 串行执行。
+- 不可行返回 `-32006`，`data.missing` 为聚合缺料数组（元素是与 `craft.plan.missing` 相同的 `Missing` 紧凑数组）；成功返回 `jobId`，任务按 FIFO 串行执行。
 - 目标句柄未知 `-32000`，目标槽位不存在 `-32602`；产物投递规则见“配方目录、收藏池与工作台合成”。
 
-**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成、`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32004` not_found、`-32005` ambiguous、`-32006` craft_failed
 
@@ -1048,13 +1081,13 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | `cursor` | `string` | 否 | - | 不透明十进制偏移（上一页 `nextCursor`）。 |
 | `limit` | `int` | 否 | `200` | 正整数，默认 200，最大 1000（超出截为 1000）。 |
 
-**返回**：{network:{handle, powered, energy:{stored,maxStored,avgUsage,avgInjection}, counts:{total,inScope,matched}}, nodes:[{handle, pos, side?, type, name, active, meetsChannel, flags:[string], links:[{to, pos, side?, inScope, channels?}]}], truncated:boolean, nextCursor?}
+**返回**：{network:{h:handle, p:powered, e:[stored,maxStored,avgUsage,avgInjection], c:[total,inScope,matched]}, dim?:int, types:[[type,name]], nodes:[[handle,pos,typeIndex,side,flags,status,links]], truncated:boolean, nextCursor?}
 
 **说明**：
 
-- 响应与节点形状、排序和分页语义见“AE 拓扑”。
+- 响应与节点/链接紧凑元组、维度提升坐标、排序和分页语义见“AE 拓扑”；令牌与字典约定见“紧凑结果”。
 
-**相关概念**：`ae-topology` AE 拓扑
+**相关概念**：`ae-topology` AE 拓扑、`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
@@ -1069,13 +1102,13 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | `pos` | `Pos` | 是 | - | 方块坐标。 |
 | `side` | `string\|int` | 否 | - | 方向名 `down\|up\|north\|south\|east\|west` 或 ForgeDirection 序号 -1..6。 |
 
-**返回**：{handle:networkHandle, nodes:[{handle, pos, side?, type, name}]}
+**返回**：{handle:networkHandle, dim?:int, types:[[type,name]], nodes:[[handle,pos,typeIndex,side]]}
 
 **说明**：
 
-- 该坐标无 AE 节点返回 `-32000`。
+- 该坐标无 AE 节点返回 `-32000`；`dim`/`pos`/`types`/`side` 紧凑规则同 `ae.network.get`（见“AE 拓扑”）。
 
-**相关概念**：`ae-topology` AE 拓扑
+**相关概念**：`ae-topology` AE 拓扑、`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
@@ -1097,13 +1130,13 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | `limit` | `int` | 否 | `100` | 正整数，默认 100，最大 1000（超出截为 1000）。 |
 | `nbt` | `bool` | 否 | `false` | 是否返回物品完整类型化 `nbt`。 |
 
-**返回**：{resources:[ResourceStack + {craftable?:true}], matched:int, totalTypes:{item:int, fluid:int}, nextCursor?}
+**返回**：{items:[itemResourceToken], fluids:[fluidResourceToken], matched:int, totalTypes:[item,fluid], nextCursor?, nbt?}
 
 **说明**：
 
-- 语义见“AE 存储”。
+- 语义与紧凑令牌见“AE 存储”和“紧凑结果”：物品/流体令牌含 `*count`/`!nbtDigest`/`+`（可合成）/`|<name>`（显示名）；`items`/`fluids` 保持物品在前、流体在后的通道顺序；`nbt:true` 时 `nbt` 映射的键为含摘要的物品身份，没有 NBT 条目时省略。
 
-**相关概念**：`ae-storage` AE 存储、`ae-resources` AE 资源与物品名解析
+**相关概念**：`ae-storage` AE 存储、`ae-resources` AE 资源与物品名解析、`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
@@ -1191,13 +1224,13 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | `cursor` | `string` | 否 | - | 十进制偏移（上一页 `nextCursor`）。 |
 | `limit` | `int` | 否 | `100` | 正整数，默认 100，最大 1000（超出截为 1000）。 |
 
-**返回**：{providers:[{node, pos, side?, type, name, patternSlots:{size, used}}], nextCursor?}
+**返回**：{providers:[[node,pos,side,type,name,size,used]], dim?:int, nextCursor?}
 
 **说明**：
 
-- 按节点位置/类型/句柄确定性排序分页。
+- 按节点位置/类型/句柄确定性排序分页；`dim`/`pos` 紧凑规则同 AE 拓扑，`side` 无面时为 `""`；`size`/`used` 为样板槽总数/已用数。
 
-**相关概念**：`ae-patterns` AE 样板
+**相关概念**：`ae-patterns` AE 样板、`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
@@ -1390,13 +1423,13 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | `cursor` | `string` | 否 | - | 十进制偏移（上一页 `nextCursor`）。 |
 | `limit` | `int` | 否 | `100` | 正整数，默认 100，最大 1000（超出截为 1000）。 |
 
-**返回**：{parts:[{node, pos, side?, type, name, capabilities}], nextCursor?}
+**返回**：{types:[[type,name]], parts:[[node,pos,typeIndex,side,capabilities]], dim?:int, nextCursor?}
 
 **说明**：
 
-- 只返回至少有一项能力为 true 的节点，按节点顺序确定性分页；`capabilities` 与 `ae.part.get` 字段见“AE 部件配置”。
+- 只返回至少有一项能力为 true 的节点，按节点顺序确定性分页；`capabilities` 为按固定顺序 `settings, priority, filter, oreFilter, levelEmitter, patternProvider` 排列的 true 能力名数组，`dim`/`pos` 紧凑规则同 AE 拓扑；`ae.part.get`/`ae.part.update` 快照字段见“AE 部件配置”。
 
-**相关概念**：`ae-part-config` AE 部件配置
+**相关概念**：`ae-part-config` AE 部件配置、`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
@@ -1489,15 +1522,19 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 **参数**
 
-无。
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `details` | `bool` | 否 | `false` | 是否返回类型与错误码的完整描述（true 时 types 为 [name,description] 元组、errors 为 [code,name,description] 元组；false 时 types 只含名称、errors 只含 [code,name]）。 |
 
-**返回**：{protocolVersion:int, groups:[{id,title}], methods:[{name,group,brief,summary}], types:[{name,description}], concepts:[{id,title}], errors:[{code,name,description}]}
+**返回**：{protocolVersion:int, groups:[[id,title]], methods:[[name,group,brief]], types:details?[[name,description]]:[name], concepts:[[id,title]], errors:details?[[code,name,description]]:[[code,name]]}
 
 **说明**：
 
-- 方法、类型与概念按协议契约顺序返回；每条只带摘要，完整说明用 `help.get` 查询。
-- `brief` 是 `summary` 的第一个从句，用于能力清单；完整摘要见 `summary` 与 `help.get`。
-- 客户端可用它生成能力清单，无需先读取 docs/protocol.md。
+- 方法、类型与概念按协议契约顺序返回；`methods` 为 `[name,group,brief]` 元组，永不返回 `summary`（完整摘要用 `help.get` 查询）；`groups`/`concepts` 为 `[id,title]` 元组。
+- `details` 默认 false：`types` 只列名称字符串、`errors` 为 `[code,name]` 元组；`details:true` 时 `types` 为 `[name,description]`、`errors` 为 `[code,name,description]`。
+- `brief` 是 `summary` 的第一个从句，用于能力清单；客户端可用它生成能力清单，无需先读取 docs/protocol.md。
+
+**相关概念**：`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：仅标准 JSON-RPC 错误。
 
@@ -1510,14 +1547,17 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- | --- |
 | `name` | `string` | 是 | - | 方法名（如 `transfer`）、公共类型名（如 `Select`）或概念 id（如 `select-rules`）。 |
+| `includeTypes` | `bool` | 否 | `false` | 是否在方法/类型结果中展开引用的公共类型定义（默认 false 时省略 `types`）。 |
 
-**返回**：方法：`{kind:"method", name, group, groupTitle, summary, params, result, notes, errors, types, concepts}`；类型：`{kind:"type", name, description, fields, types}`；概念：`{kind:"concept", id, title, markdown}`。`types` 是该项引用到的公共类型定义（不含自身）；`concepts` 是 `{id,title}` 索引。
+**返回**：方法：`{kind:"method", name, group, groupTitle, summary, params, result, notes, errors, types?, concepts}`；类型：`{kind:"type", name, description, fields, types?}`；概念：`{kind:"concept", id, title, markdown}`。`types` 仅在 `includeTypes:true` 且存在引用类型时出现，是该项引用到的公共类型定义（不含自身，含传递引用）；`concepts` 是 `{id,title}` 索引。
 
 **说明**：
 
 - 方法名、类型名、概念 id 的命名空间互不重叠，可统一按 `name` 查询；找不到返回 `-32004`。
-- 方法条目的 `types` 只展开参数引用到的公共类型（含传递引用）；返回形状见 `result` 文本。
+- 方法/类型结果默认省略 `types`；`includeTypes:true` 时展开参数/字段/结果/说明引用到的公共类型（含传递引用），仅在非空时加入 `types`。
 - 方法条目的 `concepts` 只给索引，需要正文时再调用 `help.get` 查询概念 id。
 - 每个 `errors` 元素带 `code`、`name`、`description`；方法只列自身声明的错误码。
+
+**相关概念**：`compact-results` 紧凑结果与栈令牌（协议 v6 默认）
 
 **错误码**：`-32602` invalid_params、`-32004` not_found
