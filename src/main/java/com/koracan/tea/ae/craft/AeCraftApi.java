@@ -8,8 +8,8 @@ import com.koracan.tea.model.EventSink;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
-import com.koracan.tea.rpc.RpcMethod;
 
 /**
  * AE crafting API module registering {@code ae.craft.plan}, {@code ae.craft.order}, {@code ae.craft.list},
@@ -34,35 +34,35 @@ public final class AeCraftApi implements ApiModule {
 
     @Override
     public void register(ApiRegistry registry) {
-        registry.register("ae.craft.plan", new RpcMethod() {
+        registry.register("ae.craft.plan", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return service.plan(params);
             }
         });
-        registry.register("ae.craft.order", new RpcMethod() {
+        registry.register("ae.craft.order", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return service.order(params);
             }
         });
-        registry.register("ae.craft.list", new RpcMethod() {
+        registry.register("ae.craft.list", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return service.list(params);
             }
         });
-        registry.register("ae.craft.status", new RpcMethod() {
+        registry.register("ae.craft.status", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return service.status(params);
             }
         });
-        registry.register("ae.craft.cancel", new RpcMethod() {
+        registry.register("ae.craft.cancel", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {

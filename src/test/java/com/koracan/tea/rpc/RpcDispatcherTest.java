@@ -48,7 +48,7 @@ public class RpcDispatcherTest {
             .toPath()
             .resolve("logs")
             .resolve("tea-audit.log");
-        dispatcher = new RpcDispatcher(queue, auditFile, () -> true);
+        dispatcher = new RpcDispatcher(queue, auditFile, () -> true, ProtocolContract.permissive());
         sent = Collections.synchronizedList(new ArrayList<String>());
         connection = new RpcConnection("c1", queue, sent::add);
         dispatcher.registerConnection(connection);
@@ -485,7 +485,7 @@ public class RpcDispatcherTest {
             .toPath()
             .resolve("disabled")
             .resolve("tea-audit.log");
-        RpcDispatcher quiet = new RpcDispatcher(queue, disabledFile, () -> false);
+        RpcDispatcher quiet = new RpcDispatcher(queue, disabledFile, () -> false, ProtocolContract.permissive());
         List<String> localSent = Collections.synchronizedList(new ArrayList<String>());
         RpcConnection localConnection = new RpcConnection("c9", queue, localSent::add);
         quiet.register("ping", (params, ctx) -> "pong");

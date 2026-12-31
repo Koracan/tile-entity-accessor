@@ -37,7 +37,6 @@ public final class ChatService implements ApiModule {
     public static final String METHOD_ACK = "chat.ack";
     public static final String METHOD_SEND = "chat.send";
 
-    private static final int INVALID_PARAMS = -32602;
     private static final int DEFAULT_TIMEOUT_TICKS = 100;
     private static final int DEFAULT_LIMIT = 8;
 
@@ -71,15 +70,15 @@ public final class ChatService implements ApiModule {
         requireEnabled();
         if (playerName == null || playerName.trim()
             .isEmpty()) {
-            throw new RpcException(INVALID_PARAMS, "Invalid params: player name must not be empty");
+            throw ErrorCodes.invalidParams("Invalid params: player name must not be empty");
         }
         if (text == null || text.trim()
             .isEmpty()) {
-            throw new RpcException(INVALID_PARAMS, "Invalid params: message must not be empty");
+            throw ErrorCodes.invalidParams("Invalid params: message must not be empty");
         }
         int maxLength = Math.max(1, settings.agentChatMaxMessageLength);
         if (text.length() > maxLength) {
-            throw new RpcException(INVALID_PARAMS, "Message too long (max " + maxLength + " characters)");
+            throw ErrorCodes.invalidParams("Message too long (max " + maxLength + " characters)");
         }
         long nowTick = gameTime.getAsLong();
         long nowMs = wallClock.getAsLong();

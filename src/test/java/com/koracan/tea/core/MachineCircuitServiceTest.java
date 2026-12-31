@@ -18,9 +18,9 @@ import com.koracan.tea.model.MachineState;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcException;
-import com.koracan.tea.rpc.RpcMethod;
 
 public class MachineCircuitServiceTest {
 
@@ -58,10 +58,10 @@ public class MachineCircuitServiceTest {
 
     private static final class FakeRegistry implements ApiRegistry {
 
-        final Map<String, RpcMethod> methods = new LinkedHashMap<String, RpcMethod>();
+        final Map<String, RawRpcMethod> methods = new LinkedHashMap<String, RawRpcMethod>();
 
         @Override
-        public void register(String method, RpcMethod implementation) {
+        public void register(String method, RawRpcMethod implementation) {
             methods.put(method, implementation);
         }
     }

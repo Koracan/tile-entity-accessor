@@ -6,8 +6,8 @@ import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.WorldGateway;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
-import com.koracan.tea.rpc.RpcMethod;
 
 /**
  * AE pattern API module registering {@code ae.providers.list}, {@code ae.patterns.list},
@@ -32,28 +32,28 @@ public final class AePatternsApi implements ApiModule {
 
     @Override
     public void register(ApiRegistry registry) {
-        registry.register("ae.providers.list", new RpcMethod() {
+        registry.register("ae.providers.list", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return service.providersList(params);
             }
         });
-        registry.register("ae.patterns.list", new RpcMethod() {
+        registry.register("ae.patterns.list", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return service.patternsList(params);
             }
         });
-        registry.register("ae.patterns.add", new RpcMethod() {
+        registry.register("ae.patterns.add", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return service.patternsAdd(params);
             }
         });
-        registry.register("ae.patterns.remove", new RpcMethod() {
+        registry.register("ae.patterns.remove", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {

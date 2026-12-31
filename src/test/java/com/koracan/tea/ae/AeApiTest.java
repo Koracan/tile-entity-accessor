@@ -24,8 +24,8 @@ import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcException;
-import com.koracan.tea.rpc.RpcMethod;
 
 public class AeApiTest {
 
@@ -114,25 +114,25 @@ public class AeApiTest {
         };
     }
 
-    private static Map<String, RpcMethod> register(AeApi api) {
-        final Map<String, RpcMethod> methods = new LinkedHashMap<String, RpcMethod>();
+    private static Map<String, RawRpcMethod> register(AeApi api) {
+        final Map<String, RawRpcMethod> methods = new LinkedHashMap<String, RawRpcMethod>();
         api.register(new ApiRegistry() {
 
             @Override
-            public void register(String method, RpcMethod implementation) {
+            public void register(String method, RawRpcMethod implementation) {
                 methods.put(method, implementation);
             }
         });
         return methods;
     }
 
-    private static Map<String, RpcMethod> methods() {
+    private static Map<String, RawRpcMethod> methods() {
         return register(new AeApi(fakeNetworks(), fakeStorageAccess(), ItemLookup.empty()));
     }
 
     @Test
     public void registersExactlyTheCoreAeMethods() {
-        Map<String, RpcMethod> methods = methods();
+        Map<String, RawRpcMethod> methods = methods();
         assertEquals(5, methods.size());
         assertTrue(methods.containsKey("ae.list"));
         assertTrue(methods.containsKey("ae.network.get"));
@@ -182,7 +182,7 @@ public class AeApiTest {
 
     @Test
     public void networkGetRendersNetworkCountsNodesLinksAndPaging() throws Exception {
-        Map<String, RpcMethod> methods = methods();
+        Map<String, RawRpcMethod> methods = methods();
         JsonObject result = (JsonObject) methods.get("ae.network.get")
             .invoke(json("{\"handle\":\"" + HANDLE + "\"}"), null);
         JsonObject network = result.getAsJsonObject("network");
@@ -348,7 +348,7 @@ public class AeApiTest {
 
     @Test
     public void networkGetRejectsUnknownHandleAndInvalidParams() throws Exception {
-        Map<String, RpcMethod> methods = methods();
+        Map<String, RawRpcMethod> methods = methods();
         try {
             methods.get("ae.network.get")
                 .invoke(json("{\"handle\":\"n-ffffffffffffffff\"}"), null);
@@ -381,7 +381,7 @@ public class AeApiTest {
 
     @Test
     public void networkResolveValidatesParamsAndRendersNodeRefs() throws Exception {
-        Map<String, RpcMethod> methods = methods();
+        Map<String, RawRpcMethod> methods = methods();
         try {
             methods.get("ae.network.resolve")
                 .invoke(new JsonObject(), null);
@@ -450,7 +450,7 @@ public class AeApiTest {
 
     @Test
     public void storageMethodsUseInjectedAccess() throws Exception {
-        Map<String, RpcMethod> methods = methods();
+        Map<String, RawRpcMethod> methods = methods();
         JsonObject list = (JsonObject) methods.get("ae.storage.list")
             .invoke(json("{\"handle\":\"" + HANDLE + "\"}"), null);
         assertEquals(

@@ -24,9 +24,9 @@ import com.koracan.tea.model.TeaException;
 import com.koracan.tea.model.WorldGateway;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcException;
-import com.koracan.tea.rpc.RpcMethod;
 
 /**
  * Tick-driven recursive crafting job engine and the {@code craft.*}/{@code job.*}/{@code recipe.*} JSON-RPC API
@@ -92,91 +92,91 @@ public final class CraftJobEngine implements ApiModule {
 
     @Override
     public void register(ApiRegistry registry) {
-        registry.register("craft.plan", new RpcMethod() {
+        registry.register("craft.plan", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handleCraftPlan(params);
             }
         });
-        registry.register("craft.order", new RpcMethod() {
+        registry.register("craft.order", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handleCraftOrder(params);
             }
         });
-        registry.register("recipe.find", new RpcMethod() {
+        registry.register("recipe.find", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handleRecipeFind(params);
             }
         });
-        registry.register("recipe.get", new RpcMethod() {
+        registry.register("recipe.get", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handleRecipeGet(params);
             }
         });
-        registry.register("recipe.pool.list", new RpcMethod() {
+        registry.register("recipe.pool.list", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handlePoolList(params);
             }
         });
-        registry.register("recipe.pool.add", new RpcMethod() {
+        registry.register("recipe.pool.add", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handlePoolAdd(params);
             }
         });
-        registry.register("recipe.pool.remove", new RpcMethod() {
+        registry.register("recipe.pool.remove", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handlePoolRemove(params);
             }
         });
-        registry.register("recipe.pool.clear", new RpcMethod() {
+        registry.register("recipe.pool.clear", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handlePoolClear(params);
             }
         });
-        registry.register("recipe.pool.reload", new RpcMethod() {
+        registry.register("recipe.pool.reload", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handlePoolReload(params);
             }
         });
-        registry.register("job.status", new RpcMethod() {
+        registry.register("job.status", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handleJobStatus(params);
             }
         });
-        registry.register("job.list", new RpcMethod() {
+        registry.register("job.list", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handleJobList(params);
             }
         });
-        registry.register("job.cancel", new RpcMethod() {
+        registry.register("job.cancel", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handleJobCancel(params);
             }
         });
-        registry.register("tool.redeem", new RpcMethod() {
+        registry.register("tool.redeem", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
@@ -756,7 +756,7 @@ public final class CraftJobEngine implements ApiModule {
     }
 
     private static RpcException invalid(String message) {
-        return new RpcException(-32602, message);
+        return ErrorCodes.invalidParams(message);
     }
 
     private static JsonObject requireObject(JsonObject params, String name) {

@@ -4,6 +4,9 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
@@ -24,58 +27,60 @@ import com.google.gson.JsonSyntaxException;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.koracan.tea.TeaSettings;
+import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.TeaException;
 
-/**
- * JSON-RPC 2.0 dispatcher. Frames are parsed and validated on the calling (network) thread; method bodies always run
- * on the server tick thread through the {@link TickQueue}. Responses, errors and audit records are produced by the
- * dispatcher itself so API modules only deal with params and results.
- */
 public class RpcDispatcher implements ApiRegistry {
 
     private static final Logger LOG = LogManager.getLogger("tea");
     private static final Gson GSON = new GsonBuilder().serializeNulls()
         .create();
-
-    public static final int PARSE_ERROR = -32700;
-    public static final int INVALID_REQUEST = -32600;
-    public static final int METHOD_NOT_FOUND = -32601;
-    public static final int INVALID_PARAMS = -32602;
-    public static final int INTERNAL_ERROR = -32603;
     private static final long SLOW_RPC_WARN_NANOS = 50L * 1000L * 1000L;
 
     private final TickQueue tickQueue;
-    private final Map<String, RpcMethod> methods = new ConcurrentHashMap<>();
+    private final Map<String, RawRpcMethod> methods = new ConcurrentHashMap<>();
     private final Map<String, RpcConnection> connections = new ConcurrentHashMap<>();
     private final AuditLogger audit;
+    private final ProtocolContract contract;
 
     public RpcDispatcher(TickQueue tickQueue, TeaSettings settings) {
         this(
             tickQueue,
             Paths.get("logs", "tea-audit.log"),
-            () -> (settings == null ? TeaSettings.defaults() : settings).auditLog);
+            () -> (settings == null ? TeaSettings.defaults() : settings).auditLog,
+            ProtocolContract.load());
     }
 
     public RpcDispatcher(TickQueue tickQueue, Path auditFile, BooleanSupplier auditEnabled) {
+        this(tickQueue, auditFile, auditEnabled, ProtocolContract.load());
+    }
+
+    public RpcDispatcher(TickQueue tickQueue, Path auditFile, BooleanSupplier auditEnabled, ProtocolContract contract) {
         if (tickQueue == null) {
             throw new NullPointerException("tickQueue");
         }
+        if (contract == null) {
+            throw new NullPointerException("contract");
+        }
         this.tickQueue = tickQueue;
         this.audit = new AuditLogger(auditFile, auditEnabled);
+        this.contract = contract;
     }
 
     @Override
-    public void register(String method, RpcMethod implementation) {
+    public void register(String method, RawRpcMethod implementation) {
         if (method == null || method.isEmpty()) {
             throw new IllegalArgumentException("method name must not be empty");
         }
         if (implementation == null) {
             throw new NullPointerException("implementation");
         }
+        if (contract.isEnforced() && !contract.hasMethod(method)) {
+            throw new IllegalArgumentException("Method is not declared in protocol contract: " + method);
+        }
         methods.put(method, implementation);
     }
 
-    /** Registers all methods of an API module. */
     public void registerModule(ApiModule module) {
         if (module == null) {
             throw new NullPointerException("module");
@@ -103,9 +108,6 @@ public class RpcDispatcher implements ApiRegistry {
         return tickQueue;
     }
 
-    /**
-     * Entry point for a complete text frame received from a client. Never throws.
-     */
     public void handleFrame(RpcConnection connection, String text) {
         if (connection == null) {
             return;
@@ -115,8 +117,9 @@ public class RpcDispatcher implements ApiRegistry {
         } catch (Throwable t) {
             LOG.error("Unexpected error in TEA RPC dispatcher", t);
             try {
-                audit.log(connection.connectionId(), "-", "-", "error " + INTERNAL_ERROR + " Internal error");
-                connection.send(buildErrorResponse(null, INTERNAL_ERROR, "Internal error", null));
+                audit
+                    .log(connection.connectionId(), "-", "-", "error " + ErrorCodes.INTERNAL_ERROR + " Internal error");
+                connection.send(buildErrorResponse(null, ErrorCodes.INTERNAL_ERROR, "Internal error", null));
             } catch (Throwable ignored) {
                 // Never propagate dispatcher failures into the network thread.
             }
@@ -138,15 +141,15 @@ public class RpcDispatcher implements ApiRegistry {
             }
         } catch (IOException | RuntimeException e) {
             LOG.debug("Invalid JSON frame from connection " + connection.connectionId() + ": " + e.getMessage());
-            audit.log(connection.connectionId(), "-", "-", "error " + PARSE_ERROR + " Parse error");
-            connection.send(buildErrorResponse(null, PARSE_ERROR, "Parse error", null));
+            audit.log(connection.connectionId(), "-", "-", "error " + ErrorCodes.PARSE_ERROR + " Parse error");
+            connection.send(buildErrorResponse(null, ErrorCodes.PARSE_ERROR, "Parse error", null));
             return;
         }
 
         if (root == null || !root.isJsonObject()) {
             String connId = connection.connectionId();
-            audit.log(connId, "-", "-", "error " + INVALID_REQUEST + " Invalid Request");
-            connection.send(buildErrorResponse(null, INVALID_REQUEST, "Invalid Request", null));
+            audit.log(connId, "-", "-", "error " + ErrorCodes.INVALID_REQUEST + " Invalid Request");
+            connection.send(buildErrorResponse(null, ErrorCodes.INVALID_REQUEST, "Invalid Request", null));
             return;
         }
 
@@ -163,16 +166,20 @@ public class RpcDispatcher implements ApiRegistry {
             || methodElement.getAsString()
                 .isEmpty()) {
             String connId = connection.connectionId();
-            audit.log(connId, "-", paramsSummary(request), "error " + INVALID_REQUEST + " Invalid Request");
-            connection.send(buildErrorResponse(responseId, INVALID_REQUEST, "Invalid Request", null));
+            audit.log(connId, "-", paramsSummary(request), "error " + ErrorCodes.INVALID_REQUEST + " Invalid Request");
+            connection.send(buildErrorResponse(responseId, ErrorCodes.INVALID_REQUEST, "Invalid Request", null));
             return;
         }
         String methodName = methodElement.getAsString();
 
         if (!validId) {
             String connId = connection.connectionId();
-            audit.log(connId, methodName, paramsSummary(request), "error " + INVALID_REQUEST + " Invalid Request");
-            connection.send(buildErrorResponse(null, INVALID_REQUEST, "Invalid Request", null));
+            audit.log(
+                connId,
+                methodName,
+                paramsSummary(request),
+                "error " + ErrorCodes.INVALID_REQUEST + " Invalid Request");
+            connection.send(buildErrorResponse(null, ErrorCodes.INVALID_REQUEST, "Invalid Request", null));
             return;
         }
 
@@ -184,23 +191,40 @@ public class RpcDispatcher implements ApiRegistry {
             params = paramsElement.getAsJsonObject();
         } else {
             String connId = connection.connectionId();
-            audit.log(connId, methodName, compact(paramsElement), "error " + INVALID_PARAMS + " Invalid params");
+            audit.log(
+                connId,
+                methodName,
+                compact(paramsElement),
+                "error " + ErrorCodes.INVALID_PARAMS + " Invalid params");
             if (hasId) {
-                connection
-                    .send(buildErrorResponse(responseId, INVALID_PARAMS, "Invalid params: expected object", null));
+                connection.send(
+                    buildErrorResponse(responseId, ErrorCodes.INVALID_PARAMS, "Invalid params: expected object", null));
             }
             return;
         }
 
         String summary = compact(params);
-        RpcMethod method = methods.get(methodName);
+        RawRpcMethod method = methods.get(methodName);
         if (method == null) {
             String connId = connection.connectionId();
-            audit.log(connId, methodName, summary, "error " + METHOD_NOT_FOUND + " Method not found");
+            audit.log(connId, methodName, summary, "error " + ErrorCodes.METHOD_NOT_FOUND + " Method not found");
             if (hasId) {
-                connection.send(buildErrorResponse(responseId, METHOD_NOT_FOUND, "Method not found", null));
+                connection.send(buildErrorResponse(responseId, ErrorCodes.METHOD_NOT_FOUND, "Method not found", null));
             }
             return;
+        }
+
+        if (contract.isEnforced()) {
+            String unknown = unknownParameters(methodName, params);
+            if (unknown != null) {
+                String message = "Invalid params: " + unknown;
+                String connId = connection.connectionId();
+                audit.log(connId, methodName, summary, "error " + ErrorCodes.INVALID_PARAMS + " " + message);
+                if (hasId) {
+                    connection.send(buildErrorResponse(responseId, ErrorCodes.INVALID_PARAMS, message, null));
+                }
+                return;
+            }
         }
 
         final JsonElement requestId = responseId;
@@ -209,7 +233,27 @@ public class RpcDispatcher implements ApiRegistry {
             .submit(() -> executeRequest(connection, methodName, method, params, requestId, expectResponse, summary));
     }
 
-    private void executeRequest(RpcConnection connection, String methodName, RpcMethod method, JsonObject params,
+    private String unknownParameters(String methodName, JsonObject params) {
+        ProtocolContract.MethodDef definition = contract.method(methodName);
+        if (definition == null) return null;
+        List<String> unknown = new ArrayList<String>();
+        for (Map.Entry<String, JsonElement> entry : params.entrySet()) {
+            if (!definition.hasParam(entry.getKey())) unknown.add(entry.getKey());
+        }
+        if (unknown.isEmpty()) return null;
+        Collections.sort(unknown);
+        if (unknown.size() == 1) return "unknown parameter '" + unknown.get(0) + "'";
+        StringBuilder message = new StringBuilder("unknown parameters ");
+        for (int i = 0; i < unknown.size(); i++) {
+            if (i > 0) message.append(", ");
+            message.append("'")
+                .append(unknown.get(i))
+                .append("'");
+        }
+        return message.toString();
+    }
+
+    private void executeRequest(RpcConnection connection, String methodName, RawRpcMethod method, JsonObject params,
         JsonElement id, boolean expectResponse, String paramsSummary) {
         long started = System.nanoTime();
         Object result;
@@ -305,7 +349,7 @@ public class RpcDispatcher implements ApiRegistry {
             message = cause.getClass()
                 .getName();
         }
-        return new ErrorInfo(INTERNAL_ERROR, message, null);
+        return new ErrorInfo(ErrorCodes.INTERNAL_ERROR, message, null);
     }
 
     private static Throwable unwrap(Throwable throwable) {

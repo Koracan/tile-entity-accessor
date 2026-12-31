@@ -18,8 +18,8 @@ import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcException;
-import com.koracan.tea.rpc.RpcMethod;
 
 public class AePartConfigApiTest {
 
@@ -27,12 +27,12 @@ public class AePartConfigApiTest {
         return new AePartConfigService(PartConfigFixtures.fixture());
     }
 
-    private static Map<String, RpcMethod> register(AePartConfigApi api) {
-        final Map<String, RpcMethod> methods = new LinkedHashMap<String, RpcMethod>();
+    private static Map<String, RawRpcMethod> register(AePartConfigApi api) {
+        final Map<String, RawRpcMethod> methods = new LinkedHashMap<String, RawRpcMethod>();
         api.register(new ApiRegistry() {
 
             @Override
-            public void register(String method, RpcMethod implementation) {
+            public void register(String method, RawRpcMethod implementation) {
                 methods.put(method, implementation);
             }
         });
@@ -73,7 +73,7 @@ public class AePartConfigApiTest {
     @Test
     public void apiRegistersExactlyThePartConfigurationMethods() throws Exception {
         FakePartConfigAccess fake = PartConfigFixtures.fixture();
-        Map<String, RpcMethod> methods = register(new AePartConfigApi(fake));
+        Map<String, RawRpcMethod> methods = register(new AePartConfigApi(fake));
         assertEquals(3, methods.size());
         assertTrue(methods.containsKey("ae.part.list"));
         assertTrue(methods.containsKey("ae.part.get"));

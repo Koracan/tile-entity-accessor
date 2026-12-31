@@ -16,7 +16,7 @@ import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Roles;
 import com.koracan.tea.rpc.ApiRegistry;
-import com.koracan.tea.rpc.RpcMethod;
+import com.koracan.tea.rpc.RawRpcMethod;
 
 public class AeStorageApiTest {
 
@@ -27,12 +27,12 @@ public class AeStorageApiTest {
             .getAsJsonObject();
     }
 
-    private static Map<String, RpcMethod> register(AeStorageApi api) {
-        final Map<String, RpcMethod> methods = new LinkedHashMap<String, RpcMethod>();
+    private static Map<String, RawRpcMethod> register(AeStorageApi api) {
+        final Map<String, RawRpcMethod> methods = new LinkedHashMap<String, RawRpcMethod>();
         api.register(new ApiRegistry() {
 
             @Override
-            public void register(String method, RpcMethod implementation) {
+            public void register(String method, RawRpcMethod implementation) {
                 methods.put(method, implementation);
             }
         });
@@ -49,7 +49,7 @@ public class AeStorageApiTest {
         ItemStackData coal = new ItemStackData("minecraft:coal", 0, 1, "Coal", null, "");
         ae.addItem(coal, 12L);
         AeStorageApi api = new AeStorageApi(ae, world, ItemLookup.empty());
-        Map<String, RpcMethod> methods = register(api);
+        Map<String, RawRpcMethod> methods = register(api);
         assertEquals(2, methods.size());
         assertTrue(methods.containsKey("ae.storage.extract"));
         assertTrue(methods.containsKey("ae.storage.inject"));
@@ -89,7 +89,7 @@ public class AeStorageApiTest {
         FakeStorageAccess ae = new FakeStorageAccess(NET);
         FakeWorld world = new FakeWorld();
         AeStorageApi api = new AeStorageApi(ae, world, ItemLookup.empty());
-        Map<String, RpcMethod> methods = register(api);
+        Map<String, RawRpcMethod> methods = register(api);
         try {
             methods.get("ae.storage.extract")
                 .invoke(

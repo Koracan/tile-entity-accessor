@@ -13,6 +13,7 @@ import java.util.concurrent.CompletableFuture;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
 import com.koracan.tea.rpc.RpcContext;
@@ -30,7 +31,6 @@ public final class EventService implements ApiModule {
     public static final String METHOD_UNSUBSCRIBE = "events.unsubscribe";
     public static final String METHOD_POLL = "events.poll";
 
-    private static final int INVALID_PARAMS = -32602;
     private static final int DEFAULT_LIMIT = 100;
     private static final int MAX_LIMIT = 1000;
     private static final String NOTIFICATION_METHOD = "event";
@@ -242,7 +242,7 @@ public final class EventService implements ApiModule {
     }
 
     private static RpcException invalidParams(String message) {
-        return new RpcException(INVALID_PARAMS, "Invalid params: " + message, null);
+        return ErrorCodes.invalidParams("Invalid params: " + message);
     }
 
     private static final class Subscription {
