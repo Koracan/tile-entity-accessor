@@ -71,17 +71,17 @@ public class CraftPlannerTest {
         assertEquals("vanilla:planks", plankStep.recipe.id);
         assertEquals(1, plankStep.crafts);
         assertEquals(1, plankStep.consumes.size());
-        assertEquals(LOG, plankStep.consumes.get(0).item);
+        assertEquals(LOG, plankStep.consumes.get(0).item.registryName());
         assertEquals(1, plankStep.consumes.get(0).count);
         assertEquals(1, plankStep.produces.size());
-        assertEquals(PLANKS, plankStep.produces.get(0).item);
+        assertEquals(PLANKS, plankStep.produces.get(0).item.registryName());
         assertEquals(4, plankStep.produces.get(0).count);
 
         CraftStep stickStep = plan.steps.get(1);
         assertEquals("vanilla:sticks", stickStep.recipe.id);
         assertEquals(1, stickStep.crafts);
         assertEquals(1, stickStep.consumes.size());
-        assertEquals(PLANKS, stickStep.consumes.get(0).item);
+        assertEquals(PLANKS, stickStep.consumes.get(0).item.registryName());
         assertEquals(2, stickStep.consumes.get(0).count);
         assertEquals(4, stickStep.produces.get(0).count);
     }
@@ -129,7 +129,7 @@ public class CraftPlannerTest {
         assertEquals(2, plan.steps.get(0).produces.size());
         boolean sawBucket = false;
         for (ItemStackData produced : plan.steps.get(0).produces) {
-            if ("minecraft:bucket".equals(produced.item)) sawBucket = true;
+            if ("minecraft:bucket".equals(produced.item.registryName())) sawBucket = true;
         }
         assertTrue(sawBucket);
 
@@ -147,7 +147,7 @@ public class CraftPlannerTest {
         assertEquals(1, plan.steps.size());
         assertEquals("vanilla:sticks", plan.steps.get(0).recipe.id);
         assertEquals(1, plan.steps.get(0).crafts);
-        assertEquals(PLANKS, plan.steps.get(0).consumes.get(0).item);
+        assertEquals(PLANKS, plan.steps.get(0).consumes.get(0).item.registryName());
         assertEquals(2, plan.steps.get(0).consumes.get(0).count);
         assertEquals(4, plan.steps.get(0).produces.get(0).count);
     }
@@ -219,7 +219,7 @@ public class CraftPlannerTest {
         assertFalse(plan.feasible);
         assertTrue(plan.steps.isEmpty());
         assertFalse(plan.missing.isEmpty());
-        assertEquals("item:a", plan.missing.get(0).item.item);
+        assertEquals("item:a", plan.missing.get(0).item.item.registryName());
         assertEquals(1, plan.missing.get(0).count);
 
         Fakes.TestCatalog selfCycle = new Fakes.TestCatalog(ItemLookup.empty())
@@ -241,11 +241,11 @@ public class CraftPlannerTest {
         assertFalse(plan.feasible);
         assertTrue(plan.steps.isEmpty());
         assertEquals(3, plan.missing.size());
-        assertEquals("item:a", plan.missing.get(0).item.item);
+        assertEquals("item:a", plan.missing.get(0).item.item.registryName());
         assertEquals(2, plan.missing.get(0).count);
-        assertEquals("item:b", plan.missing.get(1).item.item);
+        assertEquals("item:b", plan.missing.get(1).item.item.registryName());
         assertEquals(3, plan.missing.get(1).count);
-        assertEquals("item:c", plan.missing.get(2).item.item);
+        assertEquals("item:c", plan.missing.get(2).item.item.registryName());
         assertEquals(1, plan.missing.get(2).count);
 
         Fakes.TestCatalog duplicate = new Fakes.TestCatalog(ItemLookup.empty())
@@ -265,7 +265,7 @@ public class CraftPlannerTest {
             .plan(stack("item:a", 0, 1), 5, StockSnapshot.of(stack("item:a", 0, 2), stack("item:x", 0, 3)), catalog);
         assertFalse(plan.feasible);
         assertEquals(1, plan.missing.size());
-        assertEquals("item:x", plan.missing.get(0).item.item);
+        assertEquals("item:x", plan.missing.get(0).item.item.registryName());
         assertEquals(2, plan.missing.get(0).count);
 
         CraftPlan enoughIngredients = new CraftPlanner(ItemLookup.empty())

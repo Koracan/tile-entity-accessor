@@ -3,6 +3,7 @@ package com.koracan.tea.core;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
 import com.koracan.tea.rpc.Params;
@@ -47,7 +48,7 @@ public final class ItemApi implements ApiModule {
     }
 
     private static ResolveRequest parseResolve(Params p) {
-        String query = p.requireNonEmptyString("query");
+        ItemQueryText query = ItemQueryText.of(p.requireNonEmptyString("query"));
         int limit = Paging.parseLimit(p, DEFAULT_LIMIT, MAX_LIMIT);
         int offset = Paging.parseOffset(p);
         return new ResolveRequest(query, limit, offset);

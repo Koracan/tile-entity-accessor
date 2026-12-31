@@ -4,7 +4,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.koracan.tea.mc.NbtJson;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemId;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.rpc.Params;
 
 public final class ResourceParser {
@@ -19,7 +21,7 @@ public final class ResourceParser {
         String p = path == null || path.isEmpty() ? "resource" : path;
         String kind = key.requireString("kind");
         if ("item".equals(kind)) {
-            String item = key.requireNonEmptyString("item");
+            ItemQueryText itemQuery = ItemQueryText.of(key.requireNonEmptyString("item"));
             boolean metaGiven = key.has("meta");
             int meta = 0;
             if (metaGiven) {
@@ -27,7 +29,8 @@ public final class ResourceParser {
                 if (meta < 0) throw ErrorCodes.invalidParams("parameter '" + p + ".meta' must be >= 0");
             }
             String digest = key.has("nbtDigest") ? key.requireString("nbtDigest") : "";
-            ItemLookup.ResolvedItem resolved = lookup.resolveItem(item, metaGiven, meta, true);
+            ItemLookup.ResolvedItem resolved = lookup.resolveItem(itemQuery, metaGiven, meta, true);
+            ItemId item = ItemId.fromExternal(itemQuery.expanded());
             if (resolved != null) {
                 item = resolved.item;
                 meta = resolved.meta;
@@ -67,7 +70,8 @@ public final class ResourceParser {
     }
 
     private ResourceStack parseItemSpec(Params spec, String p, long defaultCount, boolean itemsOnly) {
-        String item = spec.requireNonEmptyString("item");
+        String rawItem = spec.requireNonEmptyString("item");
+        ItemQueryText itemQuery = ItemQueryText.of(rawItem);
         boolean metaGiven = spec.has("meta");
         int meta = 0;
         if (metaGiven) {
@@ -99,9 +103,9 @@ public final class ResourceParser {
                     .invalidParams("parameter '" + p + ".nbtDigest' cannot reconstruct an item stack without 'nbt'");
             }
         }
-        ItemLookup.ResolvedItem resolved = lookup.resolveItem(item, metaGiven, meta, false);
+        ItemLookup.ResolvedItem resolved = lookup.resolveItem(itemQuery, metaGiven, meta, false);
         if (resolved == null) {
-            throw ErrorCodes.invalidParams("unknown item '" + item + "' in parameter '" + p + ".item'");
+            throw ErrorCodes.invalidParams("unknown item '" + itemQuery.external() + "' in parameter '" + p + ".item'");
         }
         return ResourceStack.item(resolved.item, resolved.meta, count, nbt, digest, "");
     }

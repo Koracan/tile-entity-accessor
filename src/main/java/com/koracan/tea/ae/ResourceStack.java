@@ -2,12 +2,13 @@ package com.koracan.tea.ae;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemId;
 import com.koracan.tea.model.ItemStackData;
 
 public final class ResourceStack {
 
     public final String kind;
-    public final String item;
+    public final ItemId item;
     public final int meta;
     public final long count;
     public final JsonObject nbt;
@@ -15,10 +16,10 @@ public final class ResourceStack {
     public final String fluid;
     public final String display;
 
-    private ResourceStack(String kind, String item, int meta, long count, JsonObject nbt, String nbtDigest,
+    private ResourceStack(String kind, ItemId item, int meta, long count, JsonObject nbt, String nbtDigest,
         String fluid, String display) {
         this.kind = kind;
-        this.item = item == null ? "" : item;
+        this.item = item == null ? ItemId.EMPTY : item;
         this.meta = meta;
         this.count = count;
         this.nbt = nbt;
@@ -27,9 +28,14 @@ public final class ResourceStack {
         this.display = display == null ? "" : display;
     }
 
-    public static ResourceStack item(String item, int meta, long count, JsonObject nbt, String nbtDigest,
+    public static ResourceStack item(ItemId item, int meta, long count, JsonObject nbt, String nbtDigest,
         String display) {
         return new ResourceStack("item", item, meta, count, nbt, nbtDigest, null, display);
+    }
+
+    public static ResourceStack item(String externalItem, int meta, long count, JsonObject nbt, String nbtDigest,
+        String display) {
+        return item(ItemId.fromExternal(externalItem), meta, count, nbt, nbtDigest, display);
     }
 
     public static ResourceStack fluid(String fluid, long count, String display) {

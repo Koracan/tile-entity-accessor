@@ -1086,7 +1086,7 @@ public class TransferServiceTest {
         TransferResult result = TransferService.moveSlots(
             Arrays.<SlotAccess>asList(source),
             Arrays.<SlotAccess>asList(target),
-            stack -> "minecraft:coal".equals(stack.item),
+            stack -> "minecraft:coal".equals(stack.item.registryName()),
             4,
             false);
         assertEquals(4, result.moved);

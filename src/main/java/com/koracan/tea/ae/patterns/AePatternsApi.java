@@ -8,6 +8,7 @@ import com.koracan.tea.ae.ResourceParser;
 import com.koracan.tea.core.SlotSelector;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.model.WorldGateway;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
@@ -75,7 +76,8 @@ public final class AePatternsApi implements ApiModule {
                 String handle = params.requireNonEmptyString("handle");
                 String provider = params.optionalNonEmptyString("provider");
                 DimBox box = parseBox(params);
-                String query = params.optionalString("query");
+                String rawQuery = params.optionalString("query");
+                ItemQueryText query = rawQuery == null ? null : ItemQueryText.of(rawQuery);
                 int limit = AeRequestParams.parseLimit(
                     params.optionalInt("limit"),
                     AePatternsService.DEFAULT_LIMIT,

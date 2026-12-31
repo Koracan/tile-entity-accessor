@@ -1,5 +1,7 @@
 package com.koracan.tea.core;
 
+import com.koracan.tea.model.ItemQueryText;
+
 public final class TransferRequest {
 
     public final boolean fluidMode;
@@ -7,13 +9,13 @@ public final class TransferRequest {
     public final SlotSelector toSlot;
     public final FluidSelector fromFluid;
     public final FluidSelector toFluid;
-    public final String item;
+    public final ItemQueryText item;
     public final String fluid;
     public final int count;
     public final boolean dryRun;
 
     private TransferRequest(boolean fluidMode, SlotSelector fromSlot, SlotSelector toSlot, FluidSelector fromFluid,
-        FluidSelector toFluid, String item, String fluid, int count, boolean dryRun) {
+        FluidSelector toFluid, ItemQueryText item, String fluid, int count, boolean dryRun) {
         this.fluidMode = fluidMode;
         this.fromSlot = fromSlot;
         this.toSlot = toSlot;
@@ -25,8 +27,13 @@ public final class TransferRequest {
         this.dryRun = dryRun;
     }
 
-    public static TransferRequest items(SlotSelector from, SlotSelector to, String item, int count, boolean dryRun) {
+    public static TransferRequest items(SlotSelector from, SlotSelector to, ItemQueryText item, int count,
+        boolean dryRun) {
         return new TransferRequest(false, from, to, null, null, item, null, count, dryRun);
+    }
+
+    public static TransferRequest items(SlotSelector from, SlotSelector to, String item, int count, boolean dryRun) {
+        return items(from, to, item == null ? null : ItemQueryText.of(item), count, dryRun);
     }
 
     public static TransferRequest fluid(FluidSelector from, FluidSelector to, String fluid, int count, boolean dryRun) {

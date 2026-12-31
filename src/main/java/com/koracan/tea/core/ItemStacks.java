@@ -27,7 +27,7 @@ public final class ItemStacks {
     private ItemStacks() {}
 
     public static String identityKey(ItemStackData stack) {
-        return stack.item + '\u0000' + stack.meta + '\u0000' + stack.nbtDigest;
+        return stack.item.registryName() + '\u0000' + stack.meta + '\u0000' + stack.nbtDigest;
     }
 
     public static List<ItemStackData> aggregate(Collection<ItemStackData> stacks) {

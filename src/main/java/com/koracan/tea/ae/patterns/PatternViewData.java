@@ -8,6 +8,7 @@ import java.util.List;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
+import com.koracan.tea.model.ItemQueryText;
 
 public final class PatternViewData {
 
@@ -50,7 +51,12 @@ public final class PatternViewData {
         return Collections.unmodifiableList(new ArrayList<AeStoredResource>(merged.values()));
     }
 
-    public boolean matchesQuery(String query, ItemLookup lookup) {
+    public boolean matchesQuery(String query, ItemLookup lookup, Object... ignored) {
+        if (query == null || query.isEmpty()) return true;
+        return matchesQuery(ItemQueryText.of(query), lookup);
+    }
+
+    public boolean matchesQuery(ItemQueryText query, ItemLookup lookup) {
         if (query == null || query.isEmpty()) return true;
         return matchesQueryCompiled(lookup.compile(query));
     }

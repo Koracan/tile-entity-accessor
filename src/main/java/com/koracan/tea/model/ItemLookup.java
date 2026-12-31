@@ -13,10 +13,10 @@ public final class ItemLookup {
 
     public static final class ResolvedItem {
 
-        public final String item;
+        public final ItemId item;
         public final int meta;
 
-        ResolvedItem(String item, int meta) {
+        ResolvedItem(ItemId item, int meta) {
             this.item = item;
             this.meta = meta;
         }
@@ -36,9 +36,15 @@ public final class ItemLookup {
         return new ItemLookup(ItemNameIndex.empty(), OreDictionaryLookup.NONE, ItemRegistryLookup.NONE);
     }
 
-    public static String formatItem(String item, int meta) {
+    public static String formatItem(ItemId item, int meta) {
         if (item == null) return "";
-        return meta == 0 ? item : item + "@" + meta;
+        return item.externalId(meta);
+    }
+
+    public static String formatItem(String externalItem, int meta) {
+        if (externalItem == null) return "";
+        return ItemId.fromExternal(externalItem)
+            .externalId(meta);
     }
 
     public ItemNameIndex nameIndex() {
@@ -57,44 +63,85 @@ public final class ItemLookup {
         return names.isLoaded();
     }
 
-    public ItemQuery.Compiled compile(String query) {
+    public ItemQuery.Compiled compile(ItemQueryText query) {
         return new ItemQuery.Compiled(query, names, ores);
+    }
+
+    public ItemQuery.Compiled compile(String externalQuery) {
+        return new ItemQuery.Compiled(ItemQueryText.of(externalQuery), names, ores);
+    }
+
+    public boolean matches(ItemStackData stack, ItemQueryText query) {
+        return compile(query).matches(stack);
     }
 
     public boolean matches(ItemStackData stack, String query) {
         return compile(query).matches(stack);
     }
 
+    public boolean matchesOre(ItemStackData stack, ItemQueryText query) {
+        return compile(query).matchesOre(stack);
+    }
+
     public boolean matchesOre(ItemStackData stack, String query) {
         return compile(query).matchesOre(stack);
+    }
+
+    public List<ItemNameIndex.Match> search(ItemQueryText query) {
+        return names.search(query);
     }
 
     public List<ItemNameIndex.Match> search(String query) {
         return names.search(query);
     }
 
+    public List<ItemNameIndex.Match> bestMatches(ItemQueryText query, Integer metaFilter) {
+        return names.bestMatches(query, metaFilter);
+    }
+
     public List<ItemNameIndex.Match> bestMatches(String query, Integer metaFilter) {
         return names.bestMatches(query, metaFilter);
     }
 
-    public String displayZh(String item, int meta, boolean hasNbt) {
+    public String displayZh(ItemId item, int meta, boolean hasNbt) {
         return names.displayZhFor(item, meta, hasNbt);
     }
 
-    public String displayName(String item, int meta) {
+    public String displayZh(String externalItem, int meta, boolean hasNbt) {
+        return names.displayZhFor(externalItem, meta, hasNbt);
+    }
+
+    public String displayName(ItemId item, int meta) {
         return registry.displayName(item, meta);
     }
 
-    public String canonicalItemName(String item) {
-        return registry.canonicalName(item);
+    public String displayName(String externalItem, int meta) {
+        return registry.displayName(ItemId.fromExternal(externalItem), meta);
+    }
+
+    public ItemId canonicalItemId(ItemQueryText query) {
+        return registry.resolveId(query);
+    }
+
+    public String canonicalItemName(String query) {
+        ItemId id = canonicalItemId(ItemQueryText.of(query));
+        return id == null ? null : id.registryName();
+    }
+
+    public String canonicalOreName(ItemQueryText query) {
+        return ores.canonicalOreName(query == null ? "" : query.expanded());
     }
 
     public String canonicalOreName(String query) {
         return ores.canonicalOreName(query);
     }
 
-    public List<String> oreNames(String item, int meta) {
+    public List<String> oreNames(ItemId item, int meta) {
         return ores.oreNames(item, meta);
+    }
+
+    public List<String> oreNames(String externalItem, int meta) {
+        return ores.oreNames(ItemId.fromExternal(externalItem), meta);
     }
 
     public List<ItemStackData> ores(String oreName) {
@@ -105,26 +152,34 @@ public final class ItemLookup {
         return ores.allOreNames();
     }
 
-    public boolean oreMatches(String oreName, String item, int meta) {
+    public boolean oreMatches(String oreName, ItemId item, int meta) {
         return ores.matchesOre(oreName, item, meta);
+    }
+
+    public boolean oreMatches(String oreName, String externalItem, int meta) {
+        return ores.matchesOre(oreName, ItemId.fromExternal(externalItem), meta);
     }
 
     public String findOreName(List<ItemStackData> members) {
         return ores.findOreName(members);
     }
 
-    public ResolvedItem resolveItem(String query, boolean metaGiven, int meta, boolean allowRaw) {
-        String canonical = registry.canonicalName(query);
-        if (canonical != null) return new ResolvedItem(canonical, metaGiven ? meta : 0);
+    public ResolvedItem resolveItem(String externalQuery, boolean metaGiven, int meta, boolean allowRaw) {
+        return resolveItem(ItemQueryText.of(externalQuery), metaGiven, meta, allowRaw);
+    }
+
+    public ResolvedItem resolveItem(ItemQueryText query, boolean metaGiven, int meta, boolean allowRaw) {
+        ResolvedItem direct = resolveRegistryItem(query, metaGiven, meta);
+        if (direct != null) return direct;
         Integer metaFilter = metaGiven ? Integer.valueOf(meta) : null;
         List<ItemNameIndex.Match> matches = names.bestMatches(query, metaFilter);
         if (matches.isEmpty()) {
-            return allowRaw ? new ResolvedItem(query, metaGiven ? meta : 0) : null;
+            return allowRaw ? new ResolvedItem(ItemId.of(query.expanded()), metaGiven ? meta : 0) : null;
         }
         Map<String, ItemNameIndex.Entry> distinct = new LinkedHashMap<String, ItemNameIndex.Entry>();
         for (ItemNameIndex.Match match : matches) {
             ItemNameIndex.Entry entry = match.entry;
-            String key = entry.item + "\u0000" + entry.meta;
+            String key = entry.item.registryName() + "\u0000" + entry.meta;
             if (!distinct.containsKey(key)) distinct.put(key, entry);
         }
         if (distinct.size() > 1) {
@@ -140,19 +195,45 @@ public final class ItemLookup {
             }
             throw new RpcException(
                 ErrorCodes.AMBIGUOUS,
-                "Ambiguous item query '" + query + "' matches " + namesText,
+                "Ambiguous item query '" + query.external() + "' matches " + namesText,
                 data);
         }
         ItemNameIndex.Entry chosen = distinct.values()
             .iterator()
             .next();
-        if (registry.canonicalName(chosen.item) == null) {
-            return allowRaw ? new ResolvedItem(query, metaGiven ? meta : 0) : null;
+        if (registry.resolveId(ItemQueryText.of(chosen.item.registryName())) == null) {
+            return allowRaw ? new ResolvedItem(ItemId.of(query.expanded()), metaGiven ? meta : 0) : null;
         }
         return new ResolvedItem(chosen.item, metaGiven ? meta : chosen.meta);
     }
 
-    public ItemStackData resolveKnownItem(String query, Collection<ItemStackData> knownItems) {
+    private ResolvedItem resolveRegistryItem(ItemQueryText query, boolean metaGiven, int meta) {
+        ItemId canonical = registry.resolveId(query);
+        if (canonical != null) return new ResolvedItem(canonical, metaGiven ? meta : 0);
+        String expanded = query.expanded();
+        int at = expanded.lastIndexOf('@');
+        if (at <= 0 || at >= expanded.length() - 1) return null;
+        String metaText = expanded.substring(at + 1);
+        for (int i = 0; i < metaText.length(); i++) {
+            char ch = metaText.charAt(i);
+            if (ch < '0' || ch > '9') return null;
+        }
+        int parsedMeta;
+        try {
+            parsedMeta = Integer.parseInt(metaText);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        ItemId id = registry.resolveId(ItemQueryText.of(expanded.substring(0, at)));
+        if (id == null) return null;
+        return new ResolvedItem(id, metaGiven ? meta : parsedMeta);
+    }
+
+    public ItemStackData resolveKnownItem(String externalQuery, Collection<ItemStackData> knownItems) {
+        return resolveKnownItem(ItemQueryText.of(externalQuery), knownItems);
+    }
+
+    public ItemStackData resolveKnownItem(ItemQueryText query, Collection<ItemStackData> knownItems) {
         if (query == null || query.isEmpty()) {
             throw new RpcException(ErrorCodes.NOT_FOUND, "Item query must not be empty");
         }
@@ -175,7 +256,9 @@ public final class ItemLookup {
             }
         }
         if (distinct.isEmpty()) {
-            throw new RpcException(ErrorCodes.NOT_FOUND, "No known recipe output matches item query: " + query);
+            throw new RpcException(
+                ErrorCodes.NOT_FOUND,
+                "No known recipe output matches item query: " + query.external());
         }
         if (distinct.size() > 1) {
             JsonArray data = new JsonArray();
@@ -188,7 +271,7 @@ public final class ItemLookup {
             }
             throw new RpcException(
                 ErrorCodes.AMBIGUOUS,
-                "Ambiguous item query '" + query + "' matches " + namesText,
+                "Ambiguous item query '" + query.external() + "' matches " + namesText,
                 data);
         }
         return distinct.values()
@@ -198,7 +281,7 @@ public final class ItemLookup {
     }
 
     private static String stockKey(ItemStackData stack) {
-        return stack.item + "\u0000" + stack.meta + "\u0000" + stack.nbtDigest;
+        return stack.item.registryName() + "\u0000" + stack.meta + "\u0000" + stack.nbtDigest;
     }
 
     private static int matchTier(ItemStackData stack, ItemQuery.Compiled query) {

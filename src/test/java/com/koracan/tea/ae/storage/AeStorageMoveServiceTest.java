@@ -228,7 +228,7 @@ public class AeStorageMoveServiceTest {
         assertEquals(6L, f.ae.itemCount(tagged));
         ItemStackData moved = slot.get();
         assertNotNull(moved);
-        assertEquals("minecraft:coal", moved.item);
+        assertEquals("minecraft:coal", moved.item.registryName());
         assertEquals(4, moved.count);
         assertEquals(nbtDigest(tagged), moved.nbtDigest);
         assertEquals(tagged.nbt, moved.nbt);
@@ -266,7 +266,7 @@ public class AeStorageMoveServiceTest {
             blocked.get("dryRun")
                 .getAsBoolean());
         assertEquals(100L, f2.ae.itemCount(coal(1)));
-        assertEquals("minecraft:diamond", full.get().item);
+        assertEquals("minecraft:diamond", full.get().item.registryName());
     }
 
     @Test

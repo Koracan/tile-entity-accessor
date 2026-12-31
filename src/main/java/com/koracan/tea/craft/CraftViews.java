@@ -72,7 +72,7 @@ final class CraftViews {
                 if (pattern.isOre()) {
                     option.addProperty("ore", pattern.ore);
                 } else {
-                    option.addProperty("item", pattern.item);
+                    option.addProperty("item", pattern.item.externalId());
                     option.addProperty("meta", pattern.meta);
                     String displayZh = lookup.displayZh(pattern.item, pattern.meta, false);
                     if (!displayZh.isEmpty()) option.addProperty("displayZh", displayZh);

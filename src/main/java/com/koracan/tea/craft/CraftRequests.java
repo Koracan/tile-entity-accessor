@@ -1,6 +1,7 @@
 package com.koracan.tea.craft;
 
 import com.koracan.tea.core.SlotSelector;
+import com.koracan.tea.model.ItemQueryText;
 
 public final class CraftRequests {
 
@@ -15,18 +16,22 @@ public final class CraftRequests {
 
     public static final class RecipeFind {
 
-        public final String item;
+        public final ItemQueryText item;
         public final String direction;
         public final String kind;
         public final String mapId;
         public final int limit;
 
-        public RecipeFind(String item, String direction, String kind, String mapId, int limit) {
-            this.item = item;
+        public RecipeFind(ItemQueryText item, String direction, String kind, String mapId, int limit) {
+            this.item = item == null ? ItemQueryText.empty() : item;
             this.direction = direction;
             this.kind = kind;
             this.mapId = mapId;
             this.limit = limit;
+        }
+
+        public RecipeFind(String item, String direction, String kind, String mapId, int limit) {
+            this(ItemQueryText.of(item), direction, kind, mapId, limit);
         }
     }
 
@@ -41,27 +46,35 @@ public final class CraftRequests {
 
     public static final class Plan {
 
-        public final String item;
+        public final ItemQueryText item;
         public final int count;
 
-        public Plan(String item, int count) {
-            this.item = item;
+        public Plan(ItemQueryText item, int count) {
+            this.item = item == null ? ItemQueryText.empty() : item;
             this.count = count;
+        }
+
+        public Plan(String item, int count) {
+            this(ItemQueryText.of(item), count);
         }
     }
 
     public static final class Order {
 
-        public final String item;
+        public final ItemQueryText item;
         public final int count;
         public final String destinationHandle;
         public final Integer destinationSlot;
 
-        public Order(String item, int count, String destinationHandle, Integer destinationSlot) {
-            this.item = item;
+        public Order(ItemQueryText item, int count, String destinationHandle, Integer destinationSlot) {
+            this.item = item == null ? ItemQueryText.empty() : item;
             this.count = count;
             this.destinationHandle = destinationHandle;
             this.destinationSlot = destinationSlot;
+        }
+
+        public Order(String item, int count, String destinationHandle, Integer destinationSlot) {
+            this(ItemQueryText.of(item), count, destinationHandle, destinationSlot);
         }
     }
 

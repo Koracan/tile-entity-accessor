@@ -18,6 +18,7 @@ public final class ItemQuery {
     public static final class Compiled {
 
         private final String raw;
+        private final ItemQueryText text;
         private final boolean matchAll;
         private final String lowerQuery;
         private final String normalizedQuery;
@@ -26,17 +27,23 @@ public final class ItemQuery {
         private final String exactAtItem;
         private final int exactAtMeta;
         private final boolean hasExactAt;
-        private final java.util.Set<String> oreMemberItems;
-        private final java.util.Set<String> oreAnyMetaItems;
-        private final Map<String, int[]> oreExactMetas;
+        private final java.util.Set<ItemId> oreMemberItems;
+        private final java.util.Set<ItemId> oreAnyMetaItems;
+        private final Map<ItemId, int[]> oreExactMetas;
         private final List<ItemStackData> oreMembers;
 
-        Compiled(String query, ItemNameIndex nameIndex, OreDictionaryLookup oreLookup) {
-            this.raw = query == null ? "" : query;
-            this.matchAll = raw.isEmpty();
-            this.lowerQuery = raw.toLowerCase(Locale.ROOT);
+        Compiled(String externalQuery, ItemNameIndex nameIndex, OreDictionaryLookup oreLookup) {
+            this(ItemQueryText.of(externalQuery), nameIndex, oreLookup);
+        }
+
+        Compiled(ItemQueryText query, ItemNameIndex nameIndex, OreDictionaryLookup oreLookup) {
+            this.text = query == null ? ItemQueryText.empty() : query;
+            this.raw = this.text.external();
+            String expanded = this.text.expanded();
+            this.matchAll = expanded.isEmpty();
+            this.lowerQuery = expanded.toLowerCase(Locale.ROOT);
             this.nameIndex = nameIndex;
-            this.normalizedQuery = ItemNameIndex.normalize(raw);
+            this.normalizedQuery = ItemNameIndex.normalize(expanded);
             String atItem = null;
             int atMeta = 0;
             boolean parsedAt = false;
@@ -69,7 +76,7 @@ public final class ItemQuery {
             this.exactAtMeta = atMeta;
 
             OreDictionaryLookup lookup = oreLookup == null ? OreDictionaryLookup.NONE : oreLookup;
-            String canonical = matchAll ? null : lookup.canonicalOreName(raw);
+            String canonical = matchAll ? null : lookup.canonicalOreName(expanded);
             this.canonicalOre = canonical;
             if (canonical == null) {
                 this.oreMemberItems = Collections.emptySet();
@@ -79,9 +86,9 @@ public final class ItemQuery {
             } else {
                 List<ItemStackData> members = lookup.ores(canonical);
                 this.oreMembers = members == null ? Collections.<ItemStackData>emptyList() : members;
-                java.util.Set<String> allItems = new java.util.HashSet<String>();
-                java.util.Set<String> anyMeta = new java.util.HashSet<String>();
-                Map<String, List<Integer>> metasByItem = new HashMap<String, List<Integer>>();
+                java.util.Set<ItemId> allItems = new java.util.HashSet<ItemId>();
+                java.util.Set<ItemId> anyMeta = new java.util.HashSet<ItemId>();
+                Map<ItemId, List<Integer>> metasByItem = new HashMap<ItemId, List<Integer>>();
                 for (ItemStackData member : oreMembers) {
                     if (member == null || member.item == null || member.item.isEmpty()) continue;
                     allItems.add(member.item);
@@ -96,8 +103,8 @@ public final class ItemQuery {
                         if (!metas.contains(Integer.valueOf(member.meta))) metas.add(Integer.valueOf(member.meta));
                     }
                 }
-                Map<String, int[]> exact = new HashMap<String, int[]>(metasByItem.size());
-                for (Map.Entry<String, List<Integer>> entry : metasByItem.entrySet()) {
+                Map<ItemId, int[]> exact = new HashMap<ItemId, int[]>(metasByItem.size());
+                for (Map.Entry<ItemId, List<Integer>> entry : metasByItem.entrySet()) {
                     List<Integer> metas = entry.getValue();
                     int[] values = new int[metas.size()];
                     for (int i = 0; i < values.length; i++) values[i] = metas.get(i)
@@ -140,7 +147,7 @@ public final class ItemQuery {
 
         public List<ItemNameIndex.Entry> matchingChineseDisplayEntries() {
             if (nameIndex == null || normalizedQuery.isEmpty()) return Collections.emptyList();
-            return nameIndex.matchingDisplayEntries(raw);
+            return nameIndex.matchingDisplayEntries(text);
         }
 
         public boolean matches(ItemStackData stack) {
@@ -155,17 +162,19 @@ public final class ItemQuery {
 
         public boolean matchesExactRegistry(ItemStackData stack) {
             if (matchAll || stack == null) return false;
-            if (stack.item.equalsIgnoreCase(raw)) return true;
+            if (stack.item.registryName()
+                .equalsIgnoreCase(text.expanded())) return true;
             return matchesItemAtMeta(stack);
         }
 
         private boolean matchesItemAtMeta(ItemStackData stack) {
             if (!hasExactAt || stack.meta != exactAtMeta) return false;
-            if (stack.item.indexOf('@') >= 0) {
-                return (stack.item + "@" + stack.meta).toLowerCase(Locale.ROOT)
+            String registryName = stack.item.registryName();
+            if (registryName.indexOf('@') >= 0) {
+                return (registryName + "@" + stack.meta).toLowerCase(Locale.ROOT)
                     .equals(lowerQuery);
             }
-            return stack.item.equalsIgnoreCase(exactAtItem);
+            return registryName.equalsIgnoreCase(exactAtItem);
         }
 
         public boolean matchesExactDisplayName(ItemStackData stack) {
@@ -186,7 +195,7 @@ public final class ItemQuery {
 
         public boolean matchesOre(ItemStackData stack) {
             if (matchAll || canonicalOre == null || stack == null) return false;
-            String item = stack.item;
+            ItemId item = stack.item;
             if (item == null || item.isEmpty()) return false;
             if (stack.meta < 0) return oreMemberItems.contains(item);
             if (oreAnyMetaItems.contains(item)) return true;
@@ -198,13 +207,13 @@ public final class ItemQuery {
             return false;
         }
 
-        public boolean registryNameContains(String item) {
-            return item != null && !item.isEmpty() && containsIgnoreCase(item, lowerQuery);
+        public boolean registryNameContains(ItemId item) {
+            return item != null && !item.isEmpty() && containsIgnoreCase(item.registryName(), lowerQuery);
         }
 
-        public boolean registryMetaContains(String item, int meta) {
+        public boolean registryMetaContains(ItemId item, int meta) {
             if (item == null || item.isEmpty()) return false;
-            return containsIgnoreCase(item + "@" + meta, lowerQuery);
+            return containsIgnoreCase(item.registryName() + "@" + meta, lowerQuery);
         }
 
         public boolean displayContains(ItemStackData stack) {

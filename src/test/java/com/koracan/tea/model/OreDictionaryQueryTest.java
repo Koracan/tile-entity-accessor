@@ -43,7 +43,7 @@ public class OreDictionaryQueryTest {
     @Test
     public void lookupResolvesByOreNameAndReportsAmbiguity() {
         ItemStackData unique = lookup.resolveKnownItem("ingotIron", Arrays.asList(IRON, COAL));
-        assertEquals("minecraft:iron_ingot", unique.item);
+        assertEquals("minecraft:iron_ingot", unique.item.registryName());
         try {
             lookup.resolveKnownItem("ingotIron", Arrays.asList(IRON, ALT_IRON));
             fail("expected ambiguous ore query");

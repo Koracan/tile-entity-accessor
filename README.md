@@ -11,6 +11,7 @@ GTNH 1.7.10 服务端附属模组：在 `127.0.0.1:25580` 提供 WebSocket JSON-
 - 推送/长轮询 `machine.state`、`job.state`、`ae.craft.state` 事件。
 - 玩家聊天桥：`/teabot` 入队，agent 通过 `chat.next/ack/send` 消费并回复（仅内存、显式入队）。
 - 中文物品名（NEI `itempanel.csv`）与矿辞查询；可选调试/测试命令。
+- 物品 ID 别名：协议边界把 `gregtech:gt.metaitem.01` 统一缩写为 `:gmi`，内部仍使用完整注册名。
 - 协议自描述：`help.list` 列出分组/方法/类型/概念/错误码，`help.get` 返回单项完整说明。
 
 ## 边界

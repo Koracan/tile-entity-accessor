@@ -86,9 +86,9 @@ public final class RecipeIndex {
         outputWildcardItems.clear();
         for (ItemStackData out : recipe.outputs) {
             if (out == null || out.count <= 0) continue;
-            addUnique(itemNames, out.item);
-            addUnique(itemMetaKeys, out.item + '\0' + out.meta);
-            if (out.meta == ItemPattern.WILDCARD_META) addUnique(outputWildcardItems, out.item);
+            addUnique(itemNames, out.item.registryName());
+            addUnique(itemMetaKeys, out.item.registryName() + '\0' + out.meta);
+            if (out.meta == ItemPattern.WILDCARD_META) addUnique(outputWildcardItems, out.item.registryName());
             String key = StockSnapshot.keyOf(out);
             if (known.get(key) == null) known.put(key, out);
         }
@@ -133,10 +133,11 @@ public final class RecipeIndex {
                     if (expandedOreInputs.add(pattern.ore)) addKnownOreMembers(pattern.ore);
                     continue;
                 }
-                addUnique(inputNames, pattern.item);
-                String key = pattern.item + '\0' + pattern.meta;
+                addUnique(inputNames, pattern.item.registryName());
+                String key = pattern.item.registryName() + '\0' + pattern.meta;
                 addUnique(inputMetaKeys, key);
-                if (pattern.meta == ItemPattern.WILDCARD_META) addUnique(inputWildcardItems, pattern.item);
+                if (pattern.meta == ItemPattern.WILDCARD_META)
+                    addUnique(inputWildcardItems, pattern.item.registryName());
                 if (knownInputs.get(key) == null) {
                     knownInputs.put(key, new ItemStackData(pattern.item, pattern.meta, 1, "", null, ""));
                 }
@@ -189,7 +190,7 @@ public final class RecipeIndex {
         if (members == null) return;
         for (ItemStackData member : members) {
             if (member == null || member.item == null || member.item.isEmpty()) continue;
-            String key = member.item + "\u0000" + member.meta;
+            String key = member.item.registryName() + "\u0000" + member.meta;
             if (!knownInputs.containsKey(key)) {
                 knownInputs.put(key, new ItemStackData(member.item, member.meta, 1, member.display, null, ""));
             }
@@ -198,20 +199,20 @@ public final class RecipeIndex {
 
     public List<RecipeDef> recipesFor(ItemStackData target) {
         if (target == null) return Collections.emptyList();
-        String cacheKey = target.item + "|" + target.meta + "|" + target.nbtDigest;
+        String cacheKey = target.item.registryName() + "|" + target.meta + "|" + target.nbtDigest;
         List<RecipeDef> cached = queryCache.get(cacheKey);
         if (cached != null) return cached;
         List<RecipeDef> result = new ArrayList<RecipeDef>();
         if (target.meta == ItemPattern.WILDCARD_META) {
-            List<RecipeDef> candidates = byItem.get(target.item);
+            List<RecipeDef> candidates = byItem.get(target.item.registryName());
             if (candidates != null) {
                 for (RecipeDef recipe : candidates) {
                     if (producesMatching(recipe, target)) result.add(recipe);
                 }
             }
         } else {
-            List<RecipeDef> exact = byItemMeta.get(target.item + '\0' + target.meta);
-            List<RecipeDef> wild = byItemWildcardMeta.get(target.item);
+            List<RecipeDef> exact = byItemMeta.get(target.item.registryName() + '\0' + target.meta);
+            List<RecipeDef> wild = byItemWildcardMeta.get(target.item.registryName());
             if (wild == null || wild.isEmpty()) {
                 if (exact != null) {
                     for (RecipeDef recipe : exact) {
@@ -276,7 +277,8 @@ public final class RecipeIndex {
         if (usesInputs && query.hasExactMeta()) return false;
         if (proto.meta != ItemPattern.WILDCARD_META) return false;
         String q = query.lowerQuery();
-        String item = proto.item.toLowerCase(Locale.ROOT);
+        String item = proto.item.registryName()
+            .toLowerCase(Locale.ROOT);
         return q.equals(item) || q.startsWith(item + "@");
     }
 
@@ -301,13 +303,18 @@ public final class RecipeIndex {
         }
         List<ItemNameIndex.Entry> chinese = query.matchingChineseDisplayEntries();
         for (ItemNameIndex.Entry entry : chinese) {
-            String key = entry.item.toLowerCase(Locale.ROOT) + "\u0000" + entry.meta;
+            String key = entry.item.registryName()
+                .toLowerCase(Locale.ROOT) + "\u0000" + entry.meta;
             addCandidates(candidates, index.byItemMetaKey.get(key));
         }
         if (query.canonicalOre() != null) {
             for (ItemStackData member : query.oreMembers()) {
                 if (member == null || member.item == null || member.item.isEmpty()) continue;
-                addCandidates(candidates, index.byItemName.get(member.item.toLowerCase(Locale.ROOT)));
+                addCandidates(
+                    candidates,
+                    index.byItemName.get(
+                        member.item.registryName()
+                            .toLowerCase(Locale.ROOT)));
             }
         }
         List<ItemStackData> out = new ArrayList<ItemStackData>();
@@ -355,7 +362,7 @@ public final class RecipeIndex {
                     lowerDisplays[i] = "";
                     continue;
                 }
-                String item = proto.item == null ? "" : proto.item;
+                String item = proto.item == null ? "" : proto.item.registryName();
                 String lowerItem = item.toLowerCase(Locale.ROOT);
                 String display = proto.display == null ? "" : proto.display;
                 lowerDisplays[i] = display.isEmpty() ? "" : display.toLowerCase(Locale.ROOT);
@@ -376,11 +383,11 @@ public final class RecipeIndex {
 
     public List<RecipeDef> recipesUsing(ItemStackData target) {
         if (target == null) return Collections.emptyList();
-        String cacheKey = target.item + "|" + target.meta;
+        String cacheKey = target.item.registryName() + "|" + target.meta;
         List<RecipeDef> cached = usesCache.get(cacheKey);
         if (cached != null) return cached;
         LinkedHashMap<String, RecipeDef> found = new LinkedHashMap<String, RecipeDef>();
-        List<RecipeDef> candidates = byInputItem.get(target.item);
+        List<RecipeDef> candidates = byInputItem.get(target.item.registryName());
         if (candidates != null) {
             for (RecipeDef recipe : candidates) {
                 if (recipe.uses(target, lookup)) found.put(recipe.id, recipe);
@@ -445,8 +452,8 @@ public final class RecipeIndex {
         for (ItemStackData target : targets) {
             if (target == null) continue;
             if (target.meta == ItemPattern.WILDCARD_META) {
-                if (seenItems.add(target.item)) {
-                    List<RecipeDef> direct = byInputItem.get(target.item);
+                if (seenItems.add(target.item.registryName())) {
+                    List<RecipeDef> direct = byInputItem.get(target.item.registryName());
                     if (direct != null) {
                         for (RecipeDef recipe : direct) {
                             Integer ord = recipeOrder.get(recipe);
@@ -455,14 +462,14 @@ public final class RecipeIndex {
                     }
                 }
             } else {
-                List<RecipeDef> exact = byInputItemMeta.get(target.item + '\0' + target.meta);
+                List<RecipeDef> exact = byInputItemMeta.get(target.item.registryName() + '\0' + target.meta);
                 if (exact != null) {
                     for (RecipeDef recipe : exact) {
                         Integer ord = recipeOrder.get(recipe);
                         if (ord != null) used.set(ord.intValue());
                     }
                 }
-                List<RecipeDef> wild = byInputWildcardMeta.get(target.item);
+                List<RecipeDef> wild = byInputWildcardMeta.get(target.item.registryName());
                 if (wild != null) {
                     for (RecipeDef recipe : wild) {
                         Integer ord = recipeOrder.get(recipe);

@@ -32,7 +32,7 @@ public class AeItemConverterTest {
         tag.setInteger("charge", 9);
         tag.setString("owner", "steve");
         ItemStackData data = AeItemConverter.fromFields("minecraft:coal", 2, 65, "Coal", tag);
-        assertEquals("minecraft:coal", data.item);
+        assertEquals("minecraft:coal", data.item.registryName());
         assertEquals(2, data.meta);
         assertEquals(65, data.count);
         assertEquals("Coal", data.display);
@@ -99,7 +99,7 @@ public class AeItemConverterTest {
         ItemStackData data = AeItemConverter.fromItemStack(mcStack, 77L);
         assertNotNull(data);
         // The test JVM has no FML bootstrapped item registry, so the unregistered test item has no registry name.
-        assertEquals("", data.item);
+        assertEquals("", data.item.registryName());
         assertEquals(3, data.meta);
         assertEquals(77, data.count);
         assertEquals("Test Display", data.display);
@@ -113,7 +113,7 @@ public class AeItemConverterTest {
         ItemStack mcStack = new ItemStack(testItem, 1, 0);
         ItemStackData data = AeItemConverter.fromItemStack(mcStack, 2L);
         assertNotNull(data);
-        assertEquals("", data.item);
+        assertEquals("", data.item.registryName());
         assertEquals(2, data.count);
         assertNull(data.nbt);
         assertEquals("", data.nbtDigest);

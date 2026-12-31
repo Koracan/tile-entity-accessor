@@ -7,13 +7,14 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.koracan.tea.TeaMod;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemId;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.TeaException;
 
 public final class ToolRedemption {
 
-    public static final String GT_TOOL_ITEM = "gregtech:gt.metatool.01";
-    public static final String SINGLE_USE_TOOL_ITEM = "ggfab:gt.ggfab.d1";
+    public static final ItemId GT_TOOL_ITEM = ItemId.of("gregtech:gt.metatool.01");
+    public static final ItemId SINGLE_USE_TOOL_ITEM = ItemId.of("ggfab:gt.ggfab.d1");
 
     public enum ToolType {
 
@@ -91,7 +92,7 @@ public final class ToolRedemption {
         if (type == null) {
             throw new TeaException(
                 ErrorCodes.UNSUPPORTED,
-                "GT meta tool " + GT_TOOL_ITEM + "@" + tool.meta + " has no single-use tool equivalent");
+                "GT meta tool " + GT_TOOL_ITEM.externalId(tool.meta) + " has no single-use tool equivalent");
         }
         JsonObject root = compoundValue(tool.nbt);
         JsonElement statsTag = root == null ? null : root.get("GT.ToolStats");
@@ -136,7 +137,7 @@ public final class ToolRedemption {
     }
 
     private static String describe(ItemStackData stack) {
-        return stack.item + (stack.meta != 0 ? "@" + stack.meta : "");
+        return stack.item.externalId(stack.meta);
     }
 
     private static boolean isCompoundTag(JsonElement element) {

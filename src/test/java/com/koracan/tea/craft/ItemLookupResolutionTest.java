@@ -38,13 +38,13 @@ public class ItemLookupResolutionTest {
     @Test
     public void resolvesByRegistryNameMetaAndDisplay() {
         ItemLookup lookup = lookup();
-        assertEquals("minecraft:stick", lookup.resolveKnownItem("minecraft:stick", KNOWN).item);
+        assertEquals("minecraft:stick", lookup.resolveKnownItem("minecraft:stick", KNOWN).item.registryName());
         assertEquals(1, lookup.resolveKnownItem("minecraft:stick", KNOWN).count);
         ItemStackData birch = lookup.resolveKnownItem("minecraft:planks@1", KNOWN);
         assertEquals(1, birch.meta);
         ItemStackData byDisplay = lookup.resolveKnownItem("Birch Wood Planks", KNOWN);
         assertEquals(1, byDisplay.meta);
-        assertEquals("minecraft:stick", lookup.resolveKnownItem("Stick", KNOWN).item);
+        assertEquals("minecraft:stick", lookup.resolveKnownItem("Stick", KNOWN).item.registryName());
     }
 
     @Test
@@ -104,9 +104,9 @@ public class ItemLookupResolutionTest {
             OreDictionaryLookup.NONE,
             ItemRegistryLookup.NONE);
         ItemStackData birch = lookup.resolveKnownItem("白桦木板", KNOWN);
-        assertEquals("minecraft:planks", birch.item);
+        assertEquals("minecraft:planks", birch.item.registryName());
         assertEquals(1, birch.meta);
-        assertEquals("minecraft:stick", lookup.resolveKnownItem("木棍", KNOWN).item);
+        assertEquals("minecraft:stick", lookup.resolveKnownItem("木棍", KNOWN).item.registryName());
         try {
             lookup.resolveKnownItem("木", KNOWN);
             fail("expected ambiguous localized query");

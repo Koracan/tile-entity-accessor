@@ -40,7 +40,7 @@ public class PatternViewDataTest {
 
         List<AeStoredResource> condensed = PatternViewData.condense(raw);
         assertEquals(3, condensed.size());
-        assertEquals("minecraft:iron_ingot", condensed.get(0).item.item);
+        assertEquals("minecraft:iron_ingot", condensed.get(0).item.item.registryName());
         assertEquals(5L, condensed.get(0).count);
         assertEquals("water", condensed.get(1).fluid.fluid);
         assertEquals(1500L, condensed.get(1).count);

@@ -191,7 +191,7 @@ public class AeResourceJsonTest {
     public void parseKeyNormalizesResourceKeys() {
         ResourceRef item = parseKey(
             json("{\"kind\":\"item\",\"item\":\"minecraft:coal\",\"meta\":0,\"nbtDigest\":\"\",\"count\":5}"));
-        assertEquals("minecraft:coal", item.item);
+        assertEquals("minecraft:coal", item.item.registryName());
         assertEquals(0, item.meta);
         assertEquals("", item.nbtDigest);
         assertTrue(item.isItem());
@@ -237,7 +237,7 @@ public class AeResourceJsonTest {
             "resource",
             1L,
             false);
-        assertEquals("minecraft:coal", stack.item);
+        assertEquals("minecraft:coal", stack.item.registryName());
         assertEquals(2, stack.meta);
         assertEquals(5L, stack.count);
         assertTrue(stack.isItem());

@@ -10,6 +10,7 @@ import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.EventSink;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.SlotAccess;
@@ -59,7 +60,7 @@ public final class CraftJobEngine {
         this.dropSink = dropSink == null ? new WorldItemDropSink() : dropSink;
     }
 
-    private ItemStackData resolvePoolTarget(String query) {
+    private ItemStackData resolvePoolTarget(ItemQueryText query) {
         RecipeCatalog favorites = pool.catalog();
         try {
             return lookup.resolveKnownItem(query, favorites.knownItems());
@@ -67,7 +68,7 @@ public final class CraftJobEngine {
             if (e.code == ErrorCodes.NOT_FOUND) {
                 throw new RpcException(
                     ErrorCodes.NOT_FOUND,
-                    "No crafting-table recipe in the favorite recipe pool produces item matching '" + query
+                    "No crafting-table recipe in the favorite recipe pool produces item matching '" + query.external()
                         + "'. Use recipe.find and recipe.pool.add first.");
             }
             throw e;

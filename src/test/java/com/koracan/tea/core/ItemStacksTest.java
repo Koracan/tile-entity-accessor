@@ -27,19 +27,19 @@ public class ItemStacksTest {
         List<ItemStackData> aggregated = ItemStacks
             .aggregate(Arrays.asList(coalA, iron, charcoal, null, coalB, empty, nbtCoal));
         assertEquals(4, aggregated.size());
-        assertEquals("minecraft:coal", aggregated.get(0).item);
+        assertEquals("minecraft:coal", aggregated.get(0).item.registryName());
         assertEquals(0, aggregated.get(0).meta);
         assertEquals("", aggregated.get(0).nbtDigest);
         assertEquals(30, aggregated.get(0).count);
         assertEquals("Coal", aggregated.get(0).display);
-        assertEquals("minecraft:coal", aggregated.get(1).item);
+        assertEquals("minecraft:coal", aggregated.get(1).item.registryName());
         assertEquals(0, aggregated.get(1).meta);
         assertEquals("digest", aggregated.get(1).nbtDigest);
         assertEquals(3, aggregated.get(1).count);
-        assertEquals("minecraft:coal", aggregated.get(2).item);
+        assertEquals("minecraft:coal", aggregated.get(2).item.registryName());
         assertEquals(1, aggregated.get(2).meta);
         assertEquals(4, aggregated.get(2).count);
-        assertEquals("minecraft:iron_ingot", aggregated.get(3).item);
+        assertEquals("minecraft:iron_ingot", aggregated.get(3).item.registryName());
         assertEquals(5, aggregated.get(3).count);
 
         assertTrue(

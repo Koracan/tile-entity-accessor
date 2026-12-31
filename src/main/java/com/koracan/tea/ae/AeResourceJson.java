@@ -156,12 +156,13 @@ public final class AeResourceJson {
         if (stack.isItem()) {
             Object obj;
             try {
-                obj = Item.itemRegistry == null ? null : Item.itemRegistry.getObject(stack.item);
+                obj = Item.itemRegistry == null ? null : Item.itemRegistry.getObject(stack.item.registryName());
             } catch (RuntimeException e) {
                 obj = null;
             }
             if (!(obj instanceof Item)) {
-                throw ErrorCodes.invalidParams("unknown item '" + stack.item + "' in parameter '" + p + ".item'");
+                throw ErrorCodes
+                    .invalidParams("unknown item '" + stack.item.externalId() + "' in parameter '" + p + ".item'");
             }
             ItemStack mcStack = new ItemStack((Item) obj, 1, Math.max(0, stack.meta));
             if (stack.nbt != null) {

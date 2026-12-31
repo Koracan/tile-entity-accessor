@@ -27,7 +27,7 @@ public final class ItemNameIndex {
 
     public static final class Entry {
 
-        public final String item;
+        public final ItemId item;
         public final int meta;
         public final boolean hasNbt;
         public final String displayZh;
@@ -35,19 +35,19 @@ public final class ItemNameIndex {
         final String normalizedItemMeta;
         final String normalizedDisplay;
 
-        Entry(String item, int meta, boolean hasNbt, String displayZh) {
+        Entry(ItemId item, int meta, boolean hasNbt, String displayZh) {
             this.item = item;
             this.meta = meta;
             this.hasNbt = hasNbt;
             this.displayZh = displayZh;
-            this.normalizedItem = normalize(item);
-            this.normalizedItemMeta = normalize(item + "@" + meta);
+            this.normalizedItem = normalize(item.registryName());
+            this.normalizedItemMeta = normalize(item.registryName() + "@" + meta);
             this.normalizedDisplay = normalize(displayZh);
         }
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
-            o.addProperty("item", item);
+            o.addProperty("item", item.externalId());
             if (meta != 0) o.addProperty("meta", meta);
             o.addProperty("displayZh", displayZh);
             if (hasNbt) o.addProperty("hasNbt", true);
@@ -139,11 +139,13 @@ public final class ItemNameIndex {
             if (row.size() <= maxCol) {
                 throw new IOException("item panel CSV row " + (rowIndex + 1) + " has too few columns");
             }
-            String item = row.get(itemCol)
+            String rawItem = row.get(itemCol)
                 .trim();
             String display = row.get(displayCol)
                 .trim();
-            if (item.isEmpty() || display.isEmpty()) continue;
+            if (rawItem.isEmpty() || display.isEmpty()) continue;
+            ItemId item = ItemId.fromExternal(rawItem);
+            if (item.isEmpty()) continue;
             int meta;
             try {
                 meta = Integer.parseInt(
@@ -158,7 +160,7 @@ public final class ItemNameIndex {
             boolean hasNbt = "true".equalsIgnoreCase(
                 row.get(nbtCol)
                     .trim());
-            String dedupeKey = item + "\u0000" + meta + "\u0000" + hasNbt + "\u0000" + display;
+            String dedupeKey = item.registryName() + "\u0000" + meta + "\u0000" + hasNbt + "\u0000" + display;
             if (!seen.add(dedupeKey)) continue;
             entries.add(new Entry(item, meta, hasNbt, display));
         }
@@ -181,7 +183,11 @@ public final class ItemNameIndex {
         return entries;
     }
 
-    public String displayZhFor(String item, int meta, boolean hasNbt) {
+    public String displayZhFor(String externalItem, int meta, boolean hasNbt) {
+        return displayZhFor(ItemId.fromExternal(externalItem), meta, hasNbt);
+    }
+
+    public String displayZhFor(ItemId item, int meta, boolean hasNbt) {
         List<Entry> list = byItemMetaNbt.get(itemMetaNbtKey(item, meta, hasNbt));
         if (list == null || list.isEmpty()) list = byItemMeta.get(itemMetaKey(item, meta));
         if (list == null || list.isEmpty()) return "";
@@ -196,11 +202,15 @@ public final class ItemNameIndex {
         return only == null ? "" : only;
     }
 
-    public boolean matchesDisplay(String item, int meta, String query) {
+    public boolean matchesDisplay(String externalItem, int meta, String query) {
+        return matchesDisplay(ItemId.fromExternal(externalItem), meta, query);
+    }
+
+    public boolean matchesDisplay(ItemId item, int meta, String query) {
         return matchesDisplayNormalized(item, meta, normalize(query));
     }
 
-    boolean matchesDisplayNormalized(String item, int meta, String q) {
+    boolean matchesDisplayNormalized(ItemId item, int meta, String q) {
         if (q.isEmpty()) return false;
         List<Entry> list = byItemMeta.get(itemMetaKey(item, meta));
         if (list == null) return false;
@@ -210,11 +220,15 @@ public final class ItemNameIndex {
         return false;
     }
 
-    public boolean matchesExactDisplay(String item, int meta, String query) {
+    public boolean matchesExactDisplay(String externalItem, int meta, String query) {
+        return matchesExactDisplay(ItemId.fromExternal(externalItem), meta, query);
+    }
+
+    public boolean matchesExactDisplay(ItemId item, int meta, String query) {
         return matchesExactDisplayNormalized(item, meta, normalize(query));
     }
 
-    boolean matchesExactDisplayNormalized(String item, int meta, String q) {
+    boolean matchesExactDisplayNormalized(ItemId item, int meta, String q) {
         if (q.isEmpty()) return false;
         List<Entry> list = byItemMeta.get(itemMetaKey(item, meta));
         if (list == null) return false;
@@ -224,8 +238,12 @@ public final class ItemNameIndex {
         return false;
     }
 
-    public List<Match> search(String query) {
-        String q = normalize(query);
+    public List<Match> search(String externalQuery) {
+        return search(ItemQueryText.of(externalQuery));
+    }
+
+    public List<Match> search(ItemQueryText query) {
+        String q = normalize(query == null ? "" : query.expanded());
         if (q.isEmpty()) return Collections.emptyList();
         List<Match> tier0 = new ArrayList<Match>();
         List<Match> tier1 = new ArrayList<Match>();
@@ -248,8 +266,12 @@ public final class ItemNameIndex {
         return matches;
     }
 
-    public List<Match> bestMatches(String query, Integer metaFilter) {
-        String q = normalize(query);
+    public List<Match> bestMatches(String externalQuery, Integer metaFilter) {
+        return bestMatches(ItemQueryText.of(externalQuery), metaFilter);
+    }
+
+    public List<Match> bestMatches(ItemQueryText query, Integer metaFilter) {
+        String q = normalize(query == null ? "" : query.expanded());
         List<Match> best = new ArrayList<Match>();
         if (q.isEmpty()) return best;
         int bestTier = Integer.MAX_VALUE;
@@ -266,8 +288,8 @@ public final class ItemNameIndex {
         return best;
     }
 
-    List<Entry> matchingDisplayEntries(String query) {
-        String q = normalize(query);
+    List<Entry> matchingDisplayEntries(ItemQueryText query) {
+        String q = normalize(query == null ? "" : query.expanded());
         if (q.isEmpty()) return Collections.emptyList();
         List<Entry> out = new ArrayList<Entry>();
         for (Entry entry : entries) {
@@ -312,11 +334,11 @@ public final class ItemNameIndex {
             .toLowerCase(Locale.ROOT);
     }
 
-    private static String itemMetaKey(String item, int meta) {
-        return (item == null ? "" : item) + "\u0000" + meta;
+    private static String itemMetaKey(ItemId item, int meta) {
+        return (item == null ? "" : item.registryName()) + "\u0000" + meta;
     }
 
-    private static String itemMetaNbtKey(String item, int meta, boolean hasNbt) {
+    private static String itemMetaNbtKey(ItemId item, int meta, boolean hasNbt) {
         return itemMetaKey(item, meta) + "\u0000" + hasNbt;
     }
 

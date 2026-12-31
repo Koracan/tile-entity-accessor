@@ -31,6 +31,10 @@ public interface OreDictionaryLookup {
 
     List<String> allOreNames();
 
+    default List<String> oreNames(ItemId item, int meta) {
+        return item == null || item.isEmpty() ? Collections.<String>emptyList() : oreNames(item.registryName(), meta);
+    }
+
     default String canonicalOreName(String query) {
         if (query == null || query.isEmpty()) return null;
         List<String> all = allOreNames();
@@ -42,6 +46,11 @@ public interface OreDictionaryLookup {
     }
 
     default boolean matchesOre(String oreName, String item, int meta) {
+        if (oreName == null || oreName.isEmpty() || item == null || item.isEmpty()) return false;
+        return matchesOre(oreName, ItemId.of(item), meta);
+    }
+
+    default boolean matchesOre(String oreName, ItemId item, int meta) {
         if (oreName == null || oreName.isEmpty() || item == null || item.isEmpty()) return false;
         List<ItemStackData> members = ores(oreName);
         if (members == null) return false;

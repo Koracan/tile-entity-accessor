@@ -63,7 +63,7 @@ public class ItemNameIndexTest {
         ItemNameIndex index = ItemNameIndex.parse(CSV);
         List<ItemNameIndex.Match> exact = index.search("钢锭");
         assertEquals(1, exact.size());
-        assertEquals("gregtech:gt.metaitem.01", exact.get(0).entry.item);
+        assertEquals("gregtech:gt.metaitem.01", exact.get(0).entry.item.registryName());
         assertEquals(ItemNameIndex.MATCH_EXACT, exact.get(0).kind);
 
         List<ItemNameIndex.Match> wool = index.search("羊毛");
@@ -96,7 +96,7 @@ public class ItemNameIndexTest {
         assertFalse(lookup.matches(steel, "铁"));
         JsonObject json = steel.toJson(false, lookup);
         assertEquals(
-            "gregtech:gt.metaitem.01",
+            ":gmi",
             json.get("item")
                 .getAsString());
         assertEquals(

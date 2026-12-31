@@ -25,7 +25,9 @@ import com.koracan.tea.TeaRuntime;
 import com.koracan.tea.TeaSettings;
 import com.koracan.tea.chat.ChatMessage;
 import com.koracan.tea.model.ContainerAccess;
+import com.koracan.tea.model.ItemId;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.PartInfo;
 import com.koracan.tea.model.Pos;
@@ -543,13 +545,13 @@ public class TeaDebugCommand extends CommandBase {
         ItemSpec spec = parseItemSpec(itemSpec);
         Object obj;
         try {
-            obj = Item.itemRegistry.getObject(spec.registryName);
+            obj = Item.itemRegistry.getObject(spec.item.registryName());
         } catch (RuntimeException e) {
             obj = null;
         }
         if (!(obj instanceof Item)) {
             throw new IllegalArgumentException(
-                "Unknown item '" + spec.registryName
+                "Unknown item '" + spec.item.externalId()
                     + "' (use registry names like minecraft:coal or minecraft:wool@14)");
         }
         return new ItemStack((Item) obj, count, spec.meta);
@@ -565,7 +567,7 @@ public class TeaDebugCommand extends CommandBase {
         }
         int at = spec.lastIndexOf('@');
         if (at < 0) {
-            return new ItemSpec(spec, 0);
+            return new ItemSpec(ItemId.fromExternal(spec), 0);
         }
         String registryName = spec.substring(0, at)
             .trim();
@@ -573,30 +575,40 @@ public class TeaDebugCommand extends CommandBase {
             .trim();
         if (registryName.isEmpty() || metaText.isEmpty()) {
             throw new IllegalArgumentException(
-                "Invalid item '" + itemSpec
-                    + "': expected <registry name>[@<meta>], e.g. minecraft:coal or minecraft:wool@14");
+                "Invalid item '" + ItemQueryText.of(itemSpec)
+                    .external() + "': expected <registry name>[@<meta>], e.g. minecraft:coal or minecraft:wool@14");
         }
         int meta;
         try {
             meta = Integer.parseInt(metaText);
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(
-                "Invalid metadata '" + metaText + "' in item '" + itemSpec + "' (expected a non-negative integer)");
+                "Invalid metadata '" + metaText
+                    + "' in item '"
+                    + ItemQueryText.of(itemSpec)
+                        .external()
+                    + "' (expected a non-negative integer)");
         }
         if (meta < 0 || meta > Short.MAX_VALUE) {
             throw new IllegalArgumentException(
-                "Metadata " + meta + " in item '" + itemSpec + "' out of range [0, " + Short.MAX_VALUE + "]");
+                "Metadata " + meta
+                    + " in item '"
+                    + ItemQueryText.of(itemSpec)
+                        .external()
+                    + "' out of range [0, "
+                    + Short.MAX_VALUE
+                    + "]");
         }
-        return new ItemSpec(registryName, meta);
+        return new ItemSpec(ItemId.fromExternal(registryName), meta);
     }
 
     static final class ItemSpec {
 
-        final String registryName;
+        final ItemId item;
         final int meta;
 
-        ItemSpec(String registryName, int meta) {
-            this.registryName = registryName;
+        ItemSpec(ItemId item, int meta) {
+            this.item = item;
             this.meta = meta;
         }
     }

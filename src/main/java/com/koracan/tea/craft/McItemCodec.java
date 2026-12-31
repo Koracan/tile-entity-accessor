@@ -115,7 +115,7 @@ public final class McItemCodec {
     public static ItemStack toStack(ItemStackData data) {
         if (data == null || data.item.isEmpty() || data.count <= 0) return null;
         try {
-            Object obj = Item.itemRegistry.getObject(data.item);
+            Object obj = Item.itemRegistry.getObject(data.item.registryName());
             if (!(obj instanceof Item)) return null;
             int meta = data.meta < 0 ? 0 : data.meta;
             ItemStack stack = new ItemStack((Item) obj, data.count, meta);

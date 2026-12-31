@@ -287,9 +287,9 @@ public final class CraftPlanner {
 
     private static String activeKey(ItemPattern pattern, ItemStackData match) {
         if (pattern.isOre()) return "ore:" + pattern.ore;
-        if (pattern.meta != ItemPattern.WILDCARD_META) return pattern.item + "@" + pattern.meta;
-        if (match != null) return match.item + "@" + match.meta;
-        return pattern.item + "@*";
+        if (pattern.meta != ItemPattern.WILDCARD_META) return pattern.item.registryName() + "@" + pattern.meta;
+        if (match != null) return match.item.registryName() + "@" + match.meta;
+        return pattern.item.registryName() + "@*";
     }
 
     private static List<ItemStackData> scaleOutputs(List<ItemStackData> outputs, int crafts) {

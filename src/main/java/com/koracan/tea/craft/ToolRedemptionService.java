@@ -102,7 +102,7 @@ public final class ToolRedemptionService {
                 ErrorCodes.BAD_STATE,
                 "Not enough destination capacity for " + redemption.uses
                     + "x "
-                    + redemption.redeemed.item
+                    + redemption.redeemed.item.externalId()
                     + ": "
                     + remaining
                     + " item(s) do not fit; pass 'to' with more space");

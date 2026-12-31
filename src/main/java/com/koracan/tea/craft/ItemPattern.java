@@ -1,5 +1,6 @@
 package com.koracan.tea.craft;
 
+import com.koracan.tea.model.ItemId;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
@@ -7,28 +8,37 @@ public final class ItemPattern {
 
     public static final int WILDCARD_META = -1;
 
-    public final String item;
+    public final ItemId item;
 
     public final int meta;
 
     public final String ore;
 
-    public ItemPattern(String item, int meta) {
+    public ItemPattern(ItemId item, int meta) {
         if (item == null || item.isEmpty()) throw new IllegalArgumentException("item must not be empty");
         this.item = item;
         this.meta = meta;
         this.ore = null;
     }
 
+    /** Boundary/fixture convenience: accepts an external item id and stores its canonical full form. */
+    public ItemPattern(String externalItem, int meta, Object... ignored) {
+        this(ItemId.fromExternal(externalItem), meta);
+    }
+
     private ItemPattern(String ore) {
         if (ore == null || ore.isEmpty()) throw new IllegalArgumentException("ore must not be empty");
-        this.item = "";
+        this.item = ItemId.EMPTY;
         this.meta = 0;
         this.ore = ore;
     }
 
-    public static ItemPattern of(String item, int meta) {
+    public static ItemPattern of(ItemId item, int meta) {
         return new ItemPattern(item, meta);
+    }
+
+    public static ItemPattern of(String externalItem, int meta) {
+        return new ItemPattern(ItemId.fromExternal(externalItem), meta);
     }
 
     public static ItemPattern ore(String oreName) {
@@ -47,7 +57,7 @@ public final class ItemPattern {
     }
 
     public String key() {
-        return ore != null ? "ore:" + ore : item + "@" + meta;
+        return ore != null ? "ore:" + ore : item.registryName() + "@" + meta;
     }
 
     @Override
@@ -68,6 +78,6 @@ public final class ItemPattern {
     @Override
     public String toString() {
         if (ore != null) return "ore:" + ore;
-        return meta == WILDCARD_META ? item : item + "@" + meta;
+        return meta == WILDCARD_META ? item.externalId() : item.externalId(meta);
     }
 }

@@ -118,7 +118,8 @@ public final class DrawerSlotAccess implements SlotAccess {
         }
         ItemStack itemStack = McItemCodec.toStack(stack);
         if (itemStack == null) {
-            throw new IllegalArgumentException("Cannot resolve item '" + stack.item + "' into an ItemStack");
+            throw new IllegalArgumentException(
+                "Cannot resolve item '" + stack.item.externalId() + "' into an ItemStack");
         }
         itemStack.stackSize = 1;
         drawer.setStoredItem(itemStack, stack.count);

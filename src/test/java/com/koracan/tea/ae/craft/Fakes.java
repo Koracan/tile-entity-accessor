@@ -39,7 +39,7 @@ final class Fakes {
         @Override
         public CraftTarget parse(ResourceStack resourceSpec, long count) {
             String item = resourceSpec != null && resourceSpec.isItem() && !resourceSpec.item.isEmpty()
-                ? resourceSpec.item
+                ? resourceSpec.item.registryName()
                 : "minecraft:coal";
             ResourceStack resource = resourceSpec != null ? resourceSpec.withCount(count)
                 : ResourceStack.item(item, 0, count, null, "", "");

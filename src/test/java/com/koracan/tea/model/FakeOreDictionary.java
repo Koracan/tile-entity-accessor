@@ -42,7 +42,7 @@ public final class FakeOreDictionary implements OreDictionaryLookup {
         TreeSet<String> names = new TreeSet<String>();
         for (Map.Entry<String, List<ItemStackData>> entry : ores.entrySet()) {
             for (ItemStackData member : entry.getValue()) {
-                if (!item.equals(member.item)) continue;
+                if (!item.equals(member.item.registryName())) continue;
                 if (meta < 0 || member.meta < 0 || member.meta == meta) {
                     names.add(entry.getKey());
                     break;

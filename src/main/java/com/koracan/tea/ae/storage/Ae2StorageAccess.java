@@ -160,7 +160,7 @@ public final class Ae2StorageAccess implements AeStorageAccess {
             if (key.nbtDigest != null && !key.nbtDigest.isEmpty()) return null;
             Object obj;
             try {
-                obj = Item.itemRegistry == null ? null : Item.itemRegistry.getObject(key.item);
+                obj = Item.itemRegistry == null ? null : Item.itemRegistry.getObject(key.item.registryName());
             } catch (RuntimeException ex) {
                 obj = null;
             }
@@ -230,12 +230,12 @@ public final class Ae2StorageAccess implements AeStorageAccess {
             if (data == null) throw new TeaException(ErrorCodes.BAD_STATE, "item resource is missing stack data");
             Object obj;
             try {
-                obj = Item.itemRegistry == null ? null : Item.itemRegistry.getObject(data.item);
+                obj = Item.itemRegistry == null ? null : Item.itemRegistry.getObject(data.item.registryName());
             } catch (RuntimeException ex) {
                 obj = null;
             }
             if (!(obj instanceof Item)) {
-                throw new TeaException(ErrorCodes.UNSUPPORTED, "unknown item '" + data.item + "'");
+                throw new TeaException(ErrorCodes.UNSUPPORTED, "unknown item '" + data.item.externalId() + "'");
             }
             int meta = data.meta < 0 ? 0 : data.meta;
             ItemStack mcStack = new ItemStack((Item) obj, 1, meta);
@@ -246,7 +246,7 @@ public final class Ae2StorageAccess implements AeStorageAccess {
                 } catch (RuntimeException ex) {
                     throw new TeaException(
                         ErrorCodes.BAD_STATE,
-                        "invalid item NBT for '" + data.item + "': " + message(ex),
+                        "invalid item NBT for '" + data.item.externalId() + "': " + message(ex),
                         ex);
                 }
                 mcStack.setTagCompound(tag);
@@ -257,13 +257,13 @@ public final class Ae2StorageAccess implements AeStorageAccess {
             } catch (RuntimeException ex) {
                 throw new TeaException(
                     ErrorCodes.BAD_STATE,
-                    "could not convert item '" + data.item + "' to an AE stack: " + message(ex),
+                    "could not convert item '" + data.item.externalId() + "' to an AE stack: " + message(ex),
                     ex);
             }
             if (aeStack == null) {
                 throw new TeaException(
                     ErrorCodes.BAD_STATE,
-                    "could not convert item '" + data.item + "' to an AE stack");
+                    "could not convert item '" + data.item.externalId() + "' to an AE stack");
             }
             aeStack.setStackSize(amount);
             return aeStack;

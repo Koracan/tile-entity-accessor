@@ -97,7 +97,8 @@ public final class InventorySlotAccess implements SlotAccess {
         if (stack != null) {
             itemStack = McItemCodec.toStack(stack);
             if (itemStack == null) {
-                throw new IllegalArgumentException("Cannot resolve item '" + stack.item + "' into an ItemStack");
+                throw new IllegalArgumentException(
+                    "Cannot resolve item '" + stack.item.externalId() + "' into an ItemStack");
             }
         }
         inventory.setInventorySlotContents(index, itemStack);

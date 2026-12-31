@@ -237,7 +237,7 @@ public class CraftJobEngineVanillaTest {
         assertEquals(
             STICK,
             h.dest.slot(0)
-                .get().item);
+                .get().item.registryName());
         assertEquals(
             4,
             h.dest.slot(0)
@@ -245,7 +245,7 @@ public class CraftJobEngineVanillaTest {
         assertEquals(
             PLANKS,
             h.dest.slot(1)
-                .get().item);
+                .get().item.registryName());
         assertEquals(
             2,
             h.dest.slot(1)
@@ -307,7 +307,7 @@ public class CraftJobEngineVanillaTest {
         assertEquals(
             STICK,
             h.dest.slot(0)
-                .get().item);
+                .get().item.registryName());
         assertNull(
             h.dest.slot(1)
                 .get());
@@ -340,15 +340,15 @@ public class CraftJobEngineVanillaTest {
         assertEquals(
             "item:x",
             machine.slot(0)
-                .get().item);
+                .get().item.registryName());
         assertEquals(
             "item:x",
             machine.slot(1)
-                .get().item);
+                .get().item.registryName());
         assertEquals(
             "item:z",
             h.dest.slot(0)
-                .get().item);
+                .get().item.registryName());
     }
 
     @Test
@@ -420,7 +420,7 @@ public class CraftJobEngineVanillaTest {
         assertEquals(
             STICK,
             h.dest.slot(2)
-                .get().item);
+                .get().item.registryName());
         assertEquals(
             4,
             h.dest.slot(2)
@@ -433,7 +433,7 @@ public class CraftJobEngineVanillaTest {
                 .get());
         // Leftover planks cannot go to the restricted destination slot and no other plain container exists -> drop.
         assertEquals(1, h.drops.drops.size());
-        assertEquals(PLANKS, h.drops.drops.get(0).stack.item);
+        assertEquals(PLANKS, h.drops.drops.get(0).stack.item.registryName());
         assertEquals(2, h.drops.drops.get(0).stack.count);
         assertEquals(h.dest.pos(), h.drops.drops.get(0).pos);
         JsonObject result = done.getAsJsonObject("result");
@@ -471,7 +471,7 @@ public class CraftJobEngineVanillaTest {
         assertEquals(
             "item:z",
             other.slot(0)
-                .get().item);
+                .get().item.registryName());
         assertEquals(
             1,
             findByName(
@@ -502,7 +502,7 @@ public class CraftJobEngineVanillaTest {
             done2.get("state")
                 .getAsString());
         assertEquals(1, h2.drops.drops.size());
-        assertEquals("item:z", h2.drops.drops.get(0).stack.item);
+        assertEquals("item:z", h2.drops.drops.get(0).stack.item.registryName());
         assertEquals(h2.dest.pos(), h2.drops.drops.get(0).pos);
         assertEquals(
             1,
@@ -642,7 +642,7 @@ public class CraftJobEngineVanillaTest {
         assertEquals(
             PLANKS,
             h.dest.slot(0)
-                .get().item);
+                .get().item.registryName());
         assertEquals(
             4,
             h.dest.slot(0)
@@ -718,7 +718,7 @@ public class CraftJobEngineVanillaTest {
         assertEquals(
             "item:x",
             h.source.slot(0)
-                .get().item);
+                .get().item.registryName());
         assertEquals(
             1,
             h.source.slot(0)
@@ -726,7 +726,7 @@ public class CraftJobEngineVanillaTest {
         assertEquals(
             "item:x",
             h.source.slot(1)
-                .get().item);
+                .get().item.registryName());
         assertEquals(
             1,
             h.source.slot(1)

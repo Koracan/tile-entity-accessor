@@ -1,37 +1,46 @@
 package com.koracan.tea.ae;
 
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemId;
 import com.koracan.tea.model.ItemStackData;
 
 public final class ResourceRef {
 
     public final String kind;
-    public final String item;
+    public final ItemId item;
     public final int meta;
     public final String nbtDigest;
     public final String fluid;
     private final String key;
 
-    private ResourceRef(String kind, String item, int meta, String nbtDigest, String fluid) {
+    private ResourceRef(String kind, ItemId item, int meta, String nbtDigest, String fluid) {
         this.kind = kind;
-        this.item = item == null ? "" : item;
+        this.item = item == null ? ItemId.EMPTY : item;
         this.meta = meta;
         this.nbtDigest = nbtDigest == null ? "" : nbtDigest;
         this.fluid = fluid == null ? "" : fluid;
         this.key = "item".equals(kind) ? itemKey(this.item, this.meta, this.nbtDigest) : fluidKey(this.fluid);
     }
 
-    public static ResourceRef item(String item, int meta, String nbtDigest) {
+    public static ResourceRef item(ItemId item, int meta, String nbtDigest) {
         return new ResourceRef("item", item, meta, nbtDigest, null);
+    }
+
+    public static ResourceRef item(String externalItem, int meta, String nbtDigest) {
+        return item(ItemId.fromExternal(externalItem), meta, nbtDigest);
     }
 
     public static ResourceRef fluid(String fluid) {
         return new ResourceRef("fluid", null, 0, "", fluid);
     }
 
-    public static String itemKey(String item, int meta, String nbtDigest) {
+    public static String itemKey(ItemId item, int meta, String nbtDigest) {
         String digest = nbtDigest == null ? "" : nbtDigest;
-        return (item == null ? "" : item) + "\u0000" + meta + "\u0000" + digest;
+        return (item == null ? "" : item.registryName()) + "\u0000" + meta + "\u0000" + digest;
+    }
+
+    public static String itemKey(String externalItem, int meta, String nbtDigest) {
+        return itemKey(ItemId.fromExternal(externalItem), meta, nbtDigest);
     }
 
     public static String fluidKey(String fluid) {

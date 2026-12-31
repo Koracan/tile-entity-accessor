@@ -5,6 +5,7 @@ import java.util.List;
 import com.google.gson.JsonElement;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
@@ -113,7 +114,8 @@ public final class AeApi implements ApiModule {
             public StorageListRequest parse(Params params) {
                 String handle = params.requireNonEmptyString("handle");
                 String channel = params.optionalChoice("channel", "all", "item", "fluid", "all");
-                String query = params.optionalString("query");
+                String rawQuery = params.optionalString("query");
+                ItemQueryText query = rawQuery == null ? null : ItemQueryText.of(rawQuery);
                 String sort = params.optionalChoice("sort", "name", "name", "count", "countDesc");
                 int limit = AeRequestParams.parseLimit(
                     params.optionalInt("limit"),

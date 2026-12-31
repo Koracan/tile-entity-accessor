@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.rpc.ApiModule;
@@ -32,7 +33,7 @@ public final class CraftApi implements ApiModule {
             @Override
             public CraftRequests.Plan parse(Params params) {
                 return new CraftRequests.Plan(
-                    CraftParams.requiredNonBlank(params, "item"),
+                    ItemQueryText.of(CraftParams.requiredNonBlank(params, "item")),
                     CraftParams.requiredPositiveInt(params, "count"));
             }
 
@@ -54,7 +55,7 @@ public final class CraftApi implements ApiModule {
 
             @Override
             public CraftRequests.Order parse(Params params) {
-                String item = CraftParams.requiredNonBlank(params, "item");
+                ItemQueryText item = ItemQueryText.of(CraftParams.requiredNonBlank(params, "item"));
                 int count = CraftParams.requiredPositiveInt(params, "count");
                 Params to = params.requireObject("to");
                 String handle = CraftParams.requiredNonBlank(to, "handle");

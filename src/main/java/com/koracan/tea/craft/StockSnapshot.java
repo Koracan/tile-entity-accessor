@@ -42,7 +42,7 @@ public final class StockSnapshot {
     }
 
     public static String keyOf(ItemStackData stack) {
-        return stack.item + "\u0000" + stack.meta + "\u0000" + stack.nbtDigest;
+        return stack.item.registryName() + "\u0000" + stack.meta + "\u0000" + stack.nbtDigest;
     }
 
     public StockSnapshot copy() {

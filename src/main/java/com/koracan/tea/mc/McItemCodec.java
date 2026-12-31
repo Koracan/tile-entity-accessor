@@ -8,6 +8,7 @@ import net.minecraft.nbt.NBTTagCompound;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.TeaMod;
+import com.koracan.tea.model.ItemId;
 import com.koracan.tea.model.ItemStackData;
 
 public final class McItemCodec {
@@ -47,7 +48,14 @@ public final class McItemCodec {
         } else {
             display = safeDisplay(stack);
         }
-        return new ItemStackData(name, stack.getItemDamage(), stack.stackSize, display, nbtJson, digest, tagged);
+        return new ItemStackData(
+            ItemId.of(name),
+            stack.getItemDamage(),
+            stack.stackSize,
+            display,
+            nbtJson,
+            digest,
+            tagged);
     }
 
     public static ItemStackData toDataLight(ItemStack stack) {
@@ -70,7 +78,7 @@ public final class McItemCodec {
         } else {
             display = safeDisplay(stack);
         }
-        return new ItemStackData(name, stack.getItemDamage(), stack.stackSize, display, null, "", tagged);
+        return new ItemStackData(ItemId.of(name), stack.getItemDamage(), stack.stackSize, display, null, "", tagged);
     }
 
     private static String registryName(Item item) {
@@ -101,7 +109,7 @@ public final class McItemCodec {
     public static ItemStack toStack(ItemStackData data) {
         if (data == null || data.count <= 0) return null;
         if (data.item == null || data.item.isEmpty()) return null;
-        Object obj = Item.itemRegistry.getObject(data.item);
+        Object obj = Item.itemRegistry.getObject(data.item.registryName());
         if (!(obj instanceof Item)) return null;
         ItemStack stack = new ItemStack((Item) obj, data.count, data.meta);
         if (data.nbt != null) {

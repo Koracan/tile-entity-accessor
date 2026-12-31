@@ -236,7 +236,7 @@ public class ItemApiTest {
         ItemApi api = new ItemApi(lookup(ItemNameIndex.parse(CSV), OreDictionaryLookup.NONE, registry));
         JsonObject result = api.resolve(json("{\"query\":\"gregtech:gt.metaitem.01@11305\"}"));
         assertEquals(
-            "gregtech:gt.metaitem.01@11305",
+            ":gmi@11305",
             result.get("query")
                 .getAsString());
         assertEquals(
@@ -247,7 +247,7 @@ public class ItemApiTest {
             .get(0)
             .getAsJsonObject();
         assertEquals(
-            "gregtech:gt.metaitem.01",
+            ":gmi",
             candidate.get("item")
                 .getAsString());
         assertEquals(
@@ -322,7 +322,7 @@ public class ItemApiTest {
             .get(0)
             .getAsJsonObject();
         assertEquals(
-            "gregtech:gt.metaitem.01",
+            ":gmi",
             first.get("item")
                 .getAsString());
         assertEquals(

@@ -40,7 +40,7 @@ public class PatternSpecDataTest {
         assertEquals("crafting", spec.type);
         assertTrue(spec.isCrafting());
         assertEquals(9, spec.inputs.size());
-        assertEquals("minecraft:planks", spec.inputs.get(0).item);
+        assertEquals("minecraft:planks", spec.inputs.get(0).item.registryName());
         for (int i = 1; i < 9; i++) assertNull(spec.inputs.get(i));
         assertEquals(1, spec.outputs.size());
         assertTrue(spec.substitutes);

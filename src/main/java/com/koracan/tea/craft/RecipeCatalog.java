@@ -9,6 +9,7 @@ import java.util.Map;
 
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.model.ItemStackData;
 
 public interface RecipeCatalog {
@@ -44,7 +45,7 @@ public interface RecipeCatalog {
                         if (pattern.isOre()) {
                             continue;
                         }
-                        String key = pattern.item + "\u0000" + pattern.meta;
+                        String key = pattern.item.registryName() + "\u0000" + pattern.meta;
                         if (!known.containsKey(key)) {
                             known.put(key, new ItemStackData(pattern.item, pattern.meta, 1, "", null, ""));
                         }
@@ -108,7 +109,15 @@ public interface RecipeCatalog {
         return lookup.resolveKnownItem(query, knownItems);
     }
 
+    default ItemStackData resolveItem(ItemQueryText query, Collection<ItemStackData> knownItems, ItemLookup lookup) {
+        return lookup.resolveKnownItem(query, knownItems);
+    }
+
     default ItemStackData resolveItem(String query, ItemLookup lookup) {
+        return lookup.resolveKnownItem(query, knownItems());
+    }
+
+    default ItemStackData resolveItem(ItemQueryText query, ItemLookup lookup) {
         return lookup.resolveKnownItem(query, knownItems());
     }
 }

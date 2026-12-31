@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.model.WorldGateway;
 import com.koracan.tea.rpc.ApiModule;
@@ -115,7 +116,8 @@ public final class ContainerApi implements ApiModule {
                 }
             }
         }
-        String item = p.optionalString("item");
+        String rawItem = p.optionalString("item");
+        ItemQueryText item = rawItem == null ? null : ItemQueryText.of(rawItem);
         String name = p.optionalString("name");
         boolean summary = p.optionalBoolean("summary", false);
         int limit = Paging.parseLimit(p, ContainerService.DEFAULT_LIMIT, ContainerService.MAX_LIMIT);
@@ -145,7 +147,8 @@ public final class ContainerApi implements ApiModule {
         }
         SlotSelector from = parseSlotSelector(p, "from");
         SlotSelector to = parseSlotSelector(p, "to");
-        String item = p.optionalString("item");
+        String rawItem = p.optionalString("item");
+        ItemQueryText item = rawItem == null ? null : ItemQueryText.of(rawItem);
         return TransferRequest.items(from, to, item, count, dryRun);
     }
 

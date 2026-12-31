@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.Set;
 
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemId;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.rpc.RpcException;
 
@@ -63,8 +65,8 @@ public final class ItemResolveService {
                 public int compare(ItemStackData a, ItemStackData b) {
                     if (a == null) return b == null ? 0 : 1;
                     if (b == null) return -1;
-                    String ia = a.item == null ? "" : a.item;
-                    String ib = b.item == null ? "" : b.item;
+                    String ia = a.item == null ? "" : a.item.registryName();
+                    String ib = b.item == null ? "" : b.item.registryName();
                     int c = ia.compareTo(ib);
                     if (c != 0) return c;
                     return Integer.compare(a.meta, b.meta);
@@ -92,13 +94,14 @@ public final class ItemResolveService {
         return false;
     }
 
-    private ItemCandidate registryCandidate(String query) {
-        String itemQuery = query;
+    private ItemCandidate registryCandidate(ItemQueryText query) {
+        String expanded = query.expanded();
+        String itemQuery = expanded;
         int meta = 0;
-        int at = query.lastIndexOf('@');
+        int at = expanded.lastIndexOf('@');
         if (at >= 0) {
-            itemQuery = query.substring(0, at);
-            String metaText = query.substring(at + 1);
+            itemQuery = expanded.substring(0, at);
+            String metaText = expanded.substring(at + 1);
             if (itemQuery.isEmpty() || metaText.isEmpty()) return null;
             for (int i = 0; i < metaText.length(); i++) {
                 char ch = metaText.charAt(i);
@@ -110,7 +113,7 @@ public final class ItemResolveService {
                 return null;
             }
         }
-        String canonical = lookup.canonicalItemName(itemQuery);
+        ItemId canonical = lookup.canonicalItemId(ItemQueryText.of(itemQuery));
         if (canonical == null) return null;
         String display = lookup.displayName(canonical, meta);
         return new ItemCandidate(
@@ -150,6 +153,6 @@ public final class ItemResolveService {
     }
 
     private static String identityKey(ItemCandidate candidate) {
-        return candidate.item + "|" + candidate.meta;
+        return candidate.item.registryName() + "|" + candidate.meta;
     }
 }

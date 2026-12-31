@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
@@ -30,7 +31,7 @@ public final class RecipeApi implements ApiModule {
 
             @Override
             public CraftRequests.RecipeFind parse(Params params) {
-                String item = CraftParams.requiredNonBlank(params, "item");
+                ItemQueryText item = ItemQueryText.of(CraftParams.requiredNonBlank(params, "item"));
                 int limit = params.optionalInt("limit", RecipeService.DEFAULT_FIND_LIMIT);
                 if (limit <= 0) {
                     throw ErrorCodes.invalidParams("parameter 'limit' must be a positive integer");

@@ -65,7 +65,7 @@ public final class CompositeRecipeCatalog implements RecipeCatalog {
             if (items == null) continue;
             for (ItemStackData s : items) {
                 if (s == null) continue;
-                String key = s.item + "\u0000" + s.meta;
+                String key = s.item.registryName() + "\u0000" + s.meta;
                 if (!known.containsKey(key)) known.put(key, s);
             }
         }

@@ -18,6 +18,7 @@ import com.koracan.tea.model.FluidQuery;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.PartInfo;
 import com.koracan.tea.model.Roles;
@@ -37,7 +38,13 @@ public final class TransferService {
         this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
-    public TransferResult transfer(SlotSelector from, SlotSelector to, String itemQuery, int maxCount, boolean dryRun) {
+    public TransferResult transfer(SlotSelector from, SlotSelector to, String itemQuery, int maxCount, boolean dryRun,
+        Object... ignored) {
+        return transfer(from, to, itemQuery == null ? null : ItemQueryText.of(itemQuery), maxCount, dryRun);
+    }
+
+    public TransferResult transfer(SlotSelector from, SlotSelector to, ItemQueryText itemQuery, int maxCount,
+        boolean dryRun) {
         if (from == null || to == null) throw new IllegalArgumentException("from and to selectors are required");
         ContainerAccess fromAccess = gateway.open(from.handle);
         ContainerAccess toAccess = to.handle.equals(from.handle) ? fromAccess : gateway.open(to.handle);

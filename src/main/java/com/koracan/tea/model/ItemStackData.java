@@ -4,7 +4,7 @@ import com.google.gson.JsonObject;
 
 public final class ItemStackData {
 
-    public final String item;
+    public final ItemId item;
     public final int meta;
     public final int count;
 
@@ -16,19 +16,25 @@ public final class ItemStackData {
 
     public final boolean hasNbt;
 
-    public ItemStackData(String item, int meta, int count, String display, JsonObject nbt, String nbtDigest) {
+    public ItemStackData(ItemId item, int meta, int count, String display, JsonObject nbt, String nbtDigest) {
         this(item, meta, count, display, nbt, nbtDigest, nbt != null || (nbtDigest != null && !nbtDigest.isEmpty()));
     }
 
-    public ItemStackData(String item, int meta, int count, String display, JsonObject nbt, String nbtDigest,
+    public ItemStackData(ItemId item, int meta, int count, String display, JsonObject nbt, String nbtDigest,
         boolean hasNbt) {
-        this.item = item == null ? "" : item;
+        this.item = item == null ? ItemId.EMPTY : item;
         this.meta = meta;
         this.count = count;
         this.display = display == null ? "" : display;
         this.nbt = nbt;
         this.nbtDigest = nbtDigest == null ? "" : nbtDigest;
         this.hasNbt = hasNbt;
+    }
+
+    /** Boundary/fixture convenience: accepts an external item id and stores its canonical full form. */
+    public ItemStackData(String externalItem, int meta, int count, String display, JsonObject nbt, String nbtDigest,
+        Object... ignored) {
+        this(ItemId.fromExternal(externalItem), meta, count, display, nbt, nbtDigest);
     }
 
     public ItemStackData withCount(int newCount) {
@@ -50,7 +56,7 @@ public final class ItemStackData {
 
     public JsonObject toJson(boolean includeNbt, ItemLookup lookup) {
         JsonObject o = new JsonObject();
-        o.addProperty("item", item);
+        o.addProperty("item", item.externalId());
         if (meta != 0) o.addProperty("meta", meta);
         o.addProperty("count", count);
         if (!display.isEmpty()) o.addProperty("display", display);
@@ -63,6 +69,6 @@ public final class ItemStackData {
 
     @Override
     public String toString() {
-        return count + "x " + ItemLookup.formatItem(item, meta) + (display.isEmpty() ? "" : " (" + display + ")");
+        return count + "x " + item.externalId(meta) + (display.isEmpty() ? "" : " (" + display + ")");
     }
 }

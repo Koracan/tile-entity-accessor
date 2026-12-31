@@ -57,17 +57,22 @@ public class TeaDebugCommandTest {
     @Test
     public void parseItemSpecSupportsOptionalMetadata() {
         TeaDebugCommand.ItemSpec plain = TeaDebugCommand.parseItemSpec("minecraft:coal");
-        assertEquals("minecraft:coal", plain.registryName);
+        assertEquals("minecraft:coal", plain.item.registryName());
         assertEquals(0, plain.meta);
 
         TeaDebugCommand.ItemSpec withMeta = TeaDebugCommand.parseItemSpec("minecraft:wool@14");
-        assertEquals("minecraft:wool", withMeta.registryName);
+        assertEquals("minecraft:wool", withMeta.item.registryName());
         assertEquals(14, withMeta.meta);
 
         TeaDebugCommand.ItemSpec blankPattern = TeaDebugCommand
             .parseItemSpec("appliedenergistics2:item.ItemMultiMaterial@52");
-        assertEquals("appliedenergistics2:item.ItemMultiMaterial", blankPattern.registryName);
+        assertEquals("appliedenergistics2:item.ItemMultiMaterial", blankPattern.item.registryName());
         assertEquals(52, blankPattern.meta);
+
+        TeaDebugCommand.ItemSpec aliased = TeaDebugCommand.parseItemSpec(":gmi@11305");
+        assertEquals("gregtech:gt.metaitem.01", aliased.item.registryName());
+        assertEquals(":gmi", aliased.item.externalId());
+        assertEquals(11305, aliased.meta);
     }
 
     @Test(expected = IllegalArgumentException.class)

@@ -91,7 +91,7 @@ tea（Tile Entity Accessor）是 GTNH 1.7.10 服务端 mod 的 WebSocket JSON-RP
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `item` | `string` | 是 | 规范注册名（如 `gregtech:gt.metaitem.01`）。 |
+| `item` | `string` | 是 | 物品 ID（协议边界统一缩写：`gregtech:gt.metaitem.01` 显示为 `:gmi`）。 |
 | `meta` | `int` | 否 | meta 为 0 时省略。 |
 | `count` | `int` | 是 | 数量。 |
 | `display` | `string` | 否 | 服务端英文显示名。 |
@@ -106,7 +106,7 @@ AE 统一资源栈；`kind:"item"` 与 `kind:"fluid"` 两个变体。
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `kind` | `string`（`item` \| `fluid`） | 是 | 资源类型。 |
-| `item` | `string` | 否 | 物品变体必填：规范注册名（输入可用物品查询解析）。 |
+| `item` | `string` | 否 | 物品变体必填：物品 ID（协议边界缩写为 `:gmi`；输入可用物品查询解析）。 |
 | `meta` | `int` | 否 | 物品变体；省略表示 0。 |
 | `count` | `long` | 否 | 物品变体必填：数量。 |
 | `fluid` | `string` | 否 | 流体变体必填：Forge 流体名。 |
@@ -123,7 +123,7 @@ AE 存储条目标识，不含数量；`kind:"item"` 或 `kind:"fluid"`。
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `kind` | `string`（`item` \| `fluid`） | 是 | 资源类型。 |
-| `item` | `string` | 否 | 物品变体必填：规范注册名或物品查询。 |
+| `item` | `string` | 否 | 物品变体必填：物品 ID（协议边界缩写为 `:gmi`）或物品查询。 |
 | `meta` | `int` | 否 | 物品变体；省略表示 0。 |
 | `nbtDigest` | `string` | 否 | 物品变体；省略或空串匹配无 NBT 变体。 |
 | `fluid` | `string` | 否 | 流体变体必填：Forge 流体名。 |
@@ -135,7 +135,7 @@ AE 输入资源规格（样板/过滤槽/合成目标等）；ResourceStack 形�
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `kind` | `string`（`item` \| `fluid`） | 否 | 资源类型；省略时自动推断。 |
-| `item` | `string` | 否 | 物品：规范注册名、`item@meta` 或中文名/显示名查询。 |
+| `item` | `string` | 否 | 物品：物品 ID（别名或完整注册名）、`item@meta` 或中文名/显示名查询。 |
 | `meta` | `int` | 否 | 物品：>=0；省略使用唯一候选的 meta。 |
 | `count` | `long` | 否 | 物品数量，或流体数量的别名；>0，省略默认 1。 |
 | `amount` | `long` | 否 | 流体数量（优先于 count）；>0。 |
@@ -225,11 +225,13 @@ AE 输入资源规格（样板/过滤槽/合成目标等）；ResourceStack 形�
 
 ## 物品/流体查询串与中文物品名
 
-物品 JSON（`StackView`、AE `ResourceStack`、配方输入选项/输出、合成结果等）在索引加载且中文名唯一时带 `displayZh`，同时保留 `item`/`meta` 作为精确定位标识。物品 ID 只使用规范注册名（如 `gregtech:gt.metaitem.01`）配合 `meta` 或 `@meta`。
+物品 JSON（`StackView`、AE `ResourceStack`、配方输入选项/输出、合成结果等）在索引加载且中文名唯一时带 `displayZh`，同时保留 `item`/`meta` 作为精确定位标识。服务端内部只使用规范注册名（如 `gregtech:gt.metaitem.01`）配合 `meta` 或 `@meta`。
+
+物品 ID 别名：`gregtech:gt.metaitem.01` 在协议边界统一缩写为 `:gmi`（以冒号开头，避免与其他物品注册名冲突）。所有返回物品 JSON 的 `item` 字段（`StackView`、AE `ResourceStack`/`ResourceKey`、配方输入选项/输出、`items.resolve` 候选、job/事件中的物品）以及错误信息和调试输出都缩写为 `:gmi`，需要 meta 时配合 `meta` 字段或 `:gmi@<meta>` 使用；完整注册名写法继续兼容。其他物品 ID 不受影响。
 
 物品查询串（`search.item`、`transfer.item`、`ae.storage.list.query`、`ae.patterns.list.query`、`recipe.find.item`、`craft.plan/order.item`、`items.resolve.query`、`ResourceSpec`/`ResourceKey` 的 `item`、调试命令的 `<item[@meta]>`）：
 
-- 精确匹配注册名或 `注册名@meta`；
+- 精确匹配注册名、别名或 `注册名@meta`/`别名@meta`；
 - 英文显示名/CSV 中文显示名精确与包含匹配（忽略大小写、全角半角差异和空白）；
 - 等于已注册矿辞名（忽略大小写）时匹配该矿辞的所有成员物品。
 
@@ -450,7 +452,7 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 说明：
 
-- 物品参数语法为规范注册名或 `注册名@meta`（如 `minecraft:coal`、`minecraft:wool@14`）。
+- 物品参数语法为物品 ID 或 `物品 ID@meta`（如 `minecraft:coal`、`minecraft:wool@14`、`:gmi@11305`；完整注册名写法继续兼容）。
 - `/teadebug setup` 以 `(x,y,z)` 为锚点放置：ME 控制器 `(x,y,z)`、创造能源元件 `(x+1,y,z)`、ME 驱动器 `(x-1,y,z)`（含 1k 存储元件）、1k 合成存储（单方块合成 CPU）`(x+1,y+1,z)`、ME 接口 `(x-1,y+1,z)`、分子装配室 `(x-1,y+2,z)`、线缆总线 `(x,y+1,z)`（上表面有存储总线）、箱子 `(x,y+2,z)`（含 16 个煤炭与 64 个空白样板）、流体预留位 `(x,y+1,z+1)` 留空。AE 方块在下一 tick 初始化后网格/CPU/接口才稳定。
 - `/teadebug addpart` 目标位置必须已是线缆总线/IPartHost；同一面已有部件会被干净替换，相同部件重复执行幂等；`fluid_storage_bus` 与 `/teadebug addfluidcell` 依赖 AE2FC（可选运行时依赖），未安装时返回错误；`/teadebug addfluidcell` 目标必须是 ME 驱动器且有空的内部槽位。
 - 这些命令会自动强制加载涉及的区块（Forge chunk ticket），因此即使没有玩家在线也能用于测试。

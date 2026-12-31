@@ -106,7 +106,7 @@ final class CoreViews {
         JsonArray candidates = new JsonArray();
         for (ItemCandidate candidate : result.candidates) {
             JsonObject candidateJson = new JsonObject();
-            candidateJson.addProperty("item", candidate.item);
+            candidateJson.addProperty("item", candidate.item.externalId());
             if (candidate.meta != 0) candidateJson.addProperty("meta", candidate.meta);
             if (candidate.display != null && !candidate.display.isEmpty()) {
                 candidateJson.addProperty("display", candidate.display);
@@ -122,7 +122,7 @@ final class CoreViews {
             candidates.add(candidateJson);
         }
         JsonObject out = new JsonObject();
-        out.addProperty("query", result.query);
+        out.addProperty("query", result.query.external());
         out.add("candidates", candidates);
         out.addProperty("total", result.total);
         if (result.nextOffset != null) out.addProperty("nextCursor", String.valueOf(result.nextOffset));

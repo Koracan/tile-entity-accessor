@@ -110,7 +110,7 @@ public class OreDictionaryRecipeTest {
         assertTrue(plan.feasible);
         assertEquals(1, plan.steps.size());
         assertEquals(1, plan.steps.get(0).consumes.size());
-        assertEquals("minecraft:iron_ingot", plan.steps.get(0).consumes.get(0).item);
+        assertEquals("minecraft:iron_ingot", plan.steps.get(0).consumes.get(0).item.registryName());
         assertEquals(2, plan.steps.get(0).consumes.get(0).count);
     }
 
@@ -125,7 +125,7 @@ public class OreDictionaryRecipeTest {
         assertEquals(2, plan.steps.size());
         assertEquals("vanilla:iron", plan.steps.get(0).recipe.id);
         assertEquals("vanilla:gear", plan.steps.get(1).recipe.id);
-        assertEquals("minecraft:iron_ingot", plan.steps.get(1).consumes.get(0).item);
+        assertEquals("minecraft:iron_ingot", plan.steps.get(1).consumes.get(0).item.registryName());
         assertEquals(1, plan.steps.get(1).consumes.get(0).count);
     }
 

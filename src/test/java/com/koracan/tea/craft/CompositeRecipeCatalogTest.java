@@ -49,8 +49,8 @@ public class CompositeRecipeCatalogTest {
 
         List<ItemStackData> known = new java.util.ArrayList<ItemStackData>(composite.knownItems());
         assertEquals(2, known.size());
-        assertEquals("item:z", known.get(0).item);
-        assertEquals("item:w", known.get(1).item);
+        assertEquals("item:z", known.get(0).item.registryName());
+        assertEquals("item:w", known.get(1).item.registryName());
         assertTrue(
             composite.knownRecipeMaps()
                 .isEmpty());

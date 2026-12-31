@@ -6,6 +6,7 @@ import com.koracan.tea.model.FluidQuery;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
+import com.koracan.tea.model.ItemQueryText;
 import com.koracan.tea.model.ItemStackData;
 
 public final class AeResourceViews {
@@ -16,7 +17,7 @@ public final class AeResourceViews {
         if (data == null) return null;
         JsonObject o = new JsonObject();
         o.addProperty("kind", "item");
-        o.addProperty("item", data.item);
+        o.addProperty("item", data.item.externalId());
         if (data.meta != 0) o.addProperty("meta", data.meta);
         o.addProperty("count", count);
         if (!data.display.isEmpty()) o.addProperty("display", data.display);
@@ -75,7 +76,12 @@ public final class AeResourceViews {
         return ResourceRef.fluidKey(fluid.fluid);
     }
 
-    public static boolean matchesItemQuery(ItemStackData data, String query, ItemLookup lookup) {
+    public static boolean matchesItemQuery(ItemStackData data, String query, ItemLookup lookup, Object... ignored) {
+        if (query == null || query.isEmpty()) return true;
+        return matchesItemQuery(data, ItemQueryText.of(query), lookup);
+    }
+
+    public static boolean matchesItemQuery(ItemStackData data, ItemQueryText query, ItemLookup lookup) {
         if (query == null || query.isEmpty()) return true;
         return data != null && lookup.matches(data, query);
     }
