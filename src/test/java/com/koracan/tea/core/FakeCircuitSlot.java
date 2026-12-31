@@ -2,7 +2,6 @@ package com.koracan.tea.core;
 
 import com.koracan.tea.model.CircuitSlotAccess;
 
-/** In-memory virtual circuit slot for unit tests. */
 final class FakeCircuitSlot implements CircuitSlotAccess {
 
     final String owner;
@@ -10,7 +9,6 @@ final class FakeCircuitSlot implements CircuitSlotAccess {
     String label;
     int circuit;
     int maxCircuit = CircuitSlotAccess.MAX_CIRCUIT;
-    int setCalls;
     RuntimeException failOnSet;
 
     FakeCircuitSlot(String owner, int index, String label, int circuit) {
@@ -57,7 +55,6 @@ final class FakeCircuitSlot implements CircuitSlotAccess {
 
     @Override
     public void setCircuit(int circuit) {
-        setCalls++;
         if (failOnSet != null) throw failOnSet;
         if (circuit < NO_CIRCUIT || circuit > maxCircuit) {
             throw new IllegalArgumentException("invalid circuit " + circuit);

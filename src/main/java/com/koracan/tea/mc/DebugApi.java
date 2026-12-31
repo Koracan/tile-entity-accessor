@@ -19,15 +19,37 @@ import com.koracan.tea.TeaSettings;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
-import com.koracan.tea.rpc.RawRpcMethod;
+import com.koracan.tea.rpc.Params;
 import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcException;
+import com.koracan.tea.rpc.RpcMethod;
 
-/**
- * Dev-only RPC bridge for the {@code /tea debug ...} and {@code /teadebug ...} world setup commands so test scripts
- * can configure a running server without holding its console stdin. Disabled unless {@code enableTestCommands=true}.
- */
 public final class DebugApi implements ApiModule {
+
+    public static final class CommandRequest {
+
+        public final String command;
+
+        CommandRequest(String command) {
+            this.command = command;
+        }
+    }
+
+    public static final class CommandResult {
+
+        public final String command;
+        public final int result;
+        public final List<String> lines;
+
+        CommandResult(String command, int result, List<String> lines) {
+            this.command = command;
+            this.result = result;
+            this.lines = lines;
+        }
+    }
+
+    public static final class StopResult {
+    }
 
     private final TeaSettings settings;
 
@@ -37,18 +59,53 @@ public final class DebugApi implements ApiModule {
 
     @Override
     public void register(ApiRegistry registry) {
-        registry.register("debug.command", new RawRpcMethod() {
+        registry.register("debug.command", new RpcMethod<CommandRequest, CommandResult>() {
 
             @Override
-            public Object invoke(JsonObject params, RpcContext ctx) {
-                return handleCommand(params);
+            public CommandRequest parse(Params params) {
+                requireEnabled();
+                return new CommandRequest(requireCommand(params));
+            }
+
+            @Override
+            public CommandResult invoke(CommandRequest request, RpcContext ctx) {
+                return executeCommand(request.command);
+            }
+
+            @Override
+            public JsonElement encode(CommandResult result) {
+                JsonArray output = new JsonArray();
+                for (String line : result.lines) output.add(new JsonPrimitive(line));
+                JsonObject out = new JsonObject();
+                out.addProperty("command", result.command);
+                out.addProperty("result", result.result);
+                out.add("lines", output);
+                return out;
             }
         });
-        registry.register("debug.stop", new RawRpcMethod() {
+        registry.register("debug.stop", new RpcMethod<Void, StopResult>() {
 
             @Override
-            public Object invoke(JsonObject params, RpcContext ctx) {
-                return handleStop(params);
+            public Void parse(Params params) {
+                requireEnabled();
+                return null;
+            }
+
+            @Override
+            public StopResult invoke(Void request, RpcContext ctx) {
+                MinecraftServer server = MinecraftServer.getServer();
+                if (server == null) {
+                    throw new RpcException(ErrorCodes.BAD_STATE, "Server is not running");
+                }
+                server.initiateShutdown();
+                return new StopResult();
+            }
+
+            @Override
+            public JsonElement encode(StopResult result) {
+                JsonObject out = new JsonObject();
+                out.addProperty("stopping", true);
+                return out;
             }
         });
     }
@@ -61,18 +118,13 @@ public final class DebugApi implements ApiModule {
         }
     }
 
-    private static String requireCommand(JsonObject params) {
-        if (params == null) throw ErrorCodes.invalidParams("params object required");
-        JsonElement el = params.get("command");
-        if (el == null || !el.isJsonPrimitive()
-            || !el.getAsJsonPrimitive()
-                .isString()) {
-            throw ErrorCodes.invalidParams("Parameter 'command' must be a string");
+    private static String requireCommand(Params params) {
+        String command = params.requireString("command")
+            .trim();
+        while (command.startsWith("/")) {
+            command = command.substring(1)
+                .trim();
         }
-        String command = el.getAsString()
-            .trim();
-        while (command.startsWith("/")) command = command.substring(1)
-            .trim();
         if (command.isEmpty()) throw ErrorCodes.invalidParams("Parameter 'command' must not be empty");
         if (!command.startsWith("tea debug") && !command.startsWith("teadebug")) {
             throw ErrorCodes
@@ -81,36 +133,16 @@ public final class DebugApi implements ApiModule {
         return command;
     }
 
-    JsonObject handleCommand(JsonObject params) {
-        requireEnabled();
-        String command = requireCommand(params);
+    private static CommandResult executeCommand(String command) {
         MinecraftServer server = MinecraftServer.getServer();
         if (server == null) {
             throw new RpcException(ErrorCodes.BAD_STATE, "Server is not running");
         }
         ICommandManager manager = server.getCommandManager();
-        final List<String> lines = new ArrayList<String>();
+        List<String> lines = new ArrayList<String>();
         ICommandSender sender = new CapturingSender(server, lines);
         int result = manager.executeCommand(sender, command);
-        JsonArray output = new JsonArray();
-        for (String line : lines) output.add(new JsonPrimitive(line));
-        JsonObject out = new JsonObject();
-        out.addProperty("command", command);
-        out.addProperty("result", result);
-        out.add("lines", output);
-        return out;
-    }
-
-    JsonObject handleStop(JsonObject params) {
-        requireEnabled();
-        MinecraftServer server = MinecraftServer.getServer();
-        if (server == null) {
-            throw new RpcException(ErrorCodes.BAD_STATE, "Server is not running");
-        }
-        server.initiateShutdown();
-        JsonObject out = new JsonObject();
-        out.addProperty("stopping", true);
-        return out;
+        return new CommandResult(command, result, lines);
     }
 
     private static final class CapturingSender implements ICommandSender {

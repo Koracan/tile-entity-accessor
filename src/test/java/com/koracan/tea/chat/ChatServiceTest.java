@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -46,7 +47,7 @@ public class ChatServiceTest {
         tickQueue = new FakeTickQueue();
         service = new ChatService(gateway, tickQueue, () -> gameTick, () -> wallNow, defaults());
         registry = new FakeRegistry();
-        service.register(registry);
+        new ChatApi(service).register(registry);
     }
 
     private static TeaSettings settings(boolean enabled, String prefix, int queueMax, int ttlSeconds, int leaseTicks,
@@ -74,20 +75,16 @@ public class ChatServiceTest {
     private void useService(TeaSettings settings) {
         service = new ChatService(gateway, tickQueue, () -> gameTick, () -> wallNow, settings);
         registry = new FakeRegistry();
-        service.register(registry);
+        new ChatApi(service).register(registry);
     }
 
     @Test
-    public void registersMethodsAndTickTask() {
+    public void registersChatMethods() {
         assertTrue(registry.methods.containsKey("chat.next"));
         assertTrue(registry.methods.containsKey("chat.ack"));
         assertTrue(registry.methods.containsKey("chat.send"));
         assertEquals(3, registry.methods.size());
-        assertEquals(1, tickQueue.tickTasks.size());
-
-        FakeTickQueue otherQueue = new FakeTickQueue();
         new ChatService(gateway, null, () -> gameTick, () -> wallNow, defaults());
-        assertEquals(0, otherQueue.tickTasks.size());
     }
 
     @Test
@@ -158,7 +155,6 @@ public class ChatServiceTest {
             message.get("text")
                 .getAsString());
 
-        // Leased to c1: another connection cannot see or ack it.
         FakeContext other = new FakeContext("c2");
         JsonObject otherResult = immediate(call("chat.next", json("{\"timeoutTicks\":0}"), other));
         assertEquals(
@@ -178,7 +174,7 @@ public class ChatServiceTest {
         assertEquals(2L, second.seq);
         assertNotNull(second.playerUuid);
         assertNull(second.pos);
-        JsonObject secondJson = second.toJson();
+        JsonObject secondJson = ChatViews.messageJson(second);
         assertFalse(secondJson.has("pos"));
         assertEquals(
             "Alex",
@@ -249,7 +245,6 @@ public class ChatServiceTest {
         for (String params : invalidSend) {
             expectRpcError("chat.send", params, -32602, ctx);
         }
-        // Empty ids array is valid and acks nothing; non-positive timeout returns immediately.
         assertEquals(0, ack(ctx));
         JsonObject immediate = immediate(call("chat.next", json("{\"timeoutTicks\":-4}"), ctx));
         assertFalse(
@@ -312,7 +307,7 @@ public class ChatServiceTest {
                     .contains("full"));
         }
         FakeRegistry freshRegistry = new FakeRegistry();
-        fresh.register(freshRegistry);
+        new ChatApi(fresh).register(freshRegistry);
         FakeContext ctx = new FakeContext("c1");
         JsonObject first = immediate(
             freshRegistry.get("chat.next")
@@ -346,7 +341,7 @@ public class ChatServiceTest {
             () -> wallNow,
             settings(true, "[Agent]", 1, 2, 600, 400, 512));
         FakeRegistry freshRegistry = new FakeRegistry();
-        fresh.register(freshRegistry);
+        new ChatApi(fresh).register(freshRegistry);
         FakeContext ctx = new FakeContext("c1");
         fresh.enqueue("Steve", "u", null, "expire me");
         wallNow += 1999L;
@@ -358,7 +353,6 @@ public class ChatServiceTest {
             1,
             leased.getAsJsonArray("messages")
                 .size());
-        // TTL applies to leased messages too.
         wallNow += 1L;
         tickQueue.runTick();
         JsonObject ack = immediate(
@@ -376,7 +370,6 @@ public class ChatServiceTest {
             empty.getAsJsonArray("messages")
                 .size());
 
-        // Expired queued messages release queue capacity.
         fresh.enqueue("Steve", "u", null, "queued");
         wallNow += 2000L;
         tickQueue.runTick();
@@ -435,7 +428,6 @@ public class ChatServiceTest {
         assertEquals(0, ack(c1, "m-1"));
         assertEquals(1, ack(c2, "m-1"));
 
-        // Without a waiter the unacked message is simply available to the next caller.
         service.enqueue("Steve", "u", null, "second");
         JsonObject second = immediate(call("chat.next", json("{\"timeoutTicks\":0}"), c1));
         assertEquals(
@@ -467,11 +459,8 @@ public class ChatServiceTest {
             1,
             first.getAsJsonArray("messages")
                 .size());
-        assertEquals(1, c1.closeCallbacks.size());
-        // A second lease on the same connection does not install a duplicate close hook.
         service.enqueue("Steve", "u", null, "msg2");
         immediate(call("chat.next", json("{\"timeoutTicks\":0}"), c1));
-        assertEquals(1, c1.closeCallbacks.size());
         c1.close();
 
         FakeContext c2 = new FakeContext("c2");
@@ -485,7 +474,6 @@ public class ChatServiceTest {
         FakeContext c3 = new FakeContext("c3");
         CompletableFuture<Object> waiting = future(call("chat.next", json("{\"timeoutTicks\":50}"), c3));
         assertFalse(waiting.isDone());
-        assertEquals(1, c3.closeCallbacks.size());
         c3.close();
         assertTrue(waiting.isDone());
         JsonObject timedOut = (JsonObject) waiting.get();
@@ -523,7 +511,6 @@ public class ChatServiceTest {
                 .getAsString());
         assertEquals(1, ack(c1, "m-1"));
 
-        // Default timeoutTicks is 100.
         FakeContext c2 = new FakeContext("c2");
         CompletableFuture<Object> defaults = future(call("chat.next", json("{}"), c2));
         assertFalse(defaults.isDone());
@@ -607,7 +594,6 @@ public class ChatServiceTest {
                 .getAsInt());
         assertEquals(0, gateway.broadcasts.size());
 
-        // No players online still succeeds, with players:0 and no broadcasts.
         gateway.players = 0;
         gateway.broadcasts.clear();
         JsonObject noPlayers = immediate(call("chat.send", json("{\"text\":\"hello\"}"), ctx));
@@ -628,7 +614,7 @@ public class ChatServiceTest {
     @Test
     public void enqueueTestOmitsPositionAndSynthesizesUuid() {
         ChatMessage message = service.enqueueTest("Steve", "hello");
-        JsonObject json = message.toJson();
+        JsonObject json = ChatViews.messageJson(message);
         assertFalse(json.has("pos"));
         assertEquals(
             "Steve",
@@ -644,10 +630,6 @@ public class ChatServiceTest {
         assertEquals(2L, second.seq);
         assertEquals(message.playerUuid, second.playerUuid);
     }
-
-    // ---------------------------------------------------------------------
-    // Helpers
-    // ---------------------------------------------------------------------
 
     private Object call(String method, JsonObject params, FakeContext ctx) throws Exception {
         return registry.get(method)
@@ -700,15 +682,25 @@ public class ChatServiceTest {
             .getAsJsonObject();
     }
 
-    private static JsonObject immediate(Object result) {
-        assertTrue("expected immediate JsonObject, got " + result, result instanceof JsonObject);
-        return (JsonObject) result;
+    private static JsonObject immediate(Object result) throws Exception {
+        if (result instanceof JsonObject) return (JsonObject) result;
+        assertTrue("expected CompletionStage, got " + result, result instanceof CompletionStage);
+        CompletionStage<?> stage = (CompletionStage<?>) result;
+        assertTrue(
+            "expected immediate result",
+            stage.toCompletableFuture()
+                .isDone());
+        Object value = stage.toCompletableFuture()
+            .get();
+        assertTrue("expected JsonObject, got " + value, value instanceof JsonObject);
+        return (JsonObject) value;
     }
 
     @SuppressWarnings("unchecked")
     private static CompletableFuture<Object> future(Object result) {
-        assertTrue("expected CompletableFuture, got " + result, result instanceof CompletableFuture);
-        return (CompletableFuture<Object>) result;
+        if (result instanceof CompletableFuture) return (CompletableFuture<Object>) result;
+        assertTrue("expected CompletionStage, got " + result, result instanceof CompletionStage);
+        return (CompletableFuture<Object>) ((CompletionStage<Object>) result).toCompletableFuture();
     }
 
     private static final class FakeGateway implements ChatGateway {

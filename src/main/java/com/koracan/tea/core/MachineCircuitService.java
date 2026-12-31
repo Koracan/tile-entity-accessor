@@ -5,14 +5,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-import com.google.gson.JsonObject;
 import com.koracan.tea.model.CircuitSlotAccess;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.model.WorldGateway;
+import com.koracan.tea.world.WriteTransaction;
+import com.koracan.tea.world.WriteTransactionException;
 
-/** Reads and updates GT machine/part virtual programming circuit slots through {@link WorldGateway}. */
 public final class MachineCircuitService {
 
     private final WorldGateway gateway;
@@ -21,66 +21,51 @@ public final class MachineCircuitService {
         this.gateway = Objects.requireNonNull(gateway, "gateway");
     }
 
-    public JsonObject get(JsonObject params) {
-        JsonObject p = params == null ? new JsonObject() : params;
-        String handle = JsonParams.requireNonEmptyString(p, "handle", "handle");
-        String owner = optionalOwner(p);
-        ContainerAccess access = gateway.open(handle);
-        List<CircuitSlotAccess> circuits = filterOwner(circuitsOf(access), owner, access.handle());
-        JsonObject out = new JsonObject();
-        out.addProperty("handle", access.handle() == null ? handle : access.handle());
-        out.add("circuits", CircuitJson.circuitsJson(circuits));
-        return out;
+    public MachineCircuitResult get(CircuitGetRequest request) {
+        ContainerAccess access = gateway.open(request.handle);
+        String handle = access.handle() == null ? request.handle : access.handle();
+        List<CircuitSlotAccess> circuits = filterOwner(circuitsOf(access), request.owner, handle);
+        return new MachineCircuitResult(handle, views(circuits));
     }
 
-    public JsonObject set(JsonObject params) {
-        JsonObject p = params == null ? new JsonObject() : params;
-        String handle = JsonParams.requireNonEmptyString(p, "handle", "handle");
-        String owner = optionalOwner(p);
-        if (!JsonParams.has(p, "circuit")) throw JsonParams.invalid("missing required parameter 'circuit'");
-        int circuit = JsonParams.asInt(p.get("circuit"), "circuit");
-        if (circuit < CircuitSlotAccess.NO_CIRCUIT || circuit > CircuitSlotAccess.MAX_CIRCUIT) {
-            throw JsonParams.invalid(
-                "parameter 'circuit' must be between " + CircuitSlotAccess.NO_CIRCUIT
-                    + " and "
-                    + CircuitSlotAccess.MAX_CIRCUIT);
-        }
-
-        ContainerAccess access = gateway.open(handle);
+    public MachineCircuitResult set(CircuitSetRequest request) {
+        ContainerAccess access = gateway.open(request.handle);
+        String handle = access.handle() == null ? request.handle : access.handle();
         List<CircuitSlotAccess> all = circuitsOf(access);
         if (all.isEmpty()) {
-            throw new TeaException(
-                ErrorCodes.UNSUPPORTED,
-                "Handle " + (access.handle() == null ? handle : access.handle())
-                    + " has no configurable virtual circuit");
+            throw new TeaException(ErrorCodes.UNSUPPORTED, "Handle " + handle + " has no configurable virtual circuit");
         }
-        CircuitSlotAccess target = selectTarget(all, owner, access.handle());
-        if (circuit > target.maxCircuit()) {
-            throw JsonParams.invalid(
+        CircuitSlotAccess target = selectTarget(all, request.owner, handle);
+        if (request.circuit < CircuitSlotAccess.NO_CIRCUIT || request.circuit > target.maxCircuit()) {
+            throw ErrorCodes.invalidParams(
                 "parameter 'circuit' must be between " + CircuitSlotAccess.NO_CIRCUIT + " and " + target.maxCircuit());
         }
+        final int previous = target.circuit();
+        WriteTransaction transaction = new WriteTransaction();
         try {
-            target.setCircuit(circuit);
-        } catch (IllegalArgumentException ex) {
-            throw JsonParams.invalid(ex.getMessage());
-        } catch (RuntimeException ex) {
+            transaction
+                .apply("machine circuit", () -> target.setCircuit(request.circuit), () -> target.setCircuit(previous));
+            transaction.commit();
+        } catch (WriteTransactionException failure) {
+            Throwable cause = failure.failure() == null ? failure : failure.failure();
+            if (cause instanceof IllegalArgumentException) {
+                throw ErrorCodes.invalidParams(cause.getMessage());
+            }
             throw new TeaException(
                 ErrorCodes.INTERNAL,
-                "Failed to configure virtual circuit for handle " + (access.handle() == null ? handle : access.handle())
-                    + ": "
-                    + ex,
-                ex);
+                "Failed to configure virtual circuit for handle " + handle + ": " + cause,
+                cause);
         }
-        JsonObject out = new JsonObject();
-        out.addProperty("handle", access.handle() == null ? handle : access.handle());
-        out.add("circuits", CircuitJson.circuitsJson(all));
-        return out;
+        return new MachineCircuitResult(handle, views(all));
     }
 
-    private static String optionalOwner(JsonObject p) {
-        String owner = JsonParams.optionalString(p, "owner", "owner");
-        if (owner != null && owner.isEmpty()) throw JsonParams.invalid("parameter 'owner' must not be empty");
-        return owner;
+    private static List<CircuitSlotView> views(List<CircuitSlotAccess> circuits) {
+        List<CircuitSlotView> out = new ArrayList<CircuitSlotView>();
+        for (CircuitSlotAccess circuit : circuits) {
+            if (circuit == null) continue;
+            out.add(CircuitSlotView.of(circuit));
+        }
+        return out;
     }
 
     private static List<CircuitSlotAccess> circuitsOf(ContainerAccess access) {
@@ -97,7 +82,7 @@ public final class MachineCircuitService {
             if (owner.equals(circuit.ownerHandle())) matches.add(circuit);
         }
         if (matches.isEmpty()) {
-            throw JsonParams.invalid("unknown circuit owner '" + owner + "' for handle " + handle);
+            throw ErrorCodes.invalidParams("unknown circuit owner '" + owner + "' for handle " + handle);
         }
         return matches;
     }
@@ -109,6 +94,6 @@ public final class MachineCircuitService {
             if (circuit != null) nonNull.add(circuit);
         }
         if (nonNull.size() == 1) return nonNull.get(0);
-        throw JsonParams.invalid("multiple configurable circuits for handle " + handle + "; specify 'owner'");
+        throw ErrorCodes.invalidParams("multiple configurable circuits for handle " + handle + "; specify 'owner'");
     }
 }

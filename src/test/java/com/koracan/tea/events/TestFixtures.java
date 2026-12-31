@@ -12,7 +12,6 @@ import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.TickQueue;
 
-/** Shared small fakes for pure event package tests. */
 final class TestFixtures {
 
     private TestFixtures() {}

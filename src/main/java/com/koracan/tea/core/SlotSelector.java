@@ -1,14 +1,10 @@
 package com.koracan.tea.core;
 
-/** Selects slots inside one container/machine: an explicit owner part and slot index, or a role. */
 public final class SlotSelector {
 
     public final String handle;
-    /** Physical part handle from inspect.slots[].owner, or null when selecting by role only. */
     public final String owner;
-    /** Explicit slot index within the owning part, or null when not specified. */
     public final Integer slot;
-    /** Role filter (input/output/storage/other/all), or null for the default. */
     public final String role;
 
     public SlotSelector(String handle, Integer slot, String role) {

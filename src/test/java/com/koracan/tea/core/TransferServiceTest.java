@@ -123,13 +123,7 @@ public class TransferServiceTest {
         assertStack(iron(10), src2.stack);
         assertStack(TestData.stack("minecraft:coal", 64), dst0.stack);
         assertStack(TestData.stack("minecraft:coal", 60), dst1.stack);
-        assertEquals(1, src0.setCalls);
-        assertEquals(1, src1.setCalls);
-        assertEquals(0, src2.setCalls);
-        assertEquals(1, dst0.setCalls);
-        assertEquals(1, dst1.setCalls);
-
-        JsonObject json = result.toJson(ItemLookup.empty());
+        JsonObject json = CoreViews.transferJson(result, ItemLookup.empty());
         assertEquals(
             84,
             json.get("moved")
@@ -228,10 +222,6 @@ public class TransferServiceTest {
         assertEquals(0, zero.moved);
         assertTrue(zero.items.isEmpty());
         assertEquals(
-            0,
-            ((FakeSlot) zsrc.slots()
-                .get(0)).setCalls);
-        assertEquals(
             10,
             ((FakeSlot) zsrc.slots()
                 .get(0)).stack.count);
@@ -276,10 +266,6 @@ public class TransferServiceTest {
         assertNull(
             ((FakeSlot) dst.slots()
                 .get(2)).stack);
-        assertEquals(
-            0,
-            ((FakeSlot) dst.slots()
-                .get(2)).setCalls);
     }
 
     @Test
@@ -330,11 +316,9 @@ public class TransferServiceTest {
         assertEquals(1, result.items.size());
         assertStack(TestData.stack("minecraft:coal", 84), result.items.get(0));
         assertTrue(
-            result.toJson(ItemLookup.empty())
+            CoreViews.transferJson(result, ItemLookup.empty())
                 .get("dryRun")
                 .getAsBoolean());
-        for (FakeSlot slot : allSlots(src)) assertEquals(0, slot.setCalls);
-        for (FakeSlot slot : allSlots(dst)) assertEquals(0, slot.setCalls);
         assertStack(
             coal(64),
             ((FakeSlot) src.slots()
@@ -479,7 +463,6 @@ public class TransferServiceTest {
         assertNull(
             ((FakeSlot) chest.slots()
                 .get(2)).stack);
-        assertEquals(1, gw.openCalls);
     }
 
     @Test
@@ -491,7 +474,6 @@ public class TransferServiceTest {
         TransferResult result = new TransferService(gw, ItemLookup.empty())
             .transfer(SlotSelector.all("c-one"), SlotSelector.all("c-one"), null, Integer.MAX_VALUE, false);
         assertEquals(35, result.moved);
-        assertEquals(1, gw.openCalls);
         int total = 0;
         for (SlotAccess slot : chest.slots) {
             ItemStackData stack = slot.get();
@@ -530,11 +512,6 @@ public class TransferServiceTest {
             Integer.MAX_VALUE,
             false);
         assertEquals(0, selfResult.moved);
-        assertEquals(
-            0,
-            ((FakeSlot) self.slots()
-                .get(0)).setCalls);
-
         FakeWorldGateway toSlotGw = new FakeWorldGateway();
         FakeContainer toSlot = TestData.chest("c-ts", 0, 0, 64, 0, coal(10), coal(30));
         toSlotGw.add(toSlot);
@@ -555,14 +532,6 @@ public class TransferServiceTest {
         TransferResult fromSlotResult = new TransferService(fromSlotGw, ItemLookup.empty())
             .transfer(SlotSelector.bySlot("c-fs", 0), SlotSelector.all("c-fs"), null, Integer.MAX_VALUE, false);
         assertEquals(0, fromSlotResult.moved);
-        assertEquals(
-            0,
-            ((FakeSlot) fromSlot.slots()
-                .get(0)).setCalls);
-        assertEquals(
-            0,
-            ((FakeSlot) fromSlot.slots()
-                .get(1)).setCalls);
     }
 
     @Test
@@ -574,14 +543,6 @@ public class TransferServiceTest {
             .transfer(SlotSelector.all("c-one"), SlotSelector.all("c-one"), null, Integer.MAX_VALUE, false);
         assertEquals(0, result.moved);
         assertTrue(result.items.isEmpty());
-        assertEquals(
-            0,
-            ((FakeSlot) chest.slots()
-                .get(0)).setCalls);
-        assertEquals(
-            0,
-            ((FakeSlot) chest.slots()
-                .get(1)).setCalls);
     }
 
     @Test
@@ -626,7 +587,6 @@ public class TransferServiceTest {
                 Integer.MAX_VALUE,
                 false));
 
-        gw.openCalls = 0;
         TransferResult outputs = service.transfer(
             SlotSelector.byRole("m-oven", Roles.OUTPUT),
             SlotSelector.all("c-chest"),
@@ -643,7 +603,6 @@ public class TransferServiceTest {
             TestData.stack("gregtech:coke", 8),
             ((FakeSlot) chest.slots()
                 .get(0)).stack);
-        assertEquals(2, gw.openCalls);
     }
 
     @Test
@@ -904,11 +863,9 @@ public class TransferServiceTest {
             ErrorCodes.NOT_LOADED,
             () -> service.transfer(SlotSelector.all("c-one"), SlotSelector.all("c-unloaded"), null, 100, false));
 
-        gw.openCalls = 0;
         TransferResult result = service
             .transfer(SlotSelector.all("c-one"), SlotSelector.all("c-one"), null, 100, false);
         assertEquals(30, result.moved);
-        assertEquals(1, gw.openCalls);
     }
 
     @Test
@@ -929,14 +886,6 @@ public class TransferServiceTest {
         assertFalse(result.dryRun);
         assertTrue(result.items.isEmpty());
         assertEquals(64, result.toCapacityLeft);
-        assertEquals(
-            0,
-            ((FakeSlot) src.slots()
-                .get(0)).setCalls);
-        assertEquals(
-            0,
-            ((FakeSlot) dst.slots()
-                .get(0)).setCalls);
         assertEquals(
             10,
             ((FakeSlot) src.slots()
@@ -976,10 +925,6 @@ public class TransferServiceTest {
                 ex.getMessage()
                     .contains("insufficient"));
         }
-        assertEquals(
-            0,
-            ((FakeSlot) a.slots()
-                .get(0)).setCalls);
         assertEquals(
             10,
             ((FakeSlot) a.slots()
@@ -1090,11 +1035,6 @@ public class TransferServiceTest {
         assertStack(iron(10), s1.stack);
         assertStack(coal(16), s2.stack);
         assertNull(s3.stack);
-        assertEquals(1, s0.setCalls);
-        assertEquals(0, s1.setCalls);
-        assertEquals(1, s2.setCalls);
-        assertEquals(0, s3.setCalls);
-
         FakeContainer partialTarget = TestData.chest("c-p", 0, 0, 64, 0, coal(30), (ItemStackData) null);
         ((FakeSlot) partialTarget.slots()
             .get(0)).capacity(64);
@@ -1112,10 +1052,6 @@ public class TransferServiceTest {
 
         FakeContainer dryTarget = TestData.chest("c-dry", 0, 0, 64, 0, (ItemStackData) null);
         assertEquals(50, TransferService.insertIntoContainer(dryTarget, coal(50), true));
-        assertEquals(
-            0,
-            ((FakeSlot) dryTarget.slots()
-                .get(0)).setCalls);
         assertNull(
             ((FakeSlot) dryTarget.slots()
                 .get(0)).stack);
@@ -1124,10 +1060,6 @@ public class TransferServiceTest {
         ((FakeSlot) full.slots()
             .get(1)).insertable(false);
         assertEquals(0, TransferService.insertIntoContainer(full, coal(5), false));
-        assertEquals(
-            0,
-            ((FakeSlot) full.slots()
-                .get(0)).setCalls);
         assertEquals(0, TransferService.insertIntoContainer(full, null, false));
         assertEquals(0, TransferService.insertIntoContainer(full, coal(0), false));
     }

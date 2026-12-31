@@ -7,12 +7,13 @@ import static org.junit.Assert.fail;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Test;
 
-import com.google.gson.JsonObject;
 import com.koracan.tea.events.TestFixtures.MutableClock;
 
 public class EventLogTest {
@@ -24,11 +25,11 @@ public class EventLogTest {
         assertEquals(0L, log.currentSeq());
         assertEquals(100L, log.currentTick());
 
-        JsonObject d1 = new JsonObject();
-        d1.addProperty("n", 1);
+        Map<String, Object> d1 = new LinkedHashMap<String, Object>();
+        d1.put("n", Integer.valueOf(1));
         log.publish("a", d1, "h1");
         clock.tick = 105L;
-        log.publish("b", new JsonObject(), "h2", "h3");
+        log.publish("b", emptyData(), "h2", "h3");
 
         assertEquals(2L, log.currentSeq());
         assertEquals(105L, log.currentTick());
@@ -49,7 +50,7 @@ public class EventLogTest {
         MutableClock clock = new TestFixtures.MutableClock(0L);
         EventLog log = new EventLog(clock, 3);
         for (int i = 1; i <= 5; i++) {
-            log.publish("t" + i, new JsonObject());
+            log.publish("t" + i, emptyData());
             clock.tick++;
         }
         assertEquals(5L, log.currentSeq());
@@ -70,19 +71,17 @@ public class EventLogTest {
         try {
             new EventLog(clock, 0);
             fail("expected IllegalArgumentException");
-        } catch (IllegalArgumentException expected) {
-            // expected
-        }
+        } catch (IllegalArgumentException expected) {}
     }
 
     @Test
     public void pollFiltersByTypeHandlesAfterAndLimit() {
         EventLog log = new EventLog(new TestFixtures.MutableClock(10L), 32);
-        log.publish("machine.state", new JsonObject(), "m1"); // 1
-        log.publish("job.state", new JsonObject()); // 2
-        log.publish("machine.state", new JsonObject(), "m2"); // 3
-        log.publish("custom", new JsonObject(), "m1", "m2"); // 4
-        log.publish("machine.state", new JsonObject(), "m1"); // 5
+        log.publish("machine.state", emptyData(), "m1");
+        log.publish("job.state", emptyData());
+        log.publish("machine.state", emptyData(), "m2");
+        log.publish("custom", emptyData(), "m1", "m2");
+        log.publish("machine.state", emptyData(), "m1");
 
         assertEquals(Arrays.asList(1L, 2L, 3L, 4L, 5L), seqs(log.poll(0L, null, null, 100)));
         assertEquals(
@@ -113,13 +112,13 @@ public class EventLogTest {
         List<Long> seen = new ArrayList<>();
         EventLog.Listener listener = event -> seen.add(event.seq);
         log.addListener(listener);
-        log.publish("a", new JsonObject());
+        log.publish("a", emptyData());
         assertEquals(Collections.singletonList(1L), seen);
         assertEquals(1L, log.currentSeq());
-        log.publish("b", new JsonObject());
+        log.publish("b", emptyData());
         assertEquals(Arrays.asList(1L, 2L), seen);
         log.removeListener(listener);
-        log.publish("c", new JsonObject());
+        log.publish("c", emptyData());
         assertEquals(Arrays.asList(1L, 2L), seen);
     }
 
@@ -129,7 +128,7 @@ public class EventLogTest {
         AtomicInteger goodCalls = new AtomicInteger();
         log.addListener(event -> { throw new RuntimeException("bad listener"); });
         log.addListener(event -> goodCalls.incrementAndGet());
-        log.publish("a", new JsonObject());
+        log.publish("a", emptyData());
         assertEquals(1, goodCalls.get());
         assertEquals(1L, log.currentSeq());
         assertEquals(
@@ -141,22 +140,23 @@ public class EventLogTest {
     @Test
     public void listenerSeesStoredEventPayloadCopy() {
         EventLog log = new EventLog(new TestFixtures.MutableClock(1L), 16);
-        JsonObject data = new JsonObject();
-        data.addProperty("k", "v");
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        data.put("k", "v");
         final Event[] received = new Event[1];
         log.addListener(event -> received[0] = event);
         log.publish("type", data, "h");
-        data.addProperty("k", "changed");
-        assertEquals(
-            "v",
-            received[0].data.get("k")
-                .getAsString());
+        data.put("k", "changed");
+        assertEquals("v", received[0].data.get("k"));
         assertEquals("type", received[0].type);
         assertEquals(Collections.singletonList("h"), received[0].handles);
         assertTrue(
             log.poll(0L, null, null, 10)
                 .get(0)
                 .equals(received[0]));
+    }
+
+    private static Map<String, Object> emptyData() {
+        return new LinkedHashMap<String, Object>();
     }
 
     private static List<Long> seqs(List<Event> events) {

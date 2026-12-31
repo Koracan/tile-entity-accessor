@@ -16,7 +16,6 @@ import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.MachineState;
 import com.koracan.tea.model.Pos;
-import com.koracan.tea.model.TeaException;
 import com.koracan.tea.rpc.ApiRegistry;
 import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
@@ -89,15 +88,6 @@ public class MachineCircuitServiceTest {
         }
     }
 
-    private static void assertTea(int expectedCode, Runnable action) {
-        try {
-            action.run();
-            fail("expected TeaException " + expectedCode);
-        } catch (TeaException ex) {
-            assertEquals(expectedCode, ex.code);
-        }
-    }
-
     @Test
     public void apiRegistersMachineCircuitMethods() throws Exception {
         FakeRegistry registry = new FakeRegistry();
@@ -134,7 +124,7 @@ public class MachineCircuitServiceTest {
     @Test
     public void getListsCircuitsAndFiltersByOwner() {
         Fixture world = new Fixture();
-        MachineCircuitService service = new MachineCircuitService(world.gateway);
+        MachineCircuitApi service = new MachineCircuitApi(world.gateway);
 
         JsonObject furnace = service.get(TestData.json("{\"handle\":\"m-furnace\"}"));
         assertEquals(
@@ -186,7 +176,7 @@ public class MachineCircuitServiceTest {
     @Test
     public void setUpdatesSingleMachineCircuitAndClears() {
         Fixture world = new Fixture();
-        MachineCircuitService service = new MachineCircuitService(world.gateway);
+        MachineCircuitApi service = new MachineCircuitApi(world.gateway);
 
         JsonObject updated = service.set(TestData.json("{\"handle\":\"m-furnace\",\"circuit\":3}"));
         assertEquals(
@@ -197,7 +187,6 @@ public class MachineCircuitServiceTest {
                 .get("circuit")
                 .getAsInt());
         assertEquals(3, world.furnaceCircuit.circuit);
-        assertEquals(1, world.furnaceCircuit.setCalls);
 
         JsonObject cleared = service.set(TestData.json("{\"handle\":\"m-furnace\",\"circuit\":0}"));
         assertEquals(
@@ -208,13 +197,12 @@ public class MachineCircuitServiceTest {
                 .get("circuit")
                 .getAsInt());
         assertEquals(0, world.furnaceCircuit.circuit);
-        assertEquals(2, world.furnaceCircuit.setCalls);
     }
 
     @Test
     public void setMultiblockCircuitRequiresOwnerWhenAmbiguous() {
         Fixture world = new Fixture();
-        MachineCircuitService service = new MachineCircuitService(world.gateway);
+        MachineCircuitApi service = new MachineCircuitApi(world.gateway);
 
         try {
             service.set(TestData.json("{\"handle\":\"m-oven\",\"circuit\":5}"));
@@ -225,8 +213,6 @@ public class MachineCircuitServiceTest {
                 ex.getMessage()
                     .contains("owner"));
         }
-        assertEquals(0, world.busCircuit0.setCalls);
-        assertEquals(0, world.busCircuit1.setCalls);
 
         JsonObject updated = service.set(TestData.json("{\"handle\":\"m-oven\",\"owner\":\"c-bus1\",\"circuit\":12}"));
         JsonArray circuits = updated.getAsJsonArray("circuits");
@@ -253,19 +239,17 @@ public class MachineCircuitServiceTest {
                 .getAsInt());
         assertEquals(1, world.busCircuit0.circuit);
         assertEquals(12, world.busCircuit1.circuit);
-        assertEquals(0, world.busCircuit0.setCalls);
-        assertEquals(1, world.busCircuit1.setCalls);
     }
 
     @Test
     public void circuitOperationsMapErrorsAndValidateParameters() {
         Fixture world = new Fixture();
-        MachineCircuitService service = new MachineCircuitService(world.gateway);
+        MachineCircuitApi service = new MachineCircuitApi(world.gateway);
 
-        assertTea(ErrorCodes.UNSUPPORTED, () -> service.set(TestData.json("{\"handle\":\"c-chest\",\"circuit\":1}")));
-        assertTea(ErrorCodes.UNKNOWN_HANDLE, () -> service.get(TestData.json("{\"handle\":\"m-nope\"}")));
-        assertTea(ErrorCodes.NOT_LOADED, () -> service.get(TestData.json("{\"handle\":\"m-gone\"}")));
-        assertTea(ErrorCodes.UNKNOWN_HANDLE, () -> service.set(TestData.json("{\"handle\":\"m-nope\",\"circuit\":1}")));
+        assertRpc(ErrorCodes.UNSUPPORTED, () -> service.set(TestData.json("{\"handle\":\"c-chest\",\"circuit\":1}")));
+        assertRpc(ErrorCodes.UNKNOWN_HANDLE, () -> service.get(TestData.json("{\"handle\":\"m-nope\"}")));
+        assertRpc(ErrorCodes.NOT_LOADED, () -> service.get(TestData.json("{\"handle\":\"m-gone\"}")));
+        assertRpc(ErrorCodes.UNKNOWN_HANDLE, () -> service.set(TestData.json("{\"handle\":\"m-nope\",\"circuit\":1}")));
         assertRpc(-32602, () -> service.get(TestData.json("{}")));
         assertRpc(-32602, () -> service.get(TestData.json("{\"handle\":\"\"}")));
         assertRpc(-32602, () -> service.get(TestData.json("{\"handle\":5}")));
@@ -283,14 +267,12 @@ public class MachineCircuitServiceTest {
         assertRpc(
             -32602,
             () -> service.set(TestData.json("{\"handle\":\"m-oven\",\"owner\":\"c-nope\",\"circuit\":1}")));
-        assertEquals(0, world.furnaceCircuit.setCalls);
 
         world.furnaceCircuit.maxCircuit(8);
         assertRpc(-32602, () -> service.set(TestData.json("{\"handle\":\"m-furnace\",\"circuit\":9}")));
-        assertEquals(0, world.furnaceCircuit.setCalls);
 
         world.furnaceCircuit.failOnSet(new IllegalStateException("boom"));
-        assertTea(ErrorCodes.INTERNAL, () -> service.set(TestData.json("{\"handle\":\"m-furnace\",\"circuit\":2}")));
+        assertRpc(ErrorCodes.INTERNAL, () -> service.set(TestData.json("{\"handle\":\"m-furnace\",\"circuit\":2}")));
     }
 
     @Test

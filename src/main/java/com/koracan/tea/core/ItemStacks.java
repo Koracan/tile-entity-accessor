@@ -10,7 +10,6 @@ import java.util.Map;
 
 import com.koracan.tea.model.ItemStackData;
 
-/** Helpers for aggregating item stacks by identity (item + meta + NBT digest). */
 public final class ItemStacks {
 
     private static final Comparator<ItemStackData> ORDER = new Comparator<ItemStackData>() {
@@ -27,12 +26,10 @@ public final class ItemStacks {
 
     private ItemStacks() {}
 
-    /** Stable identity key for {@link ItemStackData#sameItem(ItemStackData)}. */
     public static String identityKey(ItemStackData stack) {
         return stack.item + '\u0000' + stack.meta + '\u0000' + stack.nbtDigest;
     }
 
-    /** Combines stacks of the same item type, summing counts; drops null or empty stacks. Sorted deterministically. */
     public static List<ItemStackData> aggregate(Collection<ItemStackData> stacks) {
         Map<String, ItemStackData> byKey = new LinkedHashMap<String, ItemStackData>();
         if (stacks != null) {
@@ -44,7 +41,6 @@ public final class ItemStacks {
         return sorted(byKey.values());
     }
 
-    /** Adds count of prototype's item type to the accumulator map keyed by {@link #identityKey(ItemStackData)}. */
     public static void add(Map<String, ItemStackData> byKey, ItemStackData prototype, int count) {
         if (prototype == null || count <= 0) return;
         String key = identityKey(prototype);
@@ -53,7 +49,6 @@ public final class ItemStacks {
         else byKey.put(key, existing.withCount(existing.count + count));
     }
 
-    /** Returns a new list sorted by item, meta and NBT digest. */
     public static List<ItemStackData> sorted(Collection<ItemStackData> stacks) {
         List<ItemStackData> out = new ArrayList<ItemStackData>(stacks);
         Collections.sort(out, ORDER);
