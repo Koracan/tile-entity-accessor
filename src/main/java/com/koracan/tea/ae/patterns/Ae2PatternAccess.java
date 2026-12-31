@@ -52,11 +52,6 @@ import appeng.helpers.IInterfaceHost;
 import appeng.util.Platform;
 import appeng.util.item.AEItemStack;
 
-/**
- * Live AE2 adapter for {@link AePatternAccess}. Reads and writes provider pattern inventories through
- * {@link IInterfaceHost#getPatterns()} and the interface save hook; consumes and stores pattern items through the
- * network item {@link IMEMonitor} with the unrestricted system action source.
- */
 public final class Ae2PatternAccess implements AePatternAccess {
 
     private final AeNetworkIndex index;
@@ -70,10 +65,6 @@ public final class Ae2PatternAccess implements AePatternAccess {
         this.gateway = gateway;
         this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
-
-    // ---------------------------------------------------------------------
-    // Providers / snapshots
-    // ---------------------------------------------------------------------
 
     @Override
     public List<PatternProviderSnapshot> listProviders(String networkHandle) {
@@ -213,10 +204,6 @@ public final class Ae2PatternAccess implements AePatternAccess {
         return id == null ? fallback : AeHandles.networkHandle(id);
     }
 
-    // ---------------------------------------------------------------------
-    // Pattern decoding
-    // ---------------------------------------------------------------------
-
     private static PatternViewData decodeStack(ItemStack original, World world) {
         ItemStack stack = original.copy();
         NBTTagCompound nbt = stack.getTagCompound();
@@ -307,10 +294,6 @@ public final class Ae2PatternAccess implements AePatternAccess {
         }
         return out;
     }
-
-    // ---------------------------------------------------------------------
-    // Encoding
-    // ---------------------------------------------------------------------
 
     @Override
     public PatternItemToken encodePattern(String providerNode, PatternSpecData spec) {
@@ -493,10 +476,6 @@ public final class Ae2PatternAccess implements AePatternAccess {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Network item storage
-    // ---------------------------------------------------------------------
-
     @Override
     public boolean hasBlankPattern(String networkHandle) {
         IMEMonitor<IAEItemStack> monitor = itemMonitor(networkHandle);
@@ -636,10 +615,6 @@ public final class Ae2PatternAccess implements AePatternAccess {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Provider slot writes and verification
-    // ---------------------------------------------------------------------
-
     @Override
     public void setSlot(String providerNode, int slot, PatternItemToken item) {
         Resolved resolved = resolveProviderInternal(providerNode);
@@ -724,10 +699,6 @@ public final class Ae2PatternAccess implements AePatternAccess {
             return null;
         }
     }
-
-    // ---------------------------------------------------------------------
-    // World delivery
-    // ---------------------------------------------------------------------
 
     @Override
     public boolean worldCanAccept(SlotSelector selector, PatternItemToken item) {

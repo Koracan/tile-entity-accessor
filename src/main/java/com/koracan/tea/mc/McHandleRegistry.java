@@ -9,17 +9,6 @@ import org.apache.logging.log4j.Logger;
 
 import com.koracan.tea.model.Pos;
 
-/**
- * Deterministic opaque handle derivation and handle-to-position registry.
- *
- * <p>
- * Handles only depend on (dimension, x, y, z), so they are stable across server restarts:
- * <ul>
- * <li>{@code c-<16 hex>} physical container/machine part at a position</li>
- * <li>{@code m-<16 hex>} logical machine/multiblock controller at a position</li>
- * </ul>
- * The registry can be rebuilt at any time by rescanning loaded tile entities.
- */
 public final class McHandleRegistry {
 
     private static final Logger LOG = LogManager.getLogger("tea");
@@ -30,7 +19,6 @@ public final class McHandleRegistry {
     private static final long FNV_OFFSET = 0xcbf29ce484222325L;
     private static final long FNV_PRIME = 0x100000001b3L;
 
-    /** Registration of a handle to its canonical position and kind. */
     public static final class Registration {
 
         public final String handle;
@@ -48,7 +36,6 @@ public final class McHandleRegistry {
 
     private final Map<String, Registration> byHandle = new HashMap<String, Registration>();
 
-    /** Deterministic 64 bit mix of (dim, x, y, z). */
     public static long handleHash(int dim, int x, int y, int z) {
         long h = FNV_OFFSET;
         h = hashStep(h, dim);
@@ -92,10 +79,6 @@ public final class McHandleRegistry {
         return String.format(Locale.ROOT, "%016x", value);
     }
 
-    // ---------------------------------------------------------------------
-    // Registry
-    // ---------------------------------------------------------------------
-
     public void clear() {
         byHandle.clear();
     }
@@ -104,17 +87,14 @@ public final class McHandleRegistry {
         return byHandle.size();
     }
 
-    /** Registers a physical container/chest at pos. Returns the handle. */
     public String registerContainer(Pos pos, String kind) {
         return register(containerHandle(pos), pos, kind, false);
     }
 
-    /** Registers a logical machine/multiblock controller at pos. Returns the handle. */
     public String registerMachine(Pos pos, String kind) {
         return register(machineHandle(pos), pos, kind, true);
     }
 
-    /** Registers a physical part position (controller/hatch/bus) under its physical handle. */
     public String registerPart(Pos pos, String partKind) {
         return register(containerHandle(pos), pos, partKind == null ? "part" : partKind, false);
     }
@@ -136,7 +116,6 @@ public final class McHandleRegistry {
         return handle;
     }
 
-    /** Resolves a handle to its registration, or null when unknown. */
     public Registration resolve(String handle) {
         if (handle == null) return null;
         return byHandle.get(handle);

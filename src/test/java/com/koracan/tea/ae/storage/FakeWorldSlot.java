@@ -18,7 +18,6 @@ final class FakeWorldSlot implements SlotAccess {
     boolean failAfterWrite;
     boolean failOnce;
     private boolean failed;
-    int setCalls;
 
     FakeWorldSlot(String owner, int index, String role, int capacity, ItemStackData stack) {
         this.owner = owner;
@@ -97,7 +96,6 @@ final class FakeWorldSlot implements SlotAccess {
 
     @Override
     public void set(ItemStackData value) {
-        setCalls++;
         if (failOnSet != null && (!failOnce || !failed)) {
             failed = true;
             if (failAfterWrite) this.stack = value;

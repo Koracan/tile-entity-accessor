@@ -10,7 +10,6 @@ import java.util.List;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 
-/** Combines multiple catalogs (e.g. vanilla first, then GT machine recipes) preserving order. */
 public final class CompositeRecipeCatalog implements RecipeCatalog {
 
     private final List<RecipeCatalog> catalogs;

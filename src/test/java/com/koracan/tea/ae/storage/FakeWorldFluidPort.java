@@ -3,7 +3,7 @@ package com.koracan.tea.ae.storage;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.FluidStackData;
 
-/** In-memory fluid port with failure injection and call counters. */
+/** In-memory fluid port with failure injection. */
 final class FakeWorldFluidPort implements FluidPortAccess {
 
     final String owner;
@@ -14,10 +14,6 @@ final class FakeWorldFluidPort implements FluidPortAccess {
     boolean canInsert = true;
     boolean canExtract = true;
     FluidStackData stack;
-    int simulateFillCalls;
-    int simulateDrainCalls;
-    int fillCalls;
-    int drainCalls;
     boolean failNextApplyFill;
     boolean failNextApplyDrain;
 
@@ -82,8 +78,6 @@ final class FakeWorldFluidPort implements FluidPortAccess {
 
     @Override
     public int fill(FluidStackData fluid, boolean simulate) {
-        if (simulate) simulateFillCalls++;
-        else fillCalls++;
         if (!canInsert) return 0;
         if (fluid == null || fluid.amount <= 0) return 0;
         if (stack != null && !stack.sameFluid(fluid)) return 0;
@@ -103,8 +97,6 @@ final class FakeWorldFluidPort implements FluidPortAccess {
 
     @Override
     public FluidStackData drain(int maxAmount, boolean simulate) {
-        if (simulate) simulateDrainCalls++;
-        else drainCalls++;
         if (!canExtract) return null;
         if (stack == null || stack.amount <= 0 || maxAmount <= 0) return null;
         int amount = Math.min(maxAmount, stack.amount);

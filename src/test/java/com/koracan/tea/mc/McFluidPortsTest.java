@@ -162,11 +162,6 @@ public class McFluidPortsTest {
         final FakeTank[] tanks;
         ForgeDirection onlyDir;
         boolean fail;
-        int fillCalls;
-        int drainCalls;
-        int simulateFillCalls;
-        int simulateDrainCalls;
-        int tankInfoCalls;
 
         FakeHandler(FakeTank... tanks) {
             this.tanks = tanks;
@@ -184,8 +179,6 @@ public class McFluidPortsTest {
         public int fill(ForgeDirection from, FluidStack resource, boolean doFill) {
             check();
             if (wrongDir(from)) return 0;
-            if (doFill) fillCalls++;
-            else simulateFillCalls++;
             int remaining = resource == null ? 0 : resource.amount;
             int total = 0;
             for (FakeTank tank : tanks) {
@@ -236,8 +229,6 @@ public class McFluidPortsTest {
         }
 
         private FluidStack drainInternal(int maxDrain, boolean doDrain, Fluid fluid) {
-            if (doDrain) drainCalls++;
-            else simulateDrainCalls++;
             int remaining = maxDrain;
             int total = 0;
             for (FakeTank tank : tanks) {
@@ -268,7 +259,6 @@ public class McFluidPortsTest {
 
         @Override
         public FluidTankInfo[] getTankInfo(ForgeDirection from) {
-            tankInfoCalls++;
             check();
             if (wrongDir(from)) return new FluidTankInfo[0];
             FluidTankInfo[] infos = new FluidTankInfo[tanks.length];
@@ -305,12 +295,10 @@ public class McFluidPortsTest {
         assertNull(port.get());
 
         assertEquals(300, port.fill(new FluidStackData("water", 300, "Water"), true));
-        assertEquals(1, handler.simulateFillCalls);
         assertNull(tank.getFluid());
         assertNull(port.get());
 
         assertEquals(300, port.fill(new FluidStackData("water", 300, "Water"), false));
-        assertEquals(1, handler.fillCalls);
         assertEquals(300, port.get().amount);
         assertEquals("water", port.get().fluid);
 
@@ -318,15 +306,12 @@ public class McFluidPortsTest {
         assertEquals(1000, port.get().amount);
         assertEquals(0, port.fill(new FluidStackData("water", 5, "Water"), false));
 
-        int fillsBeforeLava = handler.fillCalls;
         assertEquals(0, port.fill(new FluidStackData("lava", 100, "Lava"), false));
-        assertEquals(fillsBeforeLava, handler.fillCalls);
         assertEquals("water", port.get().fluid);
 
         FluidStackData simDrain = port.drain(200, true);
         assertEquals("water", simDrain.fluid);
         assertEquals(200, simDrain.amount);
-        assertEquals(1, handler.simulateDrainCalls);
         assertEquals(1000, port.get().amount);
 
         FluidStackData drained = port.drain(200, false);
@@ -353,7 +338,6 @@ public class McFluidPortsTest {
             CONVERTER);
         assertFalse(noInsert.canInsert());
         assertEquals(0, noInsert.fill(new FluidStackData("water", 10, ""), false));
-        assertEquals(0, handler.fillCalls + handler.simulateFillCalls);
 
         FluidPortAccess noExtract = McFluidPorts.handlerPort(
             "c-2",

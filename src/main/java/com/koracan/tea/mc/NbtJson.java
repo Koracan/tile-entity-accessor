@@ -29,32 +29,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.stream.JsonWriter;
 
-/**
- * Lossless, typed JSON representation of Minecraft 1.7.10 NBT tags.
- *
- * <p>
- * Every tag is encoded as a JSON object with an explicit {@code type} field so the original NBT type is always
- * preserved (a byte is never confused with an int, a list element type is kept even for empty lists):
- *
- * <pre>
- * compound      {"type":"compound","value":{"key":&lt;tag&gt;,...}}
- * list          {"type":"list","elementType":"int","value":[&lt;raw element&gt;,...]}
- * byte          {"type":"byte","value":12}
- * short         {"type":"short","value":12}
- * int           {"type":"int","value":12}
- * long          {"type":"long","value":"1234567890123"}          (decimal string keeps full 64 bit precision)
- * float/double  {"type":"float","value":1.5}                     (number; non-finite values as "NaN"/"Infinity"/"-Infinity")
- * string        {"type":"string","value":"text"}
- * byte[]        {"type":"byte[]","value":[-128,127]}             (signed bytes)
- * int[]         {"type":"int[]","value":[1,2,3]}
- * end           {"type":"end"}
- * </pre>
- *
- * <p>
- * Raw element values inside a list depend on {@code elementType}: scalars are plain JSON primitives/arrays, compound
- * elements are the compound map object (the same shape as {@code value} of a compound tag) and nested list elements
- * are the list object ({@code elementType}/{@code value}).
- */
 public final class NbtJson {
 
     public static final String TYPE = "type";
@@ -79,7 +53,6 @@ public final class NbtJson {
 
     private NbtJson() {}
 
-    /** Encodes a compound tag as a typed JSON object (a compound wrapper). */
     public static JsonObject toJson(NBTTagCompound tag) {
         if (tag == null) throw new IllegalArgumentException("NBT compound must not be null");
         JsonObject out = new JsonObject();
@@ -88,7 +61,6 @@ public final class NbtJson {
         return out;
     }
 
-    /** Decodes a compound wrapper produced by {@link #toJson(NBTTagCompound)} back into a fresh compound tag. */
     public static NBTTagCompound toNbt(JsonObject json) {
         if (json == null) throw new IllegalArgumentException("NBT JSON must not be null");
         String type = requireString(json, TYPE);
@@ -98,7 +70,6 @@ public final class NbtJson {
         return decodeCompoundValue(requireValue(json, TYPE_COMPOUND));
     }
 
-    /** Encodes any single NBT tag (including compounds and lists) as a typed JSON tag object. */
     public static JsonObject toJsonTag(NBTBase tag) {
         if (tag == null) throw new IllegalArgumentException("NBT tag must not be null");
         int id = tag.getId() & 0xFF;
@@ -110,7 +81,6 @@ public final class NbtJson {
         return out;
     }
 
-    /** Decodes a typed JSON tag object produced by {@link #toJsonTag(NBTBase)}. */
     public static NBTBase toNbtTag(JsonObject json) {
         if (json == null) throw new IllegalArgumentException("NBT tag JSON must not be null");
         return decodeTagObject(json);
@@ -125,9 +95,6 @@ public final class NbtJson {
         return decodeValue(id, requireValue(obj, typeName(id)));
     }
 
-    /**
-     * Returns compact canonical JSON with recursively sorted object keys. Arrays keep their order.
-     */
     public static String canonicalJson(JsonObject json) {
         if (json == null) throw new IllegalArgumentException("json must not be null");
         StringWriter out = new StringWriter();
@@ -141,7 +108,6 @@ public final class NbtJson {
         return out.toString();
     }
 
-    /** Lowercase hex SHA-1 digest of {@link #canonicalJson(JsonObject)} (UTF-8). */
     public static String digest(JsonObject json) {
         if (json == null) throw new IllegalArgumentException("json must not be null");
         StringWriter out = new StringWriter();
@@ -155,10 +121,6 @@ public final class NbtJson {
         return sha1Hex(out.toString());
     }
 
-    /**
-     * Lowercase hex SHA-1 digest of the canonical typed JSON for a raw compound tag. Produces exactly the same bytes
-     * as {@link #digest(JsonObject)} on {@link #toJson(NBTTagCompound)} without materializing the JSON object tree.
-     */
     public static String digest(NBTTagCompound tag) {
         if (tag == null) throw new IllegalArgumentException("NBT compound must not be null");
         StringWriter out = new StringWriter();
@@ -188,10 +150,6 @@ public final class NbtJson {
             throw new IllegalStateException("SHA-1 not available", e);
         }
     }
-
-    // ---------------------------------------------------------------------
-    // Direct canonical encoding (same shape as toJson + canonicalJson)
-    // ---------------------------------------------------------------------
 
     private static void writeCanonicalTag(NBTBase tag, JsonWriter writer) throws IOException {
         int id = tag.getId() & 0xFF;
@@ -314,10 +272,6 @@ public final class NbtJson {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Encoding
-    // ---------------------------------------------------------------------
-
     private static JsonObject encodeCompoundValue(NBTTagCompound tag) {
         JsonObject out = new JsonObject();
         List<String> keys = new ArrayList<String>(tag.func_150296_c());
@@ -412,10 +366,6 @@ public final class NbtJson {
         return out;
     }
 
-    // ---------------------------------------------------------------------
-    // Decoding
-    // ---------------------------------------------------------------------
-
     private static NBTTagCompound decodeCompoundValue(JsonElement value) {
         JsonObject obj = requireObject(value, TYPE_COMPOUND);
         NBTTagCompound tag = new NBTTagCompound();
@@ -488,10 +438,6 @@ public final class NbtJson {
         for (JsonElement element : arr) list.appendTag(decodeValue(elementId, element));
         return list;
     }
-
-    // ---------------------------------------------------------------------
-    // Scalar parsing helpers
-    // ---------------------------------------------------------------------
 
     private static long asLong(JsonElement value, String type) {
         if (value == null || !value.isJsonPrimitive()) {
@@ -601,10 +547,6 @@ public final class NbtJson {
         return value.getAsJsonObject();
     }
 
-    // ---------------------------------------------------------------------
-    // Type names
-    // ---------------------------------------------------------------------
-
     private static String typeName(int id) {
         switch (id) {
             case 0:
@@ -652,10 +594,6 @@ public final class NbtJson {
         throw new IllegalArgumentException("Unknown NBT type '" + name + "'");
     }
 
-    // ---------------------------------------------------------------------
-    // Canonical JSON
-    // ---------------------------------------------------------------------
-
     private static void writeCanonical(JsonElement el, JsonWriter writer) throws IOException {
         if (el == null || el.isJsonNull()) {
             writer.nullValue();
@@ -686,9 +624,7 @@ public final class NbtJson {
         }
     }
 
-    // ---------------------------------------------------------------------
     // NBTTagList private field access (1.7.10 has no public element accessor)
-    // ---------------------------------------------------------------------
 
     private static Field findListField() {
         for (Field f : NBTTagList.class.getDeclaredFields()) {

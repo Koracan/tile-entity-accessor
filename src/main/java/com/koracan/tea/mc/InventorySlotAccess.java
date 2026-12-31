@@ -6,7 +6,6 @@ import net.minecraft.item.ItemStack;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.SlotAccess;
 
-/** Live slot view backed by an {@link IInventory}. Only valid on the server tick thread. */
 public final class InventorySlotAccess implements SlotAccess {
 
     private final IInventory inventory;
@@ -29,10 +28,6 @@ public final class InventorySlotAccess implements SlotAccess {
         this.canExtract = canExtract;
     }
 
-    /**
-     * Slot capacity: min(inventory stack limit, 64, occupied item max stack size). An empty slot uses the 64 default
-     * cap (or the inventory limit if smaller).
-     */
     public static int capacityFor(int inventoryLimit, int currentMaxStackSize) {
         int limit = inventoryLimit > 0 ? Math.min(inventoryLimit, 64) : 64;
         if (currentMaxStackSize > 0) limit = Math.min(limit, currentMaxStackSize);

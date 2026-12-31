@@ -49,12 +49,6 @@ import appeng.tile.inventory.IIAEStackInventory;
 import appeng.util.ConfigManager;
 import appeng.util.IConfigManagerHost;
 
-/**
- * AE2 adapter for {@link AePartConfigAccess}, generic over AE2 host interfaces: {@code IConfigurableObject} settings,
- * {@code IPriorityHost}, config inventories via {@code IIAEStackInventory}/{@code ISegmentedInventory},
- * {@code IOreFilterable}, level emitters, upgrade counts and {@code IInterfaceHost} pattern providers. All access is
- * tick-thread only through the shared {@link AeNetworkIndex}.
- */
 public final class Ae2PartConfigAccess implements AePartConfigAccess {
 
     private static final ThrottledLog HOST_WARN = new ThrottledLog();
@@ -407,10 +401,6 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Read helpers
-    // ---------------------------------------------------------------------
-
     private static AePartIdentity identity(AeNodeRef ref) {
         String network = "";
         if (ref.grid != null) {
@@ -574,10 +564,6 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
         }
         return null;
     }
-
-    // ---------------------------------------------------------------------
-    // Write helpers
-    // ---------------------------------------------------------------------
 
     @SuppressWarnings({ "rawtypes", "unchecked" })
     private static List<SettingChange> prepareSettings(Object host, String nodeHandle, AePartConfigPatch patch) {

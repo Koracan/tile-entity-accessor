@@ -278,9 +278,8 @@ public class RpcDispatcherTest {
         dispatcher.register(
             "rpcError",
             (params, ctx) -> { throw new RpcException(ErrorCodes.UNKNOWN_HANDLE, "no such handle", data); });
-        dispatcher.register(
-            "legacyRpcError",
-            (params, ctx) -> { throw new RpcException(ErrorCodes.BAD_STATE, "bad state"); });
+        dispatcher
+            .register("plainRpcError", (params, ctx) -> { throw new RpcException(ErrorCodes.BAD_STATE, "bad state"); });
         dispatcher
             .register("teaError", (params, ctx) -> { throw new TeaException(ErrorCodes.NOT_FOUND, "missing thing"); });
         dispatcher.register("boom", (params, ctx) -> { throw new RuntimeException("kaboom"); });
@@ -302,16 +301,16 @@ public class RpcDispatcherTest {
                 .get("handle")
                 .getAsString());
 
-        JsonObject legacy = errorOf(request("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"legacyRpcError\"}"));
+        JsonObject plain = errorOf(request("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"plainRpcError\"}"));
         assertEquals(
             ErrorCodes.BAD_STATE,
-            legacy.get("code")
+            plain.get("code")
                 .getAsInt());
         assertNotNull(
-            legacy.get("message")
+            plain.get("message")
                 .getAsString());
         assertFalse(
-            legacy.get("message")
+            plain.get("message")
                 .getAsString()
                 .isEmpty());
 

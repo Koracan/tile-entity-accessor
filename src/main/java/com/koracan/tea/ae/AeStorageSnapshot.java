@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Pure snapshot of stored resources of one AE network, split into item and fluid channels. */
 public final class AeStorageSnapshot {
 
     public final List<AeStoredResource> items;

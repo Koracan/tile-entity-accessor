@@ -1,9 +1,5 @@
 package com.koracan.tea.ae.craft;
 
-/**
- * Deterministic crafting CPU handles {@code k-<16 lowercase hex>} derived from the CPU cluster's tile bounds
- * (dimension and min/max block coordinates). The hash is stable across server restarts.
- */
 public final class CraftCpuIds {
 
     private CraftCpuIds() {}

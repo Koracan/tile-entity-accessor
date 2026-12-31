@@ -2,11 +2,6 @@ package com.koracan.tea.ae.config;
 
 import java.util.List;
 
-/**
- * Access seam for AE part configuration, fakeable in unit tests. Implementations throw
- * {@link com.koracan.tea.model.TeaException} with UNKNOWN_HANDLE for unknown network/node handles and UNSUPPORTED
- * when a live host no longer provides a requested capability.
- */
 public interface AePartConfigAccess {
 
     List<AePartSummary> listParts(String networkHandle);

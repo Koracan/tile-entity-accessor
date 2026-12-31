@@ -6,7 +6,6 @@ import java.util.List;
 
 import com.koracan.tea.model.Pos;
 
-/** Snapshot of one AE interface pattern provider and its enabled pattern slots. */
 public final class PatternProviderSnapshot {
 
     public final String networkHandle;
@@ -39,7 +38,6 @@ public final class PatternProviderSnapshot {
         return used;
     }
 
-    /** Returns the snapshot for an explicit slot index, or null when the index is outside the enabled slots. */
     public PatternSlotSnapshot slot(int index) {
         if (index < 0 || index >= slotCount) return null;
         for (PatternSlotSnapshot slot : slots) {

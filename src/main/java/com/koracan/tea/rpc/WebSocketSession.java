@@ -19,11 +19,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-/**
- * One accepted WebSocket connection. A reader thread decodes RFC 6455 frames and a writer thread owns all socket
- * writes (draining a thread-safe outbox), so {@link RpcConnection#notify} is safe from any thread. The protocol layer
- * only hands complete text messages to the dispatcher; it never runs game logic itself.
- */
 final class WebSocketSession {
 
     private static final Logger LOG = LogManager.getLogger("tea");
@@ -219,7 +214,7 @@ final class WebSocketSession {
                 close();
             }
         } catch (IOException e) {
-            // EOF, reset or socket closed by close().
+
             close();
         } catch (RuntimeException e) {
             LOG.debug("WebSocket reader failure on connection " + connection.connectionId(), e);

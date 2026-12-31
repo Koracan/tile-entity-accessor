@@ -19,7 +19,6 @@ import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchOutput;
 import gregtech.common.tileentities.machines.multi.MTECokeOven;
 
-/** GregTech MTE/hatch/tank fluid port adapters. Tick thread only. */
 final class McMteFluidPorts {
 
     private static final ThrottledLog MTE_WARN = new ThrottledLog();

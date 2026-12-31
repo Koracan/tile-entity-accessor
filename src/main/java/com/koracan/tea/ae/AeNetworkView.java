@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Pure snapshot of one AE network used by {@link AeNetworkService} to render {@code ae.network.get}. */
 public final class AeNetworkView {
 
     public final String handle;

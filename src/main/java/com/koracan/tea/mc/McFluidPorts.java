@@ -24,17 +24,13 @@ import com.koracan.tea.model.Roles;
  * <p>
  * Multi-tank handlers are exposed as a single aggregate port per handler: capacity is the sum of tank capacities and
  * the reported fluid is the first non-empty tank (amounts of that same fluid in other tanks are summed). This is a
- * documented limitation of the one-port-per-handler model; fill/drain still go through the real handler.
+ * limitation of the one-port-per-handler model; fill/drain still go through the real handler.
  */
 final class McFluidPorts {
 
     private static final ThrottledLog FLUID_WARN = new ThrottledLog();
 
     private McFluidPorts() {}
-
-    // ---------------------------------------------------------------------
-    // Conversion helpers
-    // ---------------------------------------------------------------------
 
     static FluidStackData toData(FluidStack stack) {
         if (stack == null || stack.amount <= 0) return null;
@@ -82,15 +78,10 @@ final class McFluidPorts {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Generic tile entry points
-    // ---------------------------------------------------------------------
-
     static boolean isFluidTile(Object tile) {
         return tile instanceof IFluidHandler || tile instanceof IFluidTank;
     }
 
-    /** Builds the fluid ports of a non-GT tile (IInventory or fluid-only). Never returns null. */
     static void appendTilePorts(List<FluidPortAccess> out, String owner, String label, Object tile) {
         if (tile == null) return;
         try {
@@ -118,10 +109,6 @@ final class McFluidPorts {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Factory methods (also used by unit tests)
-    // ---------------------------------------------------------------------
-
     static FluidPortAccess handlerPort(String owner, int index, String role, String label, IFluidHandler handler,
         Boolean canInsert, Boolean canExtract, ForgeDirection direction, boolean tankDirect,
         Function<FluidStackData, FluidStack> toStack) {
@@ -136,10 +123,6 @@ final class McFluidPorts {
         boolean extract = canExtract != null ? canExtract.booleanValue() : defaultTankCapacity(tank) > 0;
         return new TankPort(owner, index, role, label, tank, insert, extract, toStack);
     }
-
-    // ---------------------------------------------------------------------
-    // Direction / capability probes
-    // ---------------------------------------------------------------------
 
     static ForgeDirection resolveDirection(IFluidHandler handler) {
         ForgeDirection[] candidates = { ForgeDirection.UNKNOWN, ForgeDirection.DOWN, ForgeDirection.UP,
@@ -373,10 +356,6 @@ final class McFluidPorts {
         }
         return null;
     }
-
-    // ---------------------------------------------------------------------
-    // Port implementations
-    // ---------------------------------------------------------------------
 
     abstract static class BasePort implements FluidPortAccess {
 

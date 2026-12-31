@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Pure result of resolving an AE node at a block position. */
 public final class AeResolveResult {
 
     public final String handle;

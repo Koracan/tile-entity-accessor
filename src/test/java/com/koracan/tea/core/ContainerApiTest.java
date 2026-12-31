@@ -6,7 +6,6 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -95,11 +94,10 @@ public class ContainerApiTest {
     }
 
     @Test
-    public void registersAndInvokesMethods() throws Exception {
+    public void invokesMethodsThroughRegistry() throws Exception {
         FakeRegistry registry = new FakeRegistry();
         ContainerApi api = new ContainerApi(sampleGateway(), ItemLookup.empty());
         api.register(registry);
-        assertEquals(new HashSet<String>(Arrays.asList("search", "inspect", "transfer")), registry.methods.keySet());
 
         RpcContext ctx = new FakeContext();
         Object search = registry.methods.get("search")

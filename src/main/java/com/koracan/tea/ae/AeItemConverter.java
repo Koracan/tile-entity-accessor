@@ -9,21 +9,15 @@ import com.koracan.tea.model.ItemStackData;
 
 import appeng.api.storage.data.IAEItemStack;
 
-/** Converts AE item stacks into the pure-data {@link ItemStackData} representation used by the RPC API. */
 public final class AeItemConverter {
 
     private AeItemConverter() {}
 
-    /** Converts a live AE item stack; returns null for null input or when the stack has no item. */
     public static ItemStackData fromAeItemStack(IAEItemStack aeStack) {
         if (aeStack == null) return null;
         return fromItemStack(aeStack.getItemStack(), aeStack.getStackSize());
     }
 
-    /**
-     * Converts an ItemStack plus an explicit stack size (AE tracks counts as 64-bit values) into ItemStackData.
-     * Public/testable without depending on AE types.
-     */
     public static ItemStackData fromItemStack(ItemStack stack, long stackSize) {
         if (stack == null) return null;
 
@@ -56,7 +50,6 @@ public final class AeItemConverter {
         return fromFields(registryName, meta, stackSize, display, tag);
     }
 
-    /** Pure conversion path, testable without a Minecraft world. */
     public static ItemStackData fromFields(String item, int meta, long count, String display, NBTTagCompound tag) {
         JsonObject nbt = null;
         String digest = "";

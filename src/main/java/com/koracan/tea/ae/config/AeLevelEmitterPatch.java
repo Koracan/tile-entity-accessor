@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Validated level emitter update patch. Basic patches set a threshold; advanced patches edit slots. */
 public final class AeLevelEmitterPatch {
 
     public final boolean advanced;

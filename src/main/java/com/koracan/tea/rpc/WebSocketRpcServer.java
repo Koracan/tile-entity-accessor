@@ -27,12 +27,6 @@ import org.apache.logging.log4j.Logger;
 
 import com.koracan.tea.TeaSettings;
 
-/**
- * Out-of-band WebSocket JSON-RPC server on {@code bindAddress:port}. It performs the HTTP/1.1 upgrade handshake
- * with bearer token authentication (Authorization header or token query parameter) and hands complete text frames to
- * the {@link RpcDispatcher}. All socket I/O happens on daemon network threads; the dispatcher moves method calls to
- * the server tick thread through the tick queue.
- */
 public class WebSocketRpcServer {
 
     private static final Logger LOG = LogManager.getLogger("tea");
@@ -67,10 +61,6 @@ public class WebSocketRpcServer {
         this.actualPort = port;
     }
 
-    /**
-     * Binds the listen socket and starts accepting connections. Idempotent. Bind failure is logged and leaves the
-     * server stopped rather than crashing the game.
-     */
     public synchronized void start() {
         if (running.get()) {
             return;
@@ -104,9 +94,6 @@ public class WebSocketRpcServer {
         LOG.info("TEA WebSocket RPC server listening on {}:{}", bindAddress, actualPort);
     }
 
-    /**
-     * Closes the listen socket and all active connections. Idempotent.
-     */
     public synchronized void stop() {
         if (!running.compareAndSet(true, false)) {
             return;
@@ -146,9 +133,6 @@ public class WebSocketRpcServer {
         return running.get();
     }
 
-    /**
-     * Actual bound port. Useful when constructed with port 0 (ephemeral port).
-     */
     public int getPort() {
         return actualPort;
     }
@@ -157,7 +141,6 @@ public class WebSocketRpcServer {
         return dispatcher.connectionCount();
     }
 
-    /** Computes the RFC 6455 Sec-WebSocket-Accept value for a key. */
     static String computeAccept(String key) {
         try {
             MessageDigest sha1 = MessageDigest.getInstance("SHA-1");

@@ -1,6 +1,5 @@
 package com.koracan.tea.ae.craft;
 
-/** Result of submitting a feasible crafting job to AE. */
 public final class CraftSubmission {
 
     public final String jobId;

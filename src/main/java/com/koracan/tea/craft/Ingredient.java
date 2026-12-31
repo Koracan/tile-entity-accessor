@@ -7,12 +7,11 @@ import java.util.List;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
-/** One recipe input: a number of items, each of which may be any of the listed patterns (ore dictionary). */
 public final class Ingredient {
 
     public final List<ItemPattern> options;
     public final int count;
-    /** False for catalysts/molds that are required but not consumed by the recipe. */
+
     public final boolean consumed;
 
     public Ingredient(List<ItemPattern> options, int count) {

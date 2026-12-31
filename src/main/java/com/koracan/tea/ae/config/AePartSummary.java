@@ -1,6 +1,5 @@
 package com.koracan.tea.ae.config;
 
-/** Lightweight list entry for one configurable AE node. */
 public final class AePartSummary {
 
     public final AePartIdentity identity;

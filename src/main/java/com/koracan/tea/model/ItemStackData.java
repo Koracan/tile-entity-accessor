@@ -2,19 +2,18 @@ package com.koracan.tea.model;
 
 import com.google.gson.JsonObject;
 
-/** Pure-data description of an item stack, independent of Minecraft classes. */
 public final class ItemStackData {
 
     public final String item;
     public final int meta;
     public final int count;
-    /** Human readable display name (English), may be empty. */
+
     public final String display;
-    /** Full NBT as JSON, or null when the stack has no tag. */
+
     public final JsonObject nbt;
-    /** Hex digest of the canonical NBT serialization, empty string when no tag. */
+
     public final String nbtDigest;
-    /** True when the underlying stack carries non-empty NBT (even if the JSON/digest has not been materialized yet). */
+
     public final boolean hasNbt;
 
     public ItemStackData(String item, int meta, int count, String display, JsonObject nbt, String nbtDigest) {
@@ -36,18 +35,15 @@ public final class ItemStackData {
         return new ItemStackData(item, meta, newCount, display, nbt, nbtDigest, hasNbt);
     }
 
-    /** Same item type, ignoring stack size. */
     public boolean sameItem(ItemStackData other) {
         if (other == null) return false;
         return item.equals(other.item) && meta == other.meta && nbtDigest.equals(other.nbtDigest);
     }
 
-    /** True when NBT identity (digest) is known; false for a lightweight peek of a tagged stack. */
     public boolean hasNbtIdentity() {
         return !hasNbt || !nbtDigest.isEmpty();
     }
 
-    /** True when the full NBT JSON is available for reconstructing the stack. */
     public boolean hasNbtJson() {
         return !hasNbt || nbt != null;
     }

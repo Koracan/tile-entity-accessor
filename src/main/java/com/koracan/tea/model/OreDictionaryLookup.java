@@ -5,10 +5,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * Optional lookup into the live Forge OreDictionary. The pure-data model uses it for ore dictionary matching,
- * recipe ingredient display/planning and item queries without depending on Minecraft classes directly.
- */
 public interface OreDictionaryLookup {
 
     OreDictionaryLookup NONE = new OreDictionaryLookup() {
@@ -29,16 +25,12 @@ public interface OreDictionaryLookup {
         }
     };
 
-    /** Sorted unique ore dictionary names the exact item/meta belongs to; meta {@code -1} means any meta. */
     List<String> oreNames(String item, int meta);
 
-    /** Member prototypes (count 1) of an ore dictionary in registration order; wildcard meta is normalised to -1. */
     List<ItemStackData> ores(String oreName);
 
-    /** All currently registered ore dictionary names. */
     List<String> allOreNames();
 
-    /** Canonical ore dictionary name for a case-insensitive query, or null when no such ore exists. */
     default String canonicalOreName(String query) {
         if (query == null || query.isEmpty()) return null;
         List<String> all = allOreNames();
@@ -49,7 +41,6 @@ public interface OreDictionaryLookup {
         return null;
     }
 
-    /** True when the item/meta belongs to {@code oreName}; meta {@code -1} matches members of any meta. */
     default boolean matchesOre(String oreName, String item, int meta) {
         if (oreName == null || oreName.isEmpty() || item == null || item.isEmpty()) return false;
         List<ItemStackData> members = ores(oreName);
@@ -62,10 +53,6 @@ public interface OreDictionaryLookup {
         return false;
     }
 
-    /**
-     * Finds the unique ore dictionary name whose member list is exactly {@code members}, or null. Returns the
-     * lexicographically first candidate when several ore names share the same member list.
-     */
     default String findOreName(List<ItemStackData> members) {
         if (members == null || members.isEmpty()) return null;
         ItemStackData first = null;

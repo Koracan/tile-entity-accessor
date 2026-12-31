@@ -17,7 +17,6 @@ import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.Roles;
 import com.koracan.tea.model.SlotAccess;
 
-/** Immutable snapshot holder for a live {@link ContainerAccess}. Slots themselves are live views. */
 public final class McContainerAccess implements ContainerAccess {
 
     private final String handle;
@@ -115,12 +114,10 @@ public final class McContainerAccess implements ContainerAccess {
         return fluidPorts;
     }
 
-    /** Builds a generic plain container view (chest/container) over a live inventory. */
     public static ContainerAccess plain(String handle, String kind, String name, Pos pos, IInventory inv) {
         return plain(handle, kind, name, pos, inv, null);
     }
 
-    /** Builds a generic plain container view with optional fluid ports. */
     public static ContainerAccess plain(String handle, String kind, String name, Pos pos, IInventory inv,
         List<FluidPortAccess> fluidPorts) {
         List<SlotAccess> slots = new ArrayList<SlotAccess>();
@@ -143,7 +140,6 @@ public final class McContainerAccess implements ContainerAccess {
             fluidPorts);
     }
 
-    /** Builds a Storage Drawers view with one live slot per physical drawer. */
     public static ContainerAccess drawers(String handle, String kind, String name, Pos pos, IDrawerGroup group) {
         List<SlotAccess> slots = new ArrayList<SlotAccess>();
         if (group != null) {

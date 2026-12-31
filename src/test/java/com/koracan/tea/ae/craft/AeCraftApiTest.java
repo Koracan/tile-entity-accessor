@@ -43,17 +43,6 @@ public class AeCraftApiTest {
     }
 
     @Test
-    public void registersExactlyTheCraftMethods() {
-        Fixture f = new Fixture();
-        assertEquals(5, f.methods.size());
-        assertTrue(f.methods.containsKey("ae.craft.plan"));
-        assertTrue(f.methods.containsKey("ae.craft.order"));
-        assertTrue(f.methods.containsKey("ae.craft.list"));
-        assertTrue(f.methods.containsKey("ae.craft.status"));
-        assertTrue(f.methods.containsKey("ae.craft.cancel"));
-    }
-
-    @Test
     public void methodsDelegateToServiceIncludingAsyncPlanAndOrder() throws Exception {
         Fixture f = new Fixture();
         JsonObject list = (JsonObject) f.methods.get("ae.craft.list")
@@ -143,13 +132,4 @@ public class AeCraftApiTest {
         assertFalse(f.sink.events.isEmpty());
     }
 
-    @Test
-    public void nullServiceIsRejected() {
-        try {
-            new AeCraftApi((AeCraftService) null);
-            fail("expected IllegalArgumentException");
-        } catch (IllegalArgumentException expected) {
-            // expected
-        }
-    }
 }

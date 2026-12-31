@@ -1,13 +1,12 @@
 package com.koracan.tea.model;
 
-/** Lightweight header of a loaded container or machine. */
 public final class ContainerRef {
 
     public final String handle;
     public final String kind;
     public final String name;
     public final Pos pos;
-    /** Machine state if known (may be null in listings for performance). */
+
     public final MachineState machine;
 
     public ContainerRef(String handle, String kind, String name, Pos pos, MachineState machine) {

@@ -1,6 +1,5 @@
 package com.koracan.tea.model;
 
-/** A block position inside a dimension. */
 public final class Pos {
 
     public final int dim;

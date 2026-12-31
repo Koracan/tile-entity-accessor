@@ -1,6 +1,5 @@
 package com.koracan.tea.model;
 
-/** Canonical slot role names exposed to the AI. */
 public final class Roles {
 
     public static final String INPUT = "input";

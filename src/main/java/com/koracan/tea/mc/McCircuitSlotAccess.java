@@ -8,7 +8,6 @@ import com.koracan.tea.model.CircuitSlotAccess;
 import gregtech.api.util.GTUtility;
 import gregtech.common.items.ItemIntegratedCircuit;
 
-/** Live virtual configuration circuit slot backed by a GT machine/part inventory. Tick thread only. */
 final class McCircuitSlotAccess implements CircuitSlotAccess {
 
     private final IInventory inventory;

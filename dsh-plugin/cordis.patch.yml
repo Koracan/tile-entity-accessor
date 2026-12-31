@@ -2,7 +2,7 @@
 #
 # Inserts the tea host plugin. It provides the `tea` service; the
 # mc_send_message tool is registered separately by the agent preset through
-# `@local/dsh-tea/tools` (see README.md).
+# `@local/dsh-tea/tools`.
 #
 # Fill in `bind` with the shared QQ session to inject Minecraft messages into:
 #   bind: 'group:<targetId>'   or   bind: 'c2c:<targetId>'

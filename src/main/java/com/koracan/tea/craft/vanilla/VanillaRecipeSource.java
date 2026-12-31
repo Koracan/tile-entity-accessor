@@ -27,11 +27,6 @@ import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 
-/**
- * Recipe catalog built from vanilla/Forge crafted recipes in {@link CraftingManager}. Ore dictionary alternatives
- * are expanded into explicit item pattern options; custom IRecipe implementations that cannot be introspected are
- * skipped. Construct once after recipes are registered.
- */
 public final class VanillaRecipeSource implements RecipeCatalog {
 
     private final RecipeIndex index;
@@ -90,7 +85,6 @@ public final class VanillaRecipeSource implements RecipeCatalog {
             0);
     }
 
-    /** Returns true when every input cell could be converted; fills inputs and container-return byproducts. */
     private static boolean extractInputs(IRecipe recipe, List<Ingredient> inputs, List<ItemStackData> byproducts,
         ItemLookup lookup) {
         if (recipe instanceof ShapedOreRecipe) {
@@ -125,11 +119,10 @@ public final class VanillaRecipeSource implements RecipeCatalog {
             }
             return true;
         }
-        // Unknown IRecipe implementation: skip cleanly.
+
         return false;
     }
 
-    /** Adds one ingredient slot occurrence; null cells mean an empty shaped grid cell and are ignored. */
     private static boolean addCell(Object cell, List<Ingredient> inputs, List<ItemStackData> byproducts,
         ItemLookup lookup) {
         if (cell == null) return true;
@@ -213,7 +206,6 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         return false;
     }
 
-    /** Flattens every item stack in a recipe cell without filtering or converting to recipe options. */
     private static boolean collectAllStacks(Object value, List<ItemStackData> out) {
         if (value == null) return true;
         if (value instanceof ItemStack) {
@@ -251,15 +243,10 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         return false;
     }
 
-    /** True for durable tools and container items; used to filter unsafe alternatives in choice lists. */
     static boolean isToolOrContainerItem(ItemStack stack) {
         return isToolItem(stack) || containerReturn(stack) != null;
     }
 
-    /**
-     * True for durable tools, including modded tools that report themselves through the container-item hook (GT
-     * tools return a damaged copy of the same item/meta). Throws are treated conservatively as tools.
-     */
     static boolean isToolItem(ItemStack stack) {
         if (stack == null) return false;
         Item item = stack.getItem();
@@ -277,10 +264,6 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         }
     }
 
-    /**
-     * Returns the guaranteed container item a non-tool ingredient gives back after crafting, or null when the stack
-     * is not a simple container item.
-     */
     static ItemStack containerReturn(ItemStack stack) {
         if (stack == null) return null;
         Item item = stack.getItem();
@@ -296,10 +279,6 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         }
     }
 
-    /**
-     * Collects usable consumable stacks from a recipe cell. When {@code rejectUnsafe} is true a tool/container stack
-     * fails the cell; otherwise such alternatives are filtered out and remaining safe alternatives are kept.
-     */
     static boolean collectRawOptions(Object value, List<ItemStack> out, boolean rejectUnsafe) {
         if (value == null) return true;
         if (value instanceof ItemStack) {

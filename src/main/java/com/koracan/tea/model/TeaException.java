@@ -1,6 +1,5 @@
 package com.koracan.tea.model;
 
-/** Exception carrying a JSON-RPC application error code. */
 public class TeaException extends RuntimeException {
 
     public final int code;

@@ -1,6 +1,5 @@
 package com.koracan.tea.ae.patterns;
 
-/** Snapshot of one pattern slot inside a provider's pattern inventory. */
 public final class PatternSlotSnapshot {
 
     public final int slot;

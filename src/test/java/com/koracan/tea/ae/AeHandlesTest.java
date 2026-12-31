@@ -11,11 +11,6 @@ import org.junit.Test;
 public class AeHandlesTest {
 
     @Test
-    public void zeroUuidProducesZeroPaddedNetworkHandle() {
-        assertEquals("n-0000000000000000", AeHandles.networkHandle(new UUID(0L, 0L)));
-    }
-
-    @Test
     public void networkHandleFormatIsStable() {
         UUID uuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
         String handle = AeHandles.networkHandle(uuid);

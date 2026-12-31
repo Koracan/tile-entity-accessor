@@ -35,11 +35,6 @@ import appeng.api.parts.IPartHost;
 import appeng.api.util.DimensionalCoord;
 import appeng.api.util.IReadOnlyCollection;
 
-/**
- * Cached discovery of AE grids and nodes across all loaded worlds. Grids are deduplicated by grid UUID; nodes are
- * indexed by their stable {@code p-<16hex>} handle derived from (dim,x,y,z,side). Discovery is refreshed explicitly
- * (ae.list), on TTL expiry, or once when a requested handle/position is unknown. All access is tick-thread only.
- */
 public final class AeNetworkIndex {
 
     private static final long CACHE_TTL_MS = 1000L;
@@ -86,7 +81,6 @@ public final class AeNetworkIndex {
         }
     }
 
-    /** Refreshes discovery and returns all grids deterministically ordered by handle. */
     public List<GridEntry> listGrids() {
         refresh();
         List<GridEntry> entries = new ArrayList<GridEntry>(gridsByHandle.values());
@@ -115,7 +109,6 @@ public final class AeNetworkIndex {
         return entry.grid;
     }
 
-    /** Live node list of one grid, deterministically ordered and defensively guarded per node. */
     public List<AeNodeRef> nodes(IGrid grid) {
         if (grid == null) return Collections.emptyList();
         List<AeNodeRef> result = new ArrayList<AeNodeRef>();
@@ -165,7 +158,6 @@ public final class AeNetworkIndex {
         return ref;
     }
 
-    /** Returns the node at the position (optionally filtered by side ordinal), or null when absent. */
     public AeNodeRef nodeAt(int dim, int x, int y, int z, Integer side) {
         PosKey posKey = new PosKey(dim, x, y, z);
         if (side != null) {
@@ -186,7 +178,6 @@ public final class AeNetworkIndex {
         return refs.get(0);
     }
 
-    /** All nodes at a block position, optionally filtered by side ordinal, deterministically ordered. */
     public List<AeNodeRef> nodesAt(int dim, int x, int y, int z, Integer side) {
         PosKey posKey = new PosKey(dim, x, y, z);
         List<AeNodeRef> refs = isCacheFresh() ? nodesByPos.get(posKey) : null;
@@ -204,10 +195,6 @@ public final class AeNetworkIndex {
         Collections.sort(result, NODE_ORDER);
         return result;
     }
-
-    // ---------------------------------------------------------------------
-    // Discovery / node description
-    // ---------------------------------------------------------------------
 
     private void refresh() {
         Map<UUID, IGrid> found = discoverGrids();

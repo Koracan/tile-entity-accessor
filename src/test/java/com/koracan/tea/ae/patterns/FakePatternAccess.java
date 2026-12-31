@@ -61,25 +61,11 @@ public final class FakePatternAccess implements AePatternAccess {
         }
     }
 
-    public static final class SetSlotCall {
-
-        public final String node;
-        public final int slot;
-        public final PatternItemToken item;
-
-        SetSlotCall(String node, int slot, PatternItemToken item) {
-            this.node = node;
-            this.slot = slot;
-            this.item = item;
-        }
-    }
-
     private final Map<String, ProviderState> providers = new LinkedHashMap<String, ProviderState>();
     private final Map<String, String> nodeNetworks = new LinkedHashMap<String, String>();
     private final Set<String> nonProviderNodes = new LinkedHashSet<String>();
     private final Set<String> networks = new LinkedHashSet<String>();
 
-    public int encodeCalls;
     public PatternSpecData lastSpec;
     public RuntimeException encodeFailure;
     public PatternViewData nextEncodedView;
@@ -88,29 +74,20 @@ public final class FakePatternAccess implements AePatternAccess {
     public int blanks;
     public boolean blankConsumeFails;
     public boolean restoreBlankResult = true;
-    public int blankConsumeAttempts;
-    public int blankConsumes;
-    public int blankRestores;
 
     public boolean networkCanAcceptResult = true;
     public boolean networkAcceptResult = true;
-    public int networkCanAcceptCalls;
-    public int networkAcceptCalls;
     public final List<PatternItemToken> networkAccepted = new ArrayList<PatternItemToken>();
 
     public boolean worldCanAcceptResult = true;
     public boolean worldAcceptResult = true;
     public RuntimeException worldCanAcceptFailure;
     public RuntimeException worldAcceptFailure;
-    public int worldCanAcceptCalls;
-    public int worldAcceptCalls;
     public final List<PatternItemToken> worldAccepted = new ArrayList<PatternItemToken>();
     public SlotSelector lastWorldSelector;
 
     public boolean recognitionFails;
     public boolean clearVerificationFails;
-    public int setSlotCalls;
-    public final List<SetSlotCall> setSlotHistory = new ArrayList<SetSlotCall>();
 
     public void addNetwork(String handle) {
         networks.add(handle);
@@ -231,7 +208,6 @@ public final class FakePatternAccess implements AePatternAccess {
 
     @Override
     public PatternItemToken encodePattern(String providerNode, PatternSpecData spec) {
-        encodeCalls++;
         lastSpec = spec;
         resolveState(providerNode);
         if (encodeFailure != null) throw encodeFailure;
@@ -256,18 +232,15 @@ public final class FakePatternAccess implements AePatternAccess {
     @Override
     public boolean consumeBlankPattern(String networkHandle) {
         requireNetwork(networkHandle);
-        blankConsumeAttempts++;
         if (blankConsumeFails) return false;
         if (blanks <= 0) return false;
         blanks--;
-        blankConsumes++;
         return true;
     }
 
     @Override
     public boolean restoreBlankPattern(String networkHandle) {
         requireNetwork(networkHandle);
-        blankRestores++;
         if (restoreBlankResult) blanks++;
         return restoreBlankResult;
     }
@@ -275,14 +248,12 @@ public final class FakePatternAccess implements AePatternAccess {
     @Override
     public boolean networkCanAccept(String networkHandle, PatternItemToken item) {
         requireNetwork(networkHandle);
-        networkCanAcceptCalls++;
         return networkCanAcceptResult;
     }
 
     @Override
     public boolean networkAccept(String networkHandle, PatternItemToken item) {
         requireNetwork(networkHandle);
-        networkAcceptCalls++;
         if (!networkAcceptResult) return false;
         networkAccepted.add(item);
         return true;
@@ -300,8 +271,6 @@ public final class FakePatternAccess implements AePatternAccess {
         if (slot < 0 || slot >= state.slots.size()) {
             throw new TeaException(ErrorCodes.BAD_STATE, "Pattern slot out of range: " + slot);
         }
-        setSlotCalls++;
-        setSlotHistory.add(new SetSlotCall(providerNode, slot, item));
         SlotState slotState = state.slots.get(slot);
         if (item == null) {
             slotState.item = null;
@@ -335,7 +304,6 @@ public final class FakePatternAccess implements AePatternAccess {
 
     @Override
     public boolean worldCanAccept(SlotSelector selector, PatternItemToken item) {
-        worldCanAcceptCalls++;
         lastWorldSelector = selector;
         if (worldCanAcceptFailure != null) throw worldCanAcceptFailure;
         return worldCanAcceptResult;
@@ -343,7 +311,6 @@ public final class FakePatternAccess implements AePatternAccess {
 
     @Override
     public boolean worldAccept(SlotSelector selector, PatternItemToken item) {
-        worldAcceptCalls++;
         lastWorldSelector = selector;
         if (worldAcceptFailure != null) throw worldAcceptFailure;
         if (!worldAcceptResult) return false;

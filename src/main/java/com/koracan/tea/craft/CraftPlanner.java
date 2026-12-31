@@ -12,12 +12,6 @@ import java.util.Set;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
-/**
- * Pure recursive crafting planner. Consumes a working copy of the given stock snapshot and returns ordered steps
- * (dependencies first) or aggregated missing leaf items. Recipes are taken only from the supplied catalog (the
- * curated favorite pool) in its order; the first recipe that fully plans wins. Cycles are rejected through an active
- * item stack and work is bounded by step, depth and attempt budgets.
- */
 public final class CraftPlanner {
 
     public static final int DEFAULT_MAX_STEPS = 500;
@@ -218,7 +212,6 @@ public final class CraftPlanner {
             return CandidateResult.fail(m);
         }
 
-        // Credit all outputs (including byproducts) to the trial stock, then consume what this need requires.
         for (ItemStackData produced : stepAllProduces) trialRef.s.stock.add(produced);
         List<ItemStackData> finalTaken = trialRef.s.stock.takeDetailed(pattern, need, lookup);
         if (sum(finalTaken) < need) return CandidateResult.fail(singleMissing(pattern, need));
@@ -256,7 +249,6 @@ public final class CraftPlanner {
         int need = amount;
         List<ItemStackData> consumed = new ArrayList<ItemStackData>();
 
-        // Consume existing stock across all options in option order first.
         for (ItemPattern option : ingredient.options) {
             if (need <= 0) break;
             List<ItemStackData> taken = ref.s.stock.takeDetailed(option, need, lookup);
@@ -420,7 +412,6 @@ public final class CraftPlanner {
             this.catalog = catalog;
         }
 
-        /** Memoized catalog lookup per pattern within one plan call. */
         List<RecipeDef> recipesFor(ItemPattern pattern) {
             if (pattern.isOre()) return Collections.emptyList();
             String key = pattern.key();
@@ -435,7 +426,6 @@ public final class CraftPlanner {
         }
     }
 
-    /** Shared backtracking budget across all trial branches of one plan call. */
     private static final class AttemptBudget {
 
         int remaining;

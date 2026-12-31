@@ -1,6 +1,5 @@
 package com.koracan.tea.ae.craft;
 
-/** Lifecycle state of a crafting job tracked by the craft service. */
 public enum CraftJobState {
 
     RUNNING("running"),
@@ -8,7 +7,6 @@ public enum CraftJobState {
     CANCELLED("cancelled"),
     FAILED("failed");
 
-    /** Wire name used in job views and {@code ae.craft.state} events. */
     public final String wire;
 
     CraftJobState(String wire) {

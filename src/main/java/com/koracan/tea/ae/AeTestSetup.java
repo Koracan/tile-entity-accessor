@@ -31,29 +31,8 @@ import appeng.tile.crafting.TileMolecularAssembler;
 import appeng.tile.misc.TileInterface;
 import appeng.tile.storage.TileDrive;
 
-/**
- * Best-effort programmatic construction of a powered AE2 test network for v1/v2 end-to-end tests.
- * <p>
- * Layout relative to the anchor {@code (x, y, z)}:
- * <ul>
- * <li>{@code (x, y, z)} - ME Controller</li>
- * <li>{@code (x + 1, y, z)} - Creative Energy Cell</li>
- * <li>{@code (x - 1, y, z)} - ME Drive containing a 1k ME storage cell in slot 0</li>
- * <li>{@code (x + 1, y + 1, z)} - 1k Crafting Storage block (single-block crafting CPU)</li>
- * <li>{@code (x - 1, y + 1, z)} - ME Interface block (pattern provider), also adjacent to the cable bus</li>
- * <li>{@code (x - 1, y + 2, z)} - Molecular Assembler, adjacent to the interface</li>
- * <li>{@code (x, y + 1, z)} - Cable Bus block holding a Storage Bus on its UP face</li>
- * <li>{@code (x, y + 2, z)} - Chest with 16 coal (slot 0) and 64 blank patterns (slot 1), adjacent to the Storage
- * Bus</li>
- * <li>{@code (x, y + 1, z + 1)} - left empty for e2e: tank slot on the SOUTH face of the cable bus</li>
- * </ul>
- * Requires y in [1, 252] so all offsets stay inside the build height. AE tiles run {@code onReady()} on the following
- * server tick, so the grid, CPU cluster and pattern provider settle one tick after
- * {@link #setup(World, int, int, int)}.
- */
 public final class AeTestSetup {
 
-    /** Anchor offsets for the blocks placed by {@link #setup(World, int, int, int)}. */
     public static final int CONTROLLER_DX = 0, CONTROLLER_DY = 0, CONTROLLER_DZ = 0;
     public static final int ENERGY_DX = 1, ENERGY_DY = 0, ENERGY_DZ = 0;
     public static final int DRIVE_DX = -1, DRIVE_DY = 0, DRIVE_DZ = 0;
@@ -67,10 +46,8 @@ public final class AeTestSetup {
     public static final int COAL_COUNT = 16;
     public static final int BLANK_PATTERN_COUNT = 64;
 
-    /** Part names accepted by {@link #addPart(World, int, int, int, ForgeDirection, String)}. */
     public static final String PART_TYPES_USAGE = "storage_bus|fluid_storage_bus|import_bus|export_bus|interface|level_emitter|advanced_level_emitter";
 
-    /** Fluid cell tiers accepted by {@link #addFluidStorageCell(World, int, int, int, String)}. */
     public static final String FLUID_CELL_TIERS = "1k|4k|16k|64k|256k|1024k|4096k|16384k";
 
     private static final String AE2FC_HOLDER_CLASS = "com.glodblock.github.loader.ItemAndBlockHolder";
@@ -81,7 +58,6 @@ public final class AeTestSetup {
 
     private AeTestSetup() {}
 
-    /** Builds the AE2 test network anchored at {@code (x, y, z)} and logs every placed coordinate. */
     public static void setup(World world, int x, int y, int z) {
         if (world == null) {
             TeaMod.LOG.warn("AeTestSetup.setup: world is null");
@@ -359,7 +335,6 @@ public final class AeTestSetup {
         }
     }
 
-    /** Adds AE2 blank patterns to chest slot 1 so the storage bus exposes them to the network. */
     private static boolean insertBlankPatterns(World world, int x, int y, int z) {
         try {
             TileEntity te = world.getTileEntity(x, y, z);
@@ -532,11 +507,6 @@ public final class AeTestSetup {
         }
     }
 
-    /**
-     * Adds (or idempotently keeps, or cleanly replaces) an AE2 part on the cable bus at {@code (x, y, z)} on the given
-     * face. Returns a human-readable result description; throws IllegalArgumentException/IllegalStateException on
-     * invalid targets.
-     */
     public static String addPart(World world, int x, int y, int z, ForgeDirection side, String partType) {
         if (world == null || world.isRemote) {
             throw new IllegalArgumentException("addpart must run on a server world");

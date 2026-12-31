@@ -42,11 +42,6 @@ import appeng.api.util.DimensionalCoord;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.tile.crafting.TileCraftingTile;
 
-/**
- * AE2 adapter for crafting: starts tick-scheduled CraftingJobV2 simulations, submits jobs through a non-null
- * {@link ICraftingRequester} that returns crafted outputs as leftovers to the outer network handler, and derives
- * CPU handles.
- */
 public final class Ae2CraftAccess implements AeCraftAccess {
 
     private static final ThrottledLog CRAFT_WARN = new ThrottledLog();
@@ -173,10 +168,6 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         return out;
     }
 
-    // ---------------------------------------------------------------------
-    // Simulation classification / plan
-    // ---------------------------------------------------------------------
-
     @SuppressWarnings("rawtypes")
     private static CraftPlanResult classify(ICraftingJob job, ItemLookup lookup) {
         if (job == null) return CraftPlanResult.failure(null, "crafting calculation produced no job");
@@ -275,10 +266,6 @@ public final class Ae2CraftAccess implements AeCraftAccess {
             return a.display.compareTo(b.display);
         }
     };
-
-    // ---------------------------------------------------------------------
-    // Grid / CPU helpers
-    // ---------------------------------------------------------------------
 
     private static World worldOf(IGrid grid) {
         try {
@@ -499,10 +486,6 @@ public final class Ae2CraftAccess implements AeCraftAccess {
             .getName() : message;
     }
 
-    // ---------------------------------------------------------------------
-    // Requester / link handle
-    // ---------------------------------------------------------------------
-
     private static final class CraftingRequester implements ICraftingRequester {
 
         private final IGridNode actionableNode;
@@ -535,7 +518,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
 
         @Override
         public void securityBreak() {
-            // System action requester: no security state to break.
+
         }
 
         @Override

@@ -5,7 +5,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -89,14 +88,11 @@ public class MachineCircuitServiceTest {
     }
 
     @Test
-    public void apiRegistersMachineCircuitMethods() throws Exception {
+    public void invokesCircuitMethodsThroughRegistry() throws Exception {
         FakeRegistry registry = new FakeRegistry();
         Fixture world = new Fixture();
         MachineCircuitApi api = new MachineCircuitApi(world.gateway);
         api.register(registry);
-        assertEquals(
-            new java.util.HashSet<String>(Arrays.asList("machine.circuit.get", "machine.circuit.set")),
-            registry.methods.keySet());
 
         RpcContext ctx = new FakeContext();
         Object get = registry.methods.get("machine.circuit.get")

@@ -9,10 +9,6 @@ import com.koracan.tea.TeaMod;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Pos;
 
-/**
- * Default drop sink used only for the final delivery fallback: spawns EntityItems at the destination position.
- * Must run on the server tick thread.
- */
 public final class WorldItemDropSink implements ItemDropSink {
 
     @Override

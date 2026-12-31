@@ -2,7 +2,6 @@ package com.koracan.tea.ae;
 
 import java.util.List;
 
-/** Access seam for AE topology reads, fakeable in unit tests. Unknown handles throw TeaException. */
 public interface AeNetworkReadAccess {
 
     List<AeNetworkSummary> listNetworks();

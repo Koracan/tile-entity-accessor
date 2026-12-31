@@ -7,10 +7,8 @@ import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawer;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.SlotAccess;
 
-/** Live slot view backed by a Storage Drawers drawer. Only valid on the server tick thread. */
 public final class DrawerSlotAccess implements SlotAccess {
 
-    /** An ordinary 64-stack item, used to probe a drawer's base capacity while it is empty. */
     private static final ItemStack CAPACITY_PROBE = new ItemStack(new Item(), 1, 0);
 
     private final IDrawer drawer;

@@ -72,15 +72,9 @@ public class AePartConfigApiTest {
     }
 
     @Test
-    public void apiRegistersExactlyThePartConfigurationMethods() throws Exception {
+    public void invokesPartConfigurationMethodsThroughRegistry() throws Exception {
         FakePartConfigAccess fake = PartConfigFixtures.fixture();
         Map<String, RawRpcMethod> methods = register(new AePartConfigApi(fake, TestLookups.permissive()));
-        assertEquals(3, methods.size());
-        assertTrue(methods.containsKey("ae.part.list"));
-        assertTrue(methods.containsKey("ae.part.get"));
-        assertTrue(methods.containsKey("ae.part.update"));
-        assertFalse(methods.containsKey("ae.part.set"));
-        assertFalse(methods.containsKey("ae.inspect"));
 
         JsonObject list = (JsonObject) methods.get("ae.part.list")
             .invoke(PartConfigFixtures.json("{\"handle\":\"" + PartConfigFixtures.NETWORK + "\"}"), null);

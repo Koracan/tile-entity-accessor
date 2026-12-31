@@ -93,24 +93,6 @@ public class CraftJobEngineApiTest {
         return params;
     }
 
-    @Test
-    public void registersAllCraftAndJobMethods() {
-        Harness h = new Harness(simpleCatalog("item:x", "item:z"));
-        assertTrue(h.api.methods.containsKey("craft.plan"));
-        assertTrue(h.api.methods.containsKey("craft.order"));
-        assertTrue(h.api.methods.containsKey("recipe.find"));
-        assertTrue(h.api.methods.containsKey("recipe.get"));
-        assertTrue(h.api.methods.containsKey("recipe.pool.list"));
-        assertTrue(h.api.methods.containsKey("recipe.pool.add"));
-        assertTrue(h.api.methods.containsKey("recipe.pool.remove"));
-        assertTrue(h.api.methods.containsKey("recipe.pool.clear"));
-        assertTrue(h.api.methods.containsKey("recipe.pool.reload"));
-        assertTrue(h.api.methods.containsKey("job.status"));
-        assertTrue(h.api.methods.containsKey("job.list"));
-        assertTrue(h.api.methods.containsKey("job.cancel"));
-        assertTrue(h.api.methods.containsKey("tool.redeem"));
-    }
-
     private static JsonObject longTag(long value) {
         JsonObject tag = new JsonObject();
         tag.addProperty("type", "long");

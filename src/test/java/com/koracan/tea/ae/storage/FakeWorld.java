@@ -18,7 +18,6 @@ final class FakeWorld implements WorldGateway {
     final Map<String, ContainerAccess> containers = new LinkedHashMap<String, ContainerAccess>();
     final List<ContainerRef> refs = new ArrayList<ContainerRef>();
     final java.util.Set<String> notLoaded = new java.util.HashSet<String>();
-    int openCalls;
 
     FakeWorld add(ContainerAccess container) {
         containers.put(container.handle(), container);
@@ -49,7 +48,6 @@ final class FakeWorld implements WorldGateway {
 
     @Override
     public ContainerAccess open(String handle) throws TeaException {
-        openCalls++;
         if (notLoaded.contains(handle)) {
             throw new TeaException(ErrorCodes.NOT_LOADED, "container not loaded: " + handle);
         }

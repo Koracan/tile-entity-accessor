@@ -3,19 +3,14 @@ package com.koracan.tea.craft;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
-/**
- * Recipe ingredient option matcher: either an exact item identity (registry name plus meta, where meta {@code -1}
- * matches any meta) or an ore dictionary name.
- */
 public final class ItemPattern {
 
-    /** Wildcard meta value. */
     public static final int WILDCARD_META = -1;
 
     public final String item;
-    /** Expected meta, or {@link #WILDCARD_META} to match any meta. */
+
     public final int meta;
-    /** Ore dictionary name, or null for an exact item pattern. */
+
     public final String ore;
 
     public ItemPattern(String item, int meta) {
@@ -36,7 +31,6 @@ public final class ItemPattern {
         return new ItemPattern(item, meta);
     }
 
-    /** Creates an ore dictionary ingredient pattern. */
     public static ItemPattern ore(String oreName) {
         return new ItemPattern(oreName);
     }
