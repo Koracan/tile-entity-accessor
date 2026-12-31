@@ -146,7 +146,7 @@ public final class Ae2NetworkReadAccess implements AeNetworkReadAccess {
                         try {
                             if (cpu.isBusy()) busyCpus++;
                         } catch (RuntimeException e) {
-                            // ignore CPU state failures
+                            TeaMod.LOG.debug("ae.list: failed to read crafting CPU state of " + entry.handle, e);
                         }
                     }
                 }
@@ -188,7 +188,7 @@ public final class Ae2NetworkReadAccess implements AeNetworkReadAccess {
                         }
                         links.add(new AeTopologyLink(target.handle, target.pos, target.side, channels));
                     } catch (RuntimeException e) {
-                        // skip a broken connection
+                        TeaMod.LOG.debug("ae.network.get: failed to inspect AE connection of " + ref.handle, e);
                     }
                 }
             }
@@ -204,7 +204,7 @@ public final class Ae2NetworkReadAccess implements AeNetworkReadAccess {
                     }
                 }
             } catch (RuntimeException e) {
-                // flags stay empty
+                TeaMod.LOG.debug("ae.network.get: failed to read grid flags of " + ref.handle, e);
             }
         }
         boolean active = false;
@@ -239,7 +239,7 @@ public final class Ae2NetworkReadAccess implements AeNetworkReadAccess {
                 java.util.UUID id = grid.getId();
                 if (id != null) return AeHandles.networkHandle(id);
             } catch (RuntimeException e) {
-                // fall through
+                TeaMod.LOG.debug("ae.network.get: failed to read AE grid id", e);
             }
         }
         return fallback == null ? "" : fallback;
@@ -267,7 +267,7 @@ public final class Ae2NetworkReadAccess implements AeNetworkReadAccess {
                 try {
                     if (((IAEStack<?>) obj).getStackSize() > 0) count++;
                 } catch (RuntimeException e) {
-                    // skip broken entry
+                    TeaMod.LOG.debug("ae.list: failed to read stored AE stack size", e);
                 }
             }
             return count;

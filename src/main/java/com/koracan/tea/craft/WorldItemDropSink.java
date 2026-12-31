@@ -5,6 +5,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.WorldServer;
 
+import com.koracan.tea.TeaMod;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Pos;
 
@@ -26,7 +27,9 @@ public final class WorldItemDropSink implements ItemDropSink {
         int max = 64;
         try {
             max = Math.max(1, base.getMaxStackSize());
-        } catch (Throwable ignored) {}
+        } catch (Throwable e) {
+            TeaMod.LOG.debug("item drop: failed to read item max stack size", e);
+        }
         int remaining = stack.count;
         while (remaining > 0) {
             int chunk = Math.min(remaining, max);

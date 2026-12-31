@@ -724,7 +724,9 @@ public class ChatServiceTest {
         final List<Runnable> tickTasks = new ArrayList<>();
 
         @Override
-        public void submit(Runnable task) {}
+        public boolean submit(Runnable task) {
+            return true;
+        }
 
         @Override
         public void addTickTask(Runnable task) {

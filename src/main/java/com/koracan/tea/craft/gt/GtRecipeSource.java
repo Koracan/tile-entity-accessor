@@ -14,6 +14,8 @@ import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.oredict.OreDictionary;
 
+import com.koracan.tea.TeaMod;
+import com.koracan.tea.ThrottledLog;
 import com.koracan.tea.craft.Ingredient;
 import com.koracan.tea.craft.ItemPattern;
 import com.koracan.tea.craft.McItemCodec;
@@ -39,6 +41,7 @@ import gregtech.api.util.GTUtility;
 public final class GtRecipeSource implements RecipeCatalog {
 
     private static final java.util.concurrent.ConcurrentHashMap<String, String> FLUID_DISPLAY_CACHE = new java.util.concurrent.ConcurrentHashMap<String, String>();
+    private static final ThrottledLog GT_API_WARN = new ThrottledLog();
 
     /** Supplies recipe map ids; called on the thread using the catalog. */
     public interface MapIdSupplier {
@@ -87,10 +90,13 @@ public final class GtRecipeSource implements RecipeCatalog {
         try {
             RecipeMap<?> map = RecipeMap.ALL_RECIPE_MAPS.get(id);
             if (map != null) return map;
-        } catch (Throwable ignored) {}
+        } catch (Throwable e) {
+            GT_API_WARN.warn("GT recipe: failed to look up recipe map " + id, e);
+        }
         try {
             return RecipeMap.getFromOldIdentifier(id);
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
+            GT_API_WARN.warn("GT recipe: failed to look up old recipe map identifier " + id, e);
             return null;
         }
     }
@@ -306,7 +312,8 @@ public final class GtRecipeSource implements RecipeCatalog {
             String name = OreDictionary.getOreName(id);
             if (name == null || name.isEmpty() || "Unknown".equals(name)) return null;
             return name;
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (RuntimeException | LinkageError e) {
+            GT_API_WARN.warn("GT recipe: failed to resolve ore dictionary name", e);
             return null;
         }
     }
@@ -345,8 +352,8 @@ public final class GtRecipeSource implements RecipeCatalog {
         try {
             String localized = stack.getLocalizedName();
             if (localized != null) display = localized;
-        } catch (RuntimeException | LinkageError ignored) {
-            // display is optional
+        } catch (RuntimeException | LinkageError e) {
+            TeaMod.LOG.debug("GT recipe: failed to read localized fluid name of " + name, e);
         }
         FLUID_DISPLAY_CACHE.putIfAbsent(name, display);
         return new FluidStackData(name, stack.amount, display);

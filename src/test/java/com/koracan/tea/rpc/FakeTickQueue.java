@@ -2,26 +2,38 @@ package com.koracan.tea.rpc;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Manual tick queue for unit tests: submitted work only runs when runTick() is called explicitly. */
 final class FakeTickQueue implements TickQueue {
 
-    private final Queue<Runnable> pending = new ConcurrentLinkedQueue<>();
+    private final ArrayBlockingQueue<Runnable> pending;
     private final List<Runnable> tickTasks = new CopyOnWriteArrayList<>();
     private final Object monitor = new Object();
 
+    FakeTickQueue() {
+        this(ServerTickQueue.DEFAULT_CAPACITY);
+    }
+
+    FakeTickQueue(int capacity) {
+        if (capacity <= 0) {
+            throw new IllegalArgumentException("capacity must be positive");
+        }
+        this.pending = new ArrayBlockingQueue<>(capacity);
+    }
+
     @Override
-    public void submit(Runnable task) {
+    public boolean submit(Runnable task) {
         if (task == null) {
             throw new NullPointerException("task");
         }
-        pending.add(task);
+        if (!pending.offer(task)) {
+            return false;
+        }
         synchronized (monitor) {
             monitor.notifyAll();
         }
+        return true;
     }
 
     @Override

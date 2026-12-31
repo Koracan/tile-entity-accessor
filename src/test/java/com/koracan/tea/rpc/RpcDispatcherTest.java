@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -52,6 +53,11 @@ public class RpcDispatcherTest {
         sent = Collections.synchronizedList(new ArrayList<String>());
         connection = new RpcConnection("c1", queue, sent::add);
         dispatcher.registerConnection(connection);
+    }
+
+    @After
+    public void tearDown() {
+        dispatcher.close();
     }
 
     private JsonObject parse(String json) {
@@ -457,6 +463,7 @@ public class RpcDispatcherTest {
         request("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"unknown\",\"params\":{\"b\":2}}");
         request("not json");
         request("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"audit.test\"}");
+        dispatcher.flush();
 
         List<String> lines = Files.readAllLines(auditFile, StandardCharsets.UTF_8);
         assertEquals(4, lines.size());
@@ -535,5 +542,52 @@ public class RpcDispatcherTest {
         assertEquals(1, sent.size());
         JsonElement response = parse(sent.get(0));
         assertTrue(response.isJsonObject());
+    }
+
+    @Test
+    public void rejectedSubmissionReturnsServerBusyForRequestsAndAuditsNotifications() throws Exception {
+        FakeTickQueue limited = new FakeTickQueue(1);
+        Path busyAudit = tempFolder.getRoot()
+            .toPath()
+            .resolve("busy")
+            .resolve("tea-audit.log");
+        RpcDispatcher busy = new RpcDispatcher(limited, busyAudit, () -> true, ProtocolContract.permissive());
+        List<String> frames = Collections.synchronizedList(new ArrayList<String>());
+        RpcConnection local = new RpcConnection("c9", limited, frames::add);
+        try {
+            busy.register("ping", (params, ctx) -> "pong");
+            assertTrue(limited.submit(() -> {}));
+            busy.handleFrame(local, "{\"jsonrpc\":\"2.0\",\"id\":77,\"method\":\"ping\"}");
+            assertEquals(1, frames.size());
+            JsonObject response = parse(frames.get(0));
+            assertEquals(
+                77,
+                response.get("id")
+                    .getAsInt());
+            JsonObject error = errorOf(response);
+            assertEquals(
+                ErrorCodes.BAD_STATE,
+                error.get("code")
+                    .getAsInt());
+            assertEquals(
+                "Server busy",
+                error.get("message")
+                    .getAsString());
+
+            frames.clear();
+            busy.handleFrame(local, "{\"jsonrpc\":\"2.0\",\"method\":\"ping\"}");
+            assertTrue(frames.isEmpty());
+            busy.flush();
+            List<String> lines = Files.readAllLines(busyAudit, StandardCharsets.UTF_8);
+            assertEquals(2, lines.size());
+            assertTrue(
+                lines.get(0)
+                    .contains(" | c9 | ping | {} | error -32003 Server busy"));
+            assertTrue(
+                lines.get(1)
+                    .contains(" | c9 | ping | {} | error -32003 Server busy"));
+        } finally {
+            busy.close();
+        }
     }
 }

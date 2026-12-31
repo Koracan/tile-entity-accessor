@@ -67,6 +67,14 @@ public class RpcDispatcher implements ApiRegistry {
         this.contract = contract;
     }
 
+    public void flush() {
+        audit.flush();
+    }
+
+    public void close() {
+        audit.close();
+    }
+
     @Override
     public void register(String method, RawRpcMethod implementation) {
         if (method == null || method.isEmpty()) {
@@ -120,8 +128,8 @@ public class RpcDispatcher implements ApiRegistry {
                 audit
                     .log(connection.connectionId(), "-", "-", "error " + ErrorCodes.INTERNAL_ERROR + " Internal error");
                 connection.send(buildErrorResponse(null, ErrorCodes.INTERNAL_ERROR, "Internal error", null));
-            } catch (Throwable ignored) {
-                // Never propagate dispatcher failures into the network thread.
+            } catch (Throwable sendFailure) {
+                LOG.debug("Failed to send TEA internal error response", sendFailure);
             }
         }
     }
@@ -229,8 +237,16 @@ public class RpcDispatcher implements ApiRegistry {
 
         final JsonElement requestId = responseId;
         final boolean expectResponse = hasId;
-        tickQueue
+        boolean accepted = tickQueue
             .submit(() -> executeRequest(connection, methodName, method, params, requestId, expectResponse, summary));
+        if (!accepted) {
+            String connId = connection.connectionId();
+            audit.log(connId, methodName, summary, "error " + ErrorCodes.BAD_STATE + " Server busy");
+            if (expectResponse) {
+                connection.send(buildErrorResponse(requestId, ErrorCodes.BAD_STATE, "Server busy", null));
+            }
+            LOG.debug("TEA request queue full; rejected {} on connection {}", methodName, connId);
+        }
     }
 
     private String unknownParameters(String methodName, JsonObject params) {

@@ -140,7 +140,9 @@ public final class Ae2PatternAccess implements AePatternAccess {
             int logical = inventorySize;
             try {
                 logical = host.numSlots();
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException e) {
+                TeaMod.LOG
+                    .debug("ae patterns: failed to read provider logical slot count for " + resolved.ref.handle, e);
                 logical = inventorySize;
             }
             if (logical < 0) logical = 0;
@@ -226,7 +228,8 @@ public final class Ae2PatternAccess implements AePatternAccess {
             ICraftingPatternDetails details = null;
             try {
                 details = ((ICraftingPatternItem) item).getPatternForItem(stack, world);
-            } catch (RuntimeException | LinkageError ignored) {
+            } catch (RuntimeException | LinkageError e) {
+                TeaMod.LOG.debug("ae patterns: failed to decode pattern item", e);
                 details = null;
             }
             if (details != null) {
@@ -298,8 +301,8 @@ public final class Ae2PatternAccess implements AePatternAccess {
                 IAEStack<?> stack = Platform.readStackNBT(tag, true);
                 AeStoredResource converted = convertStack(stack);
                 if (converted != null) out.add(converted);
-            } catch (RuntimeException | LinkageError ignored) {
-                // Best effort for invalid patterns; the view is still reported as valid=false.
+            } catch (RuntimeException | LinkageError e) {
+                TeaMod.LOG.debug("ae patterns: failed to decode raw pattern stack", e);
             }
         }
         return out;
@@ -473,7 +476,8 @@ public final class Ae2PatternAccess implements AePatternAccess {
         ICraftingPatternDetails details = null;
         try {
             details = ((ICraftingPatternItem) item).getPatternForItem(stack, world);
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (RuntimeException | LinkageError e) {
+            TeaMod.LOG.debug("ae patterns: failed to validate encoded pattern", e);
             details = null;
         }
         if (details == null) {

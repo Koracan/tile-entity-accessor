@@ -81,6 +81,7 @@ public class WebSocketRpcServerTest {
         if (server != null) {
             server.stop();
         }
+        dispatcher.close();
     }
 
     private static JsonObject parse(String json) {
@@ -163,6 +164,7 @@ public class WebSocketRpcServerTest {
                     .getAsInt());
             assertFalse(response.has("error"));
 
+            dispatcher.flush();
             List<String> lines = Files.readAllLines(auditFile, StandardCharsets.UTF_8);
             assertEquals(1, lines.size());
             assertTrue(

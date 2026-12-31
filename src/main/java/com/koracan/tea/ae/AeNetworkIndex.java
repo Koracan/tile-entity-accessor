@@ -21,6 +21,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.koracan.tea.TeaMod;
+import com.koracan.tea.ThrottledLog;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.TeaException;
@@ -42,6 +43,7 @@ import appeng.api.util.IReadOnlyCollection;
 public final class AeNetworkIndex {
 
     private static final long CACHE_TTL_MS = 1000L;
+    private static final ThrottledLog AE_WARN = new ThrottledLog();
 
     private final Supplier<MinecraftServer> serverSupplier;
     private Map<String, GridEntry> gridsByHandle = new LinkedHashMap<String, GridEntry>();
@@ -279,7 +281,7 @@ public final class AeNetworkIndex {
             try {
                 if (world.loadedTileEntityList != null) tiles.addAll(world.loadedTileEntityList);
             } catch (RuntimeException e) {
-                // defensive: ignore broken world listings
+                TeaMod.LOG.debug("ae index: failed to list loaded tile entities", e);
             }
             try {
                 net.minecraft.world.chunk.IChunkProvider cp = world.getChunkProvider();
@@ -295,7 +297,7 @@ public final class AeNetworkIndex {
                     }
                 }
             } catch (RuntimeException e) {
-                // best effort
+                TeaMod.LOG.debug("ae index: failed to list loaded chunks", e);
             }
             for (TileEntity te : tiles) {
                 try {
@@ -330,7 +332,7 @@ public final class AeNetworkIndex {
                     try {
                         addNode(part.getGridNode(), nodes);
                     } catch (RuntimeException e) {
-                        // ignore a misbehaving part
+                        TeaMod.LOG.debug("ae index: failed to read AE part node", e);
                     }
                 }
             }
@@ -341,7 +343,7 @@ public final class AeNetworkIndex {
             try {
                 grid = node.getGrid();
             } catch (RuntimeException e) {
-                // ignore nodes whose grid is not available
+                TeaMod.LOG.debug("ae index: failed to read AE node grid", e);
             }
             if (grid == null) continue;
             UUID id;
@@ -378,19 +380,22 @@ public final class AeNetworkIndex {
         IGridBlock block = null;
         try {
             block = node.getGridBlock();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            AE_WARN.warn("ae index: failed to read AE node grid block", e);
             block = null;
         }
         IGridHost machine = null;
         try {
             machine = node.getMachine();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            AE_WARN.warn("ae index: failed to read AE node machine", e);
             machine = null;
         }
         if (machine == null && block != null) {
             try {
                 machine = block.getMachine();
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException e) {
+                AE_WARN.warn("ae index: failed to read AE grid block machine", e);
                 machine = null;
             }
         }
@@ -398,7 +403,8 @@ public final class AeNetworkIndex {
         if (block != null) {
             try {
                 representation = block.getMachineRepresentation();
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException e) {
+                AE_WARN.warn("ae index: failed to read AE machine representation", e);
                 representation = null;
             }
         }
@@ -420,8 +426,8 @@ public final class AeNetworkIndex {
             try {
                 loc = block.getLocation();
                 if (loc != null) pos = new Pos(loc.getDimension(), loc.x, loc.y, loc.z);
-            } catch (RuntimeException ignored) {
-                // keep default position
+            } catch (RuntimeException e) {
+                AE_WARN.warn("ae index: failed to read AE node location", e);
             }
         }
         int side = machine == null ? -1 : detectSide(machine, loc);
@@ -429,7 +435,8 @@ public final class AeNetworkIndex {
         if (effectiveGrid == null) {
             try {
                 effectiveGrid = node.getGrid();
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException e) {
+                AE_WARN.warn("ae index: failed to read AE node grid", e);
                 effectiveGrid = null;
             }
         }
@@ -456,14 +463,14 @@ public final class AeNetworkIndex {
                     for (ForgeDirection dir : ForgeDirection.values()) {
                         try {
                             if (host.getPart(dir) == machine) return dir.ordinal();
-                        } catch (RuntimeException ignored) {
-                            // try next side
+                        } catch (RuntimeException e) {
+                            TeaMod.LOG.debug("ae index: failed to inspect AE part side", e);
                         }
                     }
                 }
             }
-        } catch (RuntimeException ignored) {
-            // fall through to reflection
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("ae index: failed to resolve AE part side from world", e);
         }
         try {
             Method getSide = machine.getClass()
@@ -472,8 +479,8 @@ public final class AeNetworkIndex {
                 Object value = getSide.invoke(machine);
                 if (value instanceof ForgeDirection) return ((ForgeDirection) value).ordinal();
             }
-        } catch (Exception ignored) {
-            // side stays unknown
+        } catch (Exception e) {
+            AE_WARN.warn("ae index: AE part side lookup failed", e);
         }
         return -1;
     }

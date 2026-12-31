@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.concurrent.CompletionStage;
 
 import com.google.gson.JsonElement;
+import com.koracan.tea.TeaMod;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
@@ -115,7 +116,9 @@ public final class EventsApi implements ApiModule {
             if (!subscription.filter.matches(event)) continue;
             try {
                 subscription.context.notify(NOTIFICATION_METHOD, EventViews.toJson(event));
-            } catch (RuntimeException ignored) {}
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("events: failed to notify connection " + subscription.connectionId, e);
+            }
         }
     }
 

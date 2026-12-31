@@ -6,7 +6,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 public final class ItemQuery {
+
+    private static final Logger LOG = LogManager.getLogger("tea");
 
     private ItemQuery() {}
 
@@ -53,7 +58,8 @@ public final class ItemQuery {
                         atMeta = Integer.parseInt(metaText);
                         atItem = lowerQuery.substring(0, at);
                         parsedAt = true;
-                    } catch (NumberFormatException ignored) {
+                    } catch (NumberFormatException e) {
+                        LOG.debug("Invalid meta selector '" + metaText + "' in item query " + raw, e);
                         parsedAt = false;
                     }
                 }

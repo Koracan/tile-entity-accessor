@@ -7,6 +7,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
 import com.google.gson.JsonObject;
+import com.koracan.tea.TeaMod;
 import com.koracan.tea.model.ItemStackData;
 
 /** Converts between live Minecraft {@link ItemStack}s and the pure-data {@link ItemStackData} model. */
@@ -102,8 +103,8 @@ public final class McItemCodec {
         try {
             String d = stack.getDisplayName();
             if (d != null) display = d;
-        } catch (RuntimeException ignored) {
-            // Display name resolution can fail for broken modded stacks; the stack is still usable.
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("item codec: failed to read item display name", e);
         }
         return display;
     }
