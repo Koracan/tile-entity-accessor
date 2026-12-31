@@ -11,6 +11,7 @@ import com.koracan.tea.ae.AeNetworkIndex;
 import com.koracan.tea.ae.AeResourceJson;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.ae.AeSystem;
+import com.koracan.tea.ae.ResourceRef;
 import com.koracan.tea.mc.NbtJson;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidStackData;
@@ -53,11 +54,11 @@ public final class Ae2StorageAccess implements AeStorageAccess {
     }
 
     @Override
-    public AeStoredResource simulateExtract(String networkHandle, AeStorageKey key, long maxAmount) {
+    public AeStoredResource simulateExtract(String networkHandle, ResourceRef key, long maxAmount) {
         if (key == null || (!key.isItem() && !key.isFluid())) return null;
         if (maxAmount <= 0L) return null;
         IGrid grid = index.resolveGrid(networkHandle);
-        IMEMonitor<?> monitor = monitorFor(grid, key.kind);
+        IMEMonitor<?> monitor = monitorFor(grid, key.isItem() ? "item" : "fluid");
         if (monitor == null) return null;
         IAEStack<?> stored = findStored(monitor, key);
         if (stored == null) stored = constructForKey(key);
@@ -67,7 +68,7 @@ public final class Ae2StorageAccess implements AeStorageAccess {
         IAEStack<?> simulated = extract(monitor, request, Actionable.SIMULATE);
         if (simulated == null || simulated.getStackSize() <= 0) return null;
         long amount = Math.min(simulated.getStackSize(), maxAmount);
-        return toStored(simulated, amount, key.kind);
+        return toStored(simulated, amount, key.isItem() ? "item" : "fluid");
     }
 
     @Override
@@ -124,7 +125,7 @@ public final class Ae2StorageAccess implements AeStorageAccess {
         }
     }
 
-    private static IAEStack<?> findStored(IMEMonitor<?> monitor, AeStorageKey key) {
+    private static IAEStack<?> findStored(IMEMonitor<?> monitor, ResourceRef key) {
         IItemList<?> list;
         try {
             list = monitor.getStorageList();
@@ -150,7 +151,7 @@ public final class Ae2StorageAccess implements AeStorageAccess {
         return fallback;
     }
 
-    private static boolean matchesKey(IAEStack<?> stack, AeStorageKey key) {
+    private static boolean matchesKey(IAEStack<?> stack, ResourceRef key) {
         try {
             return key.key()
                 .equals(AeResourceJson.key(stack));
@@ -159,7 +160,7 @@ public final class Ae2StorageAccess implements AeStorageAccess {
         }
     }
 
-    private static IAEStack<?> constructForKey(AeStorageKey key) {
+    private static IAEStack<?> constructForKey(ResourceRef key) {
         if (key.isItem()) {
             if (key.nbtDigest != null && !key.nbtDigest.isEmpty()) return null;
             Object obj;

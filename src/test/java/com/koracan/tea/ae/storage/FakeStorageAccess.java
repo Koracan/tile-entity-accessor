@@ -6,6 +6,7 @@ import java.util.Map;
 
 import com.koracan.tea.ae.AeResourceViews;
 import com.koracan.tea.ae.AeStoredResource;
+import com.koracan.tea.ae.ResourceRef;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemStackData;
@@ -87,7 +88,7 @@ final class FakeStorageAccess implements AeStorageAccess {
     }
 
     @Override
-    public AeStoredResource simulateExtract(String networkHandle, AeStorageKey key, long maxAmount) {
+    public AeStoredResource simulateExtract(String networkHandle, ResourceRef key, long maxAmount) {
         validate(networkHandle);
         simulateExtractCalls++;
         if (key == null || maxAmount <= 0L) return null;

@@ -13,18 +13,19 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 
-import com.google.gson.JsonObject;
 import com.koracan.tea.TeaMod;
 import com.koracan.tea.ae.AeHandles;
 import com.koracan.tea.ae.AeNetworkIndex;
 import com.koracan.tea.ae.AeNodeRef;
 import com.koracan.tea.ae.AeResourceJson;
-import com.koracan.tea.core.JsonParams;
+import com.koracan.tea.ae.ResourceStack;
 import com.koracan.tea.mc.McItemCodec;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.TeaException;
+import com.koracan.tea.world.WriteTransaction;
+import com.koracan.tea.world.WriteTransactionException;
 
 import appeng.api.config.Settings;
 import appeng.api.config.Upgrades;
@@ -108,7 +109,7 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
             }
         }
 
-        List<JsonObject> filterSlots = null;
+        List<ResourceStack> filterSlots = null;
         if (capabilities.filter) {
             filterSlots = readFilterSlots(host, lookup);
         }
@@ -165,40 +166,99 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
         // Phase 1: resolve and validate every requested change before mutating anything.
         List<SettingChange> settingChanges = prepareSettings(host, patch.node, patch);
         FilterInventory filterInventory = null;
-        List<IAEStack<?>> filterStacks = null;
+        List<IAEStack<?>> newAeFilterStacks = null;
+        List<IAEStack<?>> oldAeFilterStacks = null;
+        List<ItemStack> newItemFilterStacks = null;
+        List<ItemStack> oldItemFilterStacks = null;
         if (patch.hasFilterSlots) {
             filterInventory = resolveFilterInventory(host);
             if (filterInventory == null) throw unsupported(patch.node, "filterSlots");
             int size = filterInventory.size();
             int provided = patch.filterSlots == null ? 0 : patch.filterSlots.size();
             if (provided != size) {
-                throw JsonParams
-                    .invalid("parameter 'filterSlots' must have exactly " + size + " entries (live config size)");
+                throw ErrorCodes
+                    .invalidParams("parameter 'filterSlots' must have exactly " + size + " entries (live config size)");
             }
-            filterStacks = new ArrayList<IAEStack<?>>(size);
+            newAeFilterStacks = new ArrayList<IAEStack<?>>(size);
             for (int i = 0; i < provided; i++) {
                 AePartConfigPatch.FilterSlotSpec spec = patch.filterSlots.get(i);
                 if (spec == null || spec.spec == null) {
-                    filterStacks.add(null);
+                    newAeFilterStacks.add(null);
                     continue;
                 }
-                IAEStack<?> stack = AeResourceJson.parseStack(spec.spec, 1L, spec.path, lookup);
+                IAEStack<?> stack = AeResourceJson.toAeStack(spec.spec, spec.path);
                 if (stack == null) {
-                    throw JsonParams.invalid("parameter '" + spec.path + "' is not a valid resource stack");
+                    throw ErrorCodes.invalidParams("parameter '" + spec.path + "' is not a valid resource stack");
                 }
                 if (filterInventory.itemOnly() && !stack.isItem()) {
-                    throw JsonParams.invalid(
+                    throw ErrorCodes.invalidParams(
                         "parameter '" + spec.path + "' must be an item: this node's filter slots do not hold fluids");
                 }
-                filterStacks.add(stack);
+                newAeFilterStacks.add(stack);
+            }
+            if (filterInventory.aeInventory != null) {
+                oldAeFilterStacks = new ArrayList<IAEStack<?>>(size);
+                for (int i = 0; i < size; i++) {
+                    IAEStack<?> old = null;
+                    try {
+                        old = filterInventory.aeInventory.getAEStackInSlot(i);
+                    } catch (RuntimeException e) {
+                        old = null;
+                    }
+                    oldAeFilterStacks.add(old == null ? null : old.copy());
+                }
+            } else if (filterInventory.itemInventory != null) {
+                oldItemFilterStacks = new ArrayList<ItemStack>(size);
+                newItemFilterStacks = new ArrayList<ItemStack>(size);
+                for (int i = 0; i < size; i++) {
+                    ItemStack oldStack;
+                    try {
+                        oldStack = filterInventory.itemInventory.getStackInSlot(i);
+                    } catch (RuntimeException e) {
+                        oldStack = null;
+                    }
+                    oldItemFilterStacks.add(oldStack == null ? null : oldStack.copy());
+                    IAEStack<?> stack = newAeFilterStacks.get(i);
+                    if (stack == null) {
+                        newItemFilterStacks.add(null);
+                        continue;
+                    }
+                    if (!(stack instanceof IAEItemStack)) {
+                        throw ErrorCodes.invalidParams(
+                            "filter slot " + i + " must be an item: this node's filter slots do not hold fluids");
+                    }
+                    ItemStack mcStack = ((IAEItemStack) stack).getItemStack();
+                    if (mcStack == null) {
+                        throw ErrorCodes.invalidParams("filter slot " + i + " item could not be reconstructed");
+                    }
+                    newItemFilterStacks.add(mcStack.copy());
+                }
             }
         }
+        Integer oldPriority = null;
         if (patch.priority != null && !(host instanceof IPriorityHost)) {
             throw unsupported(patch.node, "priority");
         }
+        if (patch.priority != null) {
+            try {
+                oldPriority = Integer.valueOf(((IPriorityHost) host).getPriority());
+            } catch (RuntimeException e) {
+                oldPriority = Integer.valueOf(0);
+            }
+        }
+        String oldOreFilter = null;
         if (patch.hasOreFilter && !(host instanceof IOreFilterable)) {
             throw unsupported(patch.node, "oreFilter");
         }
+        if (patch.hasOreFilter) {
+            try {
+                oldOreFilter = ((IOreFilterable) host).getFilter();
+            } catch (RuntimeException e) {
+                oldOreFilter = null;
+            }
+        }
+        List<EmitterSlotChange> emitterSlotChanges = null;
+        Long oldBasicThreshold = null;
         if (patch.levelEmitter != null) {
             if (patch.levelEmitter.advanced && !(host instanceof IAdvancedLevelEmitter)) {
                 throw unsupported(patch.node, "advanced levelEmitter");
@@ -206,44 +266,142 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
             if (!patch.levelEmitter.advanced && !(host instanceof ILevelEmitter)) {
                 throw unsupported(patch.node, "levelEmitter");
             }
-        }
-
-        // Phase 2: apply validated changes and let the host persist/refresh its state.
-        if (!settingChanges.isEmpty()) {
-            IConfigManager manager = configManager(host);
-            if (manager == null) throw unsupported(patch.node, "settings");
-            for (SettingChange change : settingChanges) {
-                manager.putSetting(change.setting, change.value);
-                if (host instanceof IConfigManagerHost && !(manager instanceof ConfigManager)) {
-                    ((IConfigManagerHost) host).updateSetting(manager, change.setting, change.value);
-                }
-            }
-            saveHost(host);
-        }
-        if (patch.priority != null) {
-            ((IPriorityHost) host).setPriority(patch.priority.intValue());
-            saveHost(host);
-        }
-        if (patch.hasFilterSlots) {
-            applyFilterSlots(host, filterInventory, filterStacks);
-        }
-        if (patch.hasOreFilter) {
-            ((IOreFilterable) host).setFilter(patch.oreFilter);
-            saveHost(host);
-        }
-        if (patch.levelEmitter != null) {
             if (patch.levelEmitter.advanced) {
                 IAdvancedLevelEmitter emitter = (IAdvancedLevelEmitter) host;
+                emitterSlotChanges = new ArrayList<EmitterSlotChange>();
                 for (AeLevelEmitterPatch.Slot slot : patch.levelEmitter.slots) {
                     if (slot == null) continue;
-                    if (slot.threshold != null) emitter.setReportingValue(slot.index, slot.threshold.longValue());
-                    if (slot.active != null) emitter.setSlotActive(slot.index, slot.active.booleanValue());
-                    if (slot.inverted != null) emitter.setSlotInverted(slot.index, slot.inverted.booleanValue());
+                    if (slot.index < 0 || slot.index >= IAdvancedLevelEmitter.SLOT_COUNT) {
+                        throw ErrorCodes.invalidParams("level emitter slot index out of range: " + slot.index);
+                    }
+                    long oldThreshold = 0L;
+                    boolean oldActive = false;
+                    boolean oldInverted = false;
+                    try {
+                        oldThreshold = emitter.getReportingValue(slot.index);
+                    } catch (RuntimeException e) {
+                        oldThreshold = 0L;
+                    }
+                    try {
+                        oldActive = emitter.isSlotActive(slot.index);
+                    } catch (RuntimeException e) {
+                        oldActive = false;
+                    }
+                    try {
+                        oldInverted = emitter.isSlotInverted(slot.index);
+                    } catch (RuntimeException e) {
+                        oldInverted = false;
+                    }
+                    emitterSlotChanges.add(new EmitterSlotChange(slot, oldThreshold, oldActive, oldInverted));
                 }
             } else if (patch.levelEmitter.threshold != null) {
-                ((ILevelEmitter) host).setReportingValue(patch.levelEmitter.threshold.longValue());
+                try {
+                    oldBasicThreshold = Long.valueOf(((ILevelEmitter) host).getReportingValue());
+                } catch (RuntimeException e) {
+                    oldBasicThreshold = Long.valueOf(0L);
+                }
             }
-            saveHost(host);
+        }
+
+        final Object targetHost = host;
+        final FilterInventory filterInv = filterInventory;
+        final List<IAEStack<?>> newAeFilter = newAeFilterStacks;
+        final List<IAEStack<?>> oldAeFilter = oldAeFilterStacks;
+        final List<ItemStack> newItemFilter = newItemFilterStacks;
+        final List<ItemStack> oldItemFilter = oldItemFilterStacks;
+        final Integer previousPriority = oldPriority;
+        final String previousOreFilter = oldOreFilter;
+        final List<EmitterSlotChange> emitterChanges = emitterSlotChanges;
+        final Long previousBasicThreshold = oldBasicThreshold;
+        WriteTransaction transaction = new WriteTransaction();
+        try {
+            if (!settingChanges.isEmpty()) {
+                final IConfigManager manager = configManager(targetHost);
+                if (manager == null) throw unsupported(patch.node, "settings");
+                final List<SettingChange> changes = settingChanges;
+                transaction.apply("update part settings", () -> {
+                    for (SettingChange change : changes) {
+                        manager.putSetting(change.setting, change.value);
+                        if (targetHost instanceof IConfigManagerHost && !(manager instanceof ConfigManager)) {
+                            ((IConfigManagerHost) targetHost).updateSetting(manager, change.setting, change.value);
+                        }
+                    }
+                    saveHost(targetHost);
+                }, () -> {
+                    for (SettingChange change : changes) {
+                        manager.putSetting(change.setting, change.oldValue);
+                        if (targetHost instanceof IConfigManagerHost && !(manager instanceof ConfigManager)) {
+                            ((IConfigManagerHost) targetHost).updateSetting(manager, change.setting, change.oldValue);
+                        }
+                    }
+                    saveHost(targetHost);
+                });
+            }
+            if (patch.priority != null) {
+                final int newPriority = patch.priority.intValue();
+                final int oldPriorityValue = previousPriority == null ? 0 : previousPriority.intValue();
+                transaction.apply("update part priority", () -> {
+                    ((IPriorityHost) targetHost).setPriority(newPriority);
+                    saveHost(targetHost);
+                }, () -> {
+                    ((IPriorityHost) targetHost).setPriority(oldPriorityValue);
+                    saveHost(targetHost);
+                });
+            }
+            if (patch.hasFilterSlots) {
+                transaction.apply(
+                    "update part filter slots",
+                    () -> { writeFilterSlots(targetHost, filterInv, newAeFilter, newItemFilter); },
+                    () -> { writeFilterSlots(targetHost, filterInv, oldAeFilter, oldItemFilter); });
+            }
+            if (patch.hasOreFilter) {
+                final String newOreFilter = patch.oreFilter;
+                transaction.apply("update part ore filter", () -> {
+                    ((IOreFilterable) targetHost).setFilter(newOreFilter);
+                    saveHost(targetHost);
+                }, () -> {
+                    ((IOreFilterable) targetHost).setFilter(previousOreFilter);
+                    saveHost(targetHost);
+                });
+            }
+            if (patch.levelEmitter != null && patch.levelEmitter.advanced) {
+                transaction.apply("update advanced level emitter", () -> {
+                    IAdvancedLevelEmitter emitter = (IAdvancedLevelEmitter) targetHost;
+                    for (EmitterSlotChange change : emitterChanges) {
+                        if (change.change.threshold != null) {
+                            emitter.setReportingValue(change.change.index, change.change.threshold.longValue());
+                        }
+                        if (change.change.active != null) {
+                            emitter.setSlotActive(change.change.index, change.change.active.booleanValue());
+                        }
+                        if (change.change.inverted != null) {
+                            emitter.setSlotInverted(change.change.index, change.change.inverted.booleanValue());
+                        }
+                    }
+                    saveHost(targetHost);
+                }, () -> {
+                    IAdvancedLevelEmitter emitter = (IAdvancedLevelEmitter) targetHost;
+                    for (EmitterSlotChange change : emitterChanges) {
+                        emitter.setReportingValue(change.change.index, change.oldThreshold);
+                        emitter.setSlotActive(change.change.index, change.oldActive);
+                        emitter.setSlotInverted(change.change.index, change.oldInverted);
+                    }
+                    saveHost(targetHost);
+                });
+            } else if (patch.levelEmitter != null && patch.levelEmitter.threshold != null) {
+                final long newThreshold = patch.levelEmitter.threshold.longValue();
+                final long oldThresholdValue = previousBasicThreshold == null ? 0L : previousBasicThreshold.longValue();
+                transaction.apply("update level emitter threshold", () -> {
+                    ((ILevelEmitter) targetHost).setReportingValue(newThreshold);
+                    saveHost(targetHost);
+                }, () -> {
+                    ((ILevelEmitter) targetHost).setReportingValue(oldThresholdValue);
+                    saveHost(targetHost);
+                });
+            }
+            transaction.commit();
+        } catch (WriteTransactionException failure) {
+            throw failure.toApplicationError("ae.part.update failed");
         }
     }
 
@@ -329,8 +487,8 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
         }
     }
 
-    private static List<JsonObject> readFilterSlots(Object host, ItemLookup lookup) {
-        List<JsonObject> out = new ArrayList<JsonObject>();
+    private static List<ResourceStack> readFilterSlots(Object host, ItemLookup lookup) {
+        List<ResourceStack> out = new ArrayList<ResourceStack>();
         FilterInventory inventory = resolveFilterInventory(host);
         if (inventory == null) return out;
         int size;
@@ -340,25 +498,25 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
             return out;
         }
         for (int i = 0; i < size; i++) {
-            JsonObject slotJson = null;
+            ResourceStack slotStack = null;
             try {
                 if (inventory.aeInventory != null) {
                     IAEStack<?> stack = inventory.aeInventory.getAEStackInSlot(i);
                     if (stack != null && stack.getStackSize() > 0) {
-                        slotJson = AeResourceJson.stackToJson(stack, false, lookup);
+                        slotStack = AeResourceJson.toResourceStack(stack, false, lookup);
                     }
                 } else if (inventory.itemInventory != null) {
                     ItemStack stack = inventory.itemInventory.getStackInSlot(i);
                     if (stack != null && stack.stackSize > 0 && stack.getItem() != null) {
                         ItemStackData data = McItemCodec.toData(stack);
-                        if (data != null) slotJson = AeResourceJson.itemToJson(data, data.count, false, lookup);
+                        if (data != null) slotStack = ResourceStack.from(data, data.count);
                     }
                 }
             } catch (RuntimeException e) {
                 TeaMod.LOG.warn("ae.part.get: failed to read filter slot " + i + " of AE host", e);
-                slotJson = null;
+                slotStack = null;
             }
-            out.add(slotJson);
+            out.add(slotStack);
         }
         return out;
     }
@@ -432,48 +590,38 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
             try {
                 setting = Settings.valueOf(name);
             } catch (IllegalArgumentException | NullPointerException e) {
-                throw JsonParams.invalid("unknown setting '" + name + "'");
+                throw ErrorCodes.invalidParams("unknown setting '" + name + "'");
             }
             Enum<?> current;
             try {
                 current = manager.getSetting(setting);
             } catch (RuntimeException e) {
-                throw JsonParams.invalid("setting '" + name + "' is not available on this node");
+                throw ErrorCodes.invalidParams("setting '" + name + "' is not available on this node");
             }
             if (current == null) {
-                throw JsonParams.invalid("setting '" + name + "' is not available on this node");
+                throw ErrorCodes.invalidParams("setting '" + name + "' is not available on this node");
             }
             Enum newValue;
             try {
                 newValue = Enum.valueOf((Class<? extends Enum>) current.getClass(), valueName);
             } catch (IllegalArgumentException | NullPointerException e) {
-                throw JsonParams.invalid("invalid value '" + valueName + "' for setting '" + name + "'");
+                throw ErrorCodes.invalidParams("invalid value '" + valueName + "' for setting '" + name + "'");
             }
-            out.add(new SettingChange(setting, newValue));
+            out.add(new SettingChange(setting, current, newValue));
         }
         return out;
     }
 
-    private static void applyFilterSlots(Object host, FilterInventory inventory, List<IAEStack<?>> stacks) {
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    private static void writeFilterSlots(Object host, FilterInventory inventory, List<IAEStack<?>> aeStacks,
+        List<ItemStack> itemStacks) {
         if (inventory.aeInventory != null) {
-            for (int i = 0; i < stacks.size(); i++) {
-                inventory.aeInventory.putAEStackInSlot(i, stacks.get(i));
+            for (int i = 0; i < aeStacks.size(); i++) {
+                inventory.aeInventory.putAEStackInSlot(i, aeStacks.get(i));
             }
         } else if (inventory.itemInventory != null) {
-            for (int i = 0; i < stacks.size(); i++) {
-                IAEStack<?> stack = stacks.get(i);
-                ItemStack mcStack = null;
-                if (stack != null) {
-                    if (!(stack instanceof IAEItemStack)) {
-                        throw JsonParams.invalid(
-                            "filter slot " + i + " must be an item: this node's filter slots do not hold fluids");
-                    }
-                    mcStack = ((IAEItemStack) stack).getItemStack();
-                    if (mcStack == null) {
-                        throw JsonParams.invalid("filter slot " + i + " item could not be reconstructed");
-                    }
-                }
-                inventory.itemInventory.setInventorySlotContents(i, mcStack);
+            for (int i = 0; i < itemStacks.size(); i++) {
+                inventory.itemInventory.setInventorySlotContents(i, itemStacks.get(i));
             }
             try {
                 inventory.itemInventory.markDirty();
@@ -556,11 +704,28 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
     private static final class SettingChange {
 
         final Settings setting;
+        final Enum<?> oldValue;
         final Enum<?> value;
 
-        SettingChange(Settings setting, Enum<?> value) {
+        SettingChange(Settings setting, Enum<?> oldValue, Enum<?> value) {
             this.setting = setting;
+            this.oldValue = oldValue;
             this.value = value;
+        }
+    }
+
+    private static final class EmitterSlotChange {
+
+        final AeLevelEmitterPatch.Slot change;
+        final long oldThreshold;
+        final boolean oldActive;
+        final boolean oldInverted;
+
+        EmitterSlotChange(AeLevelEmitterPatch.Slot change, long oldThreshold, boolean oldActive, boolean oldInverted) {
+            this.change = change;
+            this.oldThreshold = oldThreshold;
+            this.oldActive = oldActive;
+            this.oldInverted = oldInverted;
         }
     }
 

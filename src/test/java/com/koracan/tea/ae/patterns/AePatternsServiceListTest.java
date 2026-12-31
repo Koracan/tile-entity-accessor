@@ -15,7 +15,6 @@ import com.google.gson.JsonParser;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidStackData;
-import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.TeaException;
@@ -119,13 +118,13 @@ public class AePatternsServiceListTest {
         return access;
     }
 
-    private static AePatternsService service(FakePatternAccess access) {
-        return new AePatternsService(access, ItemLookup.empty());
+    private static PatternsServiceAdapter service(FakePatternAccess access) {
+        return new PatternsServiceAdapter(access);
     }
 
     @Test
     public void providersListSortsAndRendersShape() {
-        AePatternsService service = service(fixture());
+        PatternsServiceAdapter service = service(fixture());
         JsonObject result = service.providersList(json("{\"handle\":\"" + NET + "\"}"));
         JsonArray providers = result.getAsJsonArray("providers");
         assertEquals(3, providers.size());
@@ -202,7 +201,7 @@ public class AePatternsServiceListTest {
 
     @Test
     public void providersListBoxFilterAndPaging() {
-        AePatternsService service = service(fixture());
+        PatternsServiceAdapter service = service(fixture());
         JsonObject boxed = service
             .providersList(json("{\"handle\":\"" + NET + "\",\"box\":{\"dim\":0,\"min\":[1,2,3],\"max\":[1,2,3]}}"));
         assertEquals(
@@ -276,7 +275,7 @@ public class AePatternsServiceListTest {
 
     @Test
     public void providersListValidationAndErrors() {
-        AePatternsService service = service(fixture());
+        PatternsServiceAdapter service = service(fixture());
         assertInvalid(service, null, true);
         assertInvalid(service, json("{}"), true);
         assertInvalid(service, json("{\"handle\":\"\"}"), true);
@@ -296,7 +295,7 @@ public class AePatternsServiceListTest {
         assertUnknownNetwork(service);
     }
 
-    private static void assertUnknownNetwork(AePatternsService service) {
+    private static void assertUnknownNetwork(PatternsServiceAdapter service) {
         try {
             service.providersList(json("{\"handle\":\"n-ffffffffffffffff\"}"));
             fail("expected TeaException");
@@ -307,7 +306,7 @@ public class AePatternsServiceListTest {
 
     @Test
     public void patternsListDecodesCondensesAndOrdersEntries() {
-        AePatternsService service = service(fixture());
+        PatternsServiceAdapter service = service(fixture());
         JsonObject result = service.patternsList(json("{\"handle\":\"" + NET + "\"}"));
         JsonArray patterns = result.getAsJsonArray("patterns");
         assertEquals(5, patterns.size());
@@ -421,7 +420,7 @@ public class AePatternsServiceListTest {
 
     @Test
     public void patternsListFiltersProviderBoxAndQuery() {
-        AePatternsService service = service(fixture());
+        PatternsServiceAdapter service = service(fixture());
         JsonObject byProvider = service
             .patternsList(json("{\"handle\":\"" + NET + "\",\"provider\":\"" + NODE_A + "\"}"));
         assertEquals(
@@ -521,7 +520,7 @@ public class AePatternsServiceListTest {
 
     @Test
     public void patternsListPaging() {
-        AePatternsService service = service(fixture());
+        PatternsServiceAdapter service = service(fixture());
         JsonObject first = service.patternsList(json("{\"handle\":\"" + NET + "\",\"limit\":2}"));
         assertEquals(
             2,
@@ -556,7 +555,7 @@ public class AePatternsServiceListTest {
 
     @Test
     public void patternsListValidationAndErrors() {
-        AePatternsService service = service(fixture());
+        PatternsServiceAdapter service = service(fixture());
         assertInvalid(service, null, false);
         assertInvalid(service, json("{}"), false);
         assertInvalid(service, json("{\"handle\":\"\"}"), false);
@@ -592,7 +591,7 @@ public class AePatternsServiceListTest {
         }
     }
 
-    private static void assertInvalid(AePatternsService service, JsonObject params, boolean providers) {
+    private static void assertInvalid(PatternsServiceAdapter service, JsonObject params, boolean providers) {
         try {
             if (providers) {
                 service.providersList(params);

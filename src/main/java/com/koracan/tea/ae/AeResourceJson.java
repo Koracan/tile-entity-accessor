@@ -1,8 +1,14 @@
 package com.koracan.tea.ae;
 
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
-import com.google.gson.JsonObject;
+import com.koracan.tea.mc.NbtJson;
+import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
@@ -13,40 +19,28 @@ import appeng.api.storage.data.IAEStack;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
 
-/**
- * Unified JSON views, keys, queries and spec parsing for item and fluid AE stacks. Built on the existing item/NBT
- * conversion helpers so digests match the rest of the mod (see {@link AeNbtJson}); pure logic lives in
- * {@link AeResourceViews}.
- */
 public final class AeResourceJson {
 
     private AeResourceJson() {}
 
-    public static JsonObject stackToJson(IAEStack<?> stack, boolean includeNbt, ItemLookup lookup) {
+    public static ResourceStack toResourceStack(IAEStack<?> stack, boolean includeNbt, ItemLookup lookup) {
         if (stack == null) return null;
+        long count;
+        try {
+            count = stack.getStackSize();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (count <= 0L) return null;
         if (stack.isItem()) {
             ItemStackData data = itemData(stack);
-            if (data == null) return null;
-            return itemToJson(data, stack.getStackSize(), includeNbt, lookup);
+            return data == null ? null : ResourceStack.from(data, count);
         }
         if (stack.isFluid()) {
             FluidStackData data = fluidData(stack);
-            if (data == null) return null;
-            return fluidToJson(data, stack.getStackSize());
+            return data == null ? null : ResourceStack.from(data, count);
         }
         return null;
-    }
-
-    public static JsonObject itemToJson(ItemStackData data, long count, boolean includeNbt, ItemLookup lookup) {
-        return AeResourceViews.itemToJson(data, count, includeNbt, lookup);
-    }
-
-    public static JsonObject fluidToJson(FluidStackData data) {
-        return AeResourceViews.fluidToJson(data);
-    }
-
-    public static JsonObject fluidToJson(FluidStackData data, long amount) {
-        return AeResourceViews.fluidToJson(data, amount);
     }
 
     public static ItemStackData itemData(IAEStack<?> stack) {
@@ -79,7 +73,7 @@ public final class AeResourceJson {
                         .getName();
                 }
                 if (name == null || name.isEmpty()) {
-                    net.minecraftforge.fluids.Fluid fluid = fluidStack.getFluid();
+                    Fluid fluid = fluidStack.getFluid();
                     if (fluid != null) name = fluid.getName();
                 }
             }
@@ -151,39 +145,67 @@ public final class AeResourceJson {
         return AeResourceViews.matchesFluidQuery(data, query);
     }
 
-    public static IAEStack<?> parseStack(JsonObject spec, long defaultCount, String path, ItemLookup lookup) {
-        AeResourceViews.ParsedStack parsed = AeResourceViews.parseStackSpec(spec, defaultCount, path, lookup);
-        if ("item".equals(parsed.kind)) {
+    public static IAEStack<?> toAeStack(ResourceStack stack, String path) {
+        String p = path == null || path.isEmpty() ? "resource" : path;
+        if (stack == null || stack.count <= 0) {
+            throw ErrorCodes.invalidParams("parameter '" + p + "' must be a positive resource stack");
+        }
+        if (stack.isItem()) {
+            Object obj;
+            try {
+                obj = Item.itemRegistry == null ? null : Item.itemRegistry.getObject(stack.item);
+            } catch (RuntimeException e) {
+                obj = null;
+            }
+            if (!(obj instanceof Item)) {
+                throw ErrorCodes.invalidParams("unknown item '" + stack.item + "' in parameter '" + p + ".item'");
+            }
+            ItemStack mcStack = new ItemStack((Item) obj, 1, Math.max(0, stack.meta));
+            if (stack.nbt != null) {
+                try {
+                    NBTTagCompound tag = NbtJson.toNbt(stack.nbt);
+                    mcStack.setTagCompound(tag);
+                } catch (RuntimeException e) {
+                    throw ErrorCodes
+                        .invalidParams("parameter '" + p + ".nbt' is not valid typed NBT JSON: " + e.getMessage());
+                }
+            }
             IAEItemStack aeStack;
             try {
-                aeStack = AEItemStack.create(parsed.itemStack);
+                aeStack = AEItemStack.create(mcStack);
             } catch (RuntimeException e) {
-                throw com.koracan.tea.core.JsonParams
-                    .invalid("item in parameter '" + path + "' is not a valid AE stack: " + e.getMessage());
+                throw ErrorCodes
+                    .invalidParams("item in parameter '" + p + "' is not a valid AE stack: " + e.getMessage());
             }
             if (aeStack == null) {
-                throw com.koracan.tea.core.JsonParams
-                    .invalid("item in parameter '" + path + "' could not be converted to an AE stack");
+                throw ErrorCodes.invalidParams("item in parameter '" + p + "' could not be converted to an AE stack");
             }
-            aeStack.setStackSize(parsed.count);
+            aeStack.setStackSize(stack.count);
             return aeStack;
         }
-        IAEFluidStack aeStack;
-        try {
-            aeStack = AEFluidStack.create(parsed.fluidStack);
-        } catch (RuntimeException e) {
-            throw com.koracan.tea.core.JsonParams
-                .invalid("fluid in parameter '" + path + "' is not a valid AE stack: " + e.getMessage());
+        if (stack.isFluid()) {
+            Fluid fluid;
+            try {
+                fluid = FluidRegistry.getFluid(stack.fluid);
+            } catch (RuntimeException | LinkageError e) {
+                fluid = null;
+            }
+            if (fluid == null) {
+                throw ErrorCodes.invalidParams("unknown fluid '" + stack.fluid + "' in parameter '" + p + ".fluid'");
+            }
+            IAEFluidStack aeStack;
+            try {
+                aeStack = AEFluidStack.create(new FluidStack(fluid, 1));
+            } catch (RuntimeException e) {
+                throw ErrorCodes
+                    .invalidParams("fluid in parameter '" + p + "' is not a valid AE stack: " + e.getMessage());
+            }
+            if (aeStack == null) {
+                throw ErrorCodes.invalidParams("fluid in parameter '" + p + "' could not be converted to an AE stack");
+            }
+            aeStack.setStackSize(stack.count);
+            return aeStack;
         }
-        if (aeStack == null) {
-            throw com.koracan.tea.core.JsonParams
-                .invalid("fluid in parameter '" + path + "' could not be converted to an AE stack");
-        }
-        aeStack.setStackSize(parsed.count);
-        return aeStack;
-    }
-
-    public static JsonObject parseKey(JsonObject key, String path, ItemLookup lookup) {
-        return AeResourceViews.parseKey(key, path, lookup);
+        throw ErrorCodes.invalidParams("unsupported resource kind in parameter '" + p + "'");
     }
 }

@@ -289,6 +289,12 @@ public final class FakePatternAccess implements AePatternAccess {
     }
 
     @Override
+    public boolean networkRemove(String networkHandle, PatternItemToken item) {
+        requireNetwork(networkHandle);
+        return networkAccepted.remove(item);
+    }
+
+    @Override
     public void setSlot(String providerNode, int slot, PatternItemToken item) {
         ProviderState state = resolveState(providerNode);
         if (slot < 0 || slot >= state.slots.size()) {

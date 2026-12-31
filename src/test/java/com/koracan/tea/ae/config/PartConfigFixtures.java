@@ -8,6 +8,7 @@ import java.util.Map;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.koracan.tea.ae.ResourceStack;
 import com.koracan.tea.model.Pos;
 
 /** Shared fake-world fixtures for AE part config service tests. */
@@ -61,8 +62,8 @@ final class PartConfigFixtures {
         Map<String, List<String>> options = new LinkedHashMap<String, List<String>>();
         options.put("BLOCK", Arrays.asList("YES", "NO"));
         options.put("SMART_BLOCK", Arrays.asList("YES", "NO"));
-        List<JsonObject> filterSlots = new ArrayList<JsonObject>();
-        filterSlots.add(json("{\"kind\":\"item\",\"item\":\"minecraft:coal\",\"count\":1,\"display\":\"Coal\"}"));
+        List<ResourceStack> filterSlots = new ArrayList<ResourceStack>();
+        filterSlots.add(ResourceStack.item("minecraft:coal", 0, 1, null, "", "Coal"));
         for (int i = 1; i < 9; i++) filterSlots.add(null);
         Map<String, Integer> upgrades = new LinkedHashMap<String, Integer>();
         upgrades.put("CRAFTING", Integer.valueOf(1));
@@ -84,10 +85,10 @@ final class PartConfigFixtures {
         settings.put("ACCESS", "READ_WRITE");
         Map<String, List<String>> options = new LinkedHashMap<String, List<String>>();
         options.put("ACCESS", Arrays.asList("READ_WRITE", "READ", "WRITE"));
-        List<JsonObject> filterSlots = new ArrayList<JsonObject>();
-        filterSlots.add(json("{\"kind\":\"item\",\"item\":\"minecraft:iron_ingot\",\"count\":1}"));
+        List<ResourceStack> filterSlots = new ArrayList<ResourceStack>();
+        filterSlots.add(ResourceStack.item("minecraft:iron_ingot", 0, 1, null, "", ""));
         filterSlots.add(null);
-        filterSlots.add(json("{\"kind\":\"fluid\",\"fluid\":\"water\",\"amount\":1000}"));
+        filterSlots.add(ResourceStack.fluid("water", 1000, ""));
         return new AePartSnapshot(
             new AePartIdentity(STORAGE_BUS, NETWORK, new Pos(0, 10, 64, 21), 2, "PartStorageBus", "Storage Bus"),
             new AePartCapabilities(true, true, true, true, false, false),
@@ -105,7 +106,7 @@ final class PartConfigFixtures {
         settings.put("REDSTONE_EMITTER", "HIGH_SIGNAL");
         Map<String, List<String>> options = new LinkedHashMap<String, List<String>>();
         options.put("REDSTONE_EMITTER", Arrays.asList("HIGH_SIGNAL", "LOW_SIGNAL"));
-        List<JsonObject> filterSlots = new ArrayList<JsonObject>();
+        List<ResourceStack> filterSlots = new ArrayList<ResourceStack>();
         filterSlots.add(null);
         return new AePartSnapshot(
             new AePartIdentity(LEVEL_EMITTER, NETWORK, new Pos(0, 10, 64, 22), -1, "PartLevelEmitter", "Level Emitter"),
@@ -124,7 +125,7 @@ final class PartConfigFixtures {
         settings.put("ADVANCED_LEVEL_EMITTER_LOGIC", "OR");
         Map<String, List<String>> options = new LinkedHashMap<String, List<String>>();
         options.put("ADVANCED_LEVEL_EMITTER_LOGIC", Arrays.asList("AND", "OR"));
-        List<JsonObject> filterSlots = new ArrayList<JsonObject>();
+        List<ResourceStack> filterSlots = new ArrayList<ResourceStack>();
         for (int i = 0; i < 6; i++) filterSlots.add(null);
         List<AeLevelEmitterView.Slot> slots = new ArrayList<AeLevelEmitterView.Slot>();
         for (int i = 0; i < 6; i++) {
@@ -153,7 +154,7 @@ final class PartConfigFixtures {
         settings.put("BLOCK", "NO");
         Map<String, List<String>> options = new LinkedHashMap<String, List<String>>();
         options.put("BLOCK", Arrays.asList("YES", "NO"));
-        List<JsonObject> filterSlots = new ArrayList<JsonObject>();
+        List<ResourceStack> filterSlots = new ArrayList<ResourceStack>();
         for (int i = 0; i < 9; i++) filterSlots.add(null);
         return new AePartSnapshot(
             new AePartIdentity(TILE_INTERFACE, NETWORK, new Pos(0, 10, 64, 25), -1, "TileInterface", "ME Interface"),

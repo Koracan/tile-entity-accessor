@@ -6,9 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.google.gson.JsonObject;
+import com.koracan.tea.ae.ResourceStack;
 
-/** Full read view of one AE node's configurable state. */
 public final class AePartSnapshot {
 
     public final AePartIdentity identity;
@@ -16,13 +15,13 @@ public final class AePartSnapshot {
     public final Map<String, String> settings;
     public final Map<String, List<String>> settingOptions;
     public final Integer priority;
-    public final List<JsonObject> filterSlots;
+    public final List<ResourceStack> filterSlots;
     public final String oreFilter;
     public final Map<String, Integer> upgrades;
     public final AeLevelEmitterView levelEmitter;
 
     public AePartSnapshot(AePartIdentity identity, AePartCapabilities capabilities, Map<String, String> settings,
-        Map<String, List<String>> settingOptions, Integer priority, List<JsonObject> filterSlots, String oreFilter,
+        Map<String, List<String>> settingOptions, Integer priority, List<ResourceStack> filterSlots, String oreFilter,
         Map<String, Integer> upgrades, AeLevelEmitterView levelEmitter) {
         if (identity == null) throw new IllegalArgumentException("identity must not be null");
         if (capabilities == null) throw new IllegalArgumentException("capabilities must not be null");
@@ -33,7 +32,7 @@ public final class AePartSnapshot {
         this.settingOptions = copyOptions(settingOptions);
         this.priority = priority;
         this.filterSlots = filterSlots == null ? null
-            : Collections.unmodifiableList(new ArrayList<JsonObject>(filterSlots));
+            : Collections.unmodifiableList(new ArrayList<ResourceStack>(filterSlots));
         this.oreFilter = oreFilter;
         this.upgrades = upgrades == null ? null
             : Collections.unmodifiableMap(new LinkedHashMap<String, Integer>(upgrades));

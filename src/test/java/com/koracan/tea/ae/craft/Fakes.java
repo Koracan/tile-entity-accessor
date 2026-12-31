@@ -9,6 +9,7 @@ import java.util.Set;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.koracan.tea.ae.ResourceStack;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.EventSink;
 import com.koracan.tea.model.TeaException;
@@ -36,13 +37,12 @@ final class Fakes {
     static final CraftTargetParser PARSER = new CraftTargetParser() {
 
         @Override
-        public CraftTarget parse(JsonObject resourceSpec, long count) {
-            String item = resourceSpec != null && resourceSpec.has("item") ? resourceSpec.get("item")
-                .getAsString() : "minecraft:coal";
-            JsonObject resource = new JsonObject();
-            resource.addProperty("kind", "item");
-            resource.addProperty("item", item);
-            resource.addProperty("count", count);
+        public CraftTarget parse(ResourceStack resourceSpec, long count) {
+            String item = resourceSpec != null && resourceSpec.isItem() && !resourceSpec.item.isEmpty()
+                ? resourceSpec.item
+                : "minecraft:coal";
+            ResourceStack resource = resourceSpec != null ? resourceSpec.withCount(count)
+                : ResourceStack.item(item, 0, count, null, "", "");
             return new CraftTarget("payload:" + item + ":" + count, resource);
         }
     };

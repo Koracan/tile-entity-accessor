@@ -1,8 +1,5 @@
 package com.koracan.tea.ae.config;
 
-import com.google.gson.JsonObject;
-
-/** Generic capability flags of an AE node, independent of concrete part or tile classes. */
 public final class AePartCapabilities {
 
     public final boolean settings;
@@ -24,16 +21,5 @@ public final class AePartCapabilities {
 
     public boolean any() {
         return settings || priority || filter || oreFilter || levelEmitter || patternProvider;
-    }
-
-    public JsonObject toJson() {
-        JsonObject o = new JsonObject();
-        o.addProperty("settings", settings);
-        o.addProperty("priority", priority);
-        o.addProperty("filter", filter);
-        o.addProperty("oreFilter", oreFilter);
-        o.addProperty("levelEmitter", levelEmitter);
-        o.addProperty("patternProvider", patternProvider);
-        return o;
     }
 }

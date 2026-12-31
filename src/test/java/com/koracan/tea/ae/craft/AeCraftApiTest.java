@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
 
 import com.google.gson.JsonObject;
+import com.koracan.tea.ae.TestLookups;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.ApiRegistry;
 import com.koracan.tea.rpc.RawRpcMethod;
@@ -27,7 +28,7 @@ public class AeCraftApiTest {
         final Fakes.RecordingSink sink = new Fakes.RecordingSink();
         final long[] tick = { 7L };
         final AeCraftService service = new AeCraftService(access, sink, () -> tick[0], Fakes.PARSER);
-        final AeCraftApi api = new AeCraftApi(service);
+        final AeCraftApi api = new AeCraftApi(service, TestLookups.permissive());
         final Map<String, RawRpcMethod> methods = new LinkedHashMap<String, RawRpcMethod>();
 
         Fixture() {
@@ -126,9 +127,9 @@ public class AeCraftApiTest {
                 .isCancelled());
         assertEquals(
             "cancelled",
-            f.service.status(Fakes.json("{\"jobId\":\"job-api\"}"))
-                .get("state")
-                .getAsString());
+            ((JsonObject) f.methods.get("ae.craft.status")
+                .invoke(Fakes.json("{\"jobId\":\"job-api\"}"), null)).get("state")
+                    .getAsString());
         f.api.onTick();
         assertEquals(2, f.sink.events.size());
 

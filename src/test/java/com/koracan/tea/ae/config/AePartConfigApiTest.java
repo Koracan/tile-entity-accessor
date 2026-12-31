@@ -15,6 +15,7 @@ import org.junit.Test;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.koracan.tea.ae.TestLookups;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.rpc.ApiRegistry;
@@ -23,8 +24,8 @@ import com.koracan.tea.rpc.RpcException;
 
 public class AePartConfigApiTest {
 
-    private static AePartConfigService service() {
-        return new AePartConfigService(PartConfigFixtures.fixture());
+    private static PartConfigServiceAdapter service() {
+        return new PartConfigServiceAdapter(PartConfigFixtures.fixture());
     }
 
     private static Map<String, RawRpcMethod> register(AePartConfigApi api) {
@@ -73,7 +74,7 @@ public class AePartConfigApiTest {
     @Test
     public void apiRegistersExactlyThePartConfigurationMethods() throws Exception {
         FakePartConfigAccess fake = PartConfigFixtures.fixture();
-        Map<String, RawRpcMethod> methods = register(new AePartConfigApi(fake));
+        Map<String, RawRpcMethod> methods = register(new AePartConfigApi(fake, TestLookups.permissive()));
         assertEquals(3, methods.size());
         assertTrue(methods.containsKey("ae.part.list"));
         assertTrue(methods.containsKey("ae.part.get"));
@@ -108,7 +109,7 @@ public class AePartConfigApiTest {
 
     @Test
     public void listReturnsOnlyCapableNodesInDeterministicOrderWithCapabilities() {
-        AePartConfigService service = service();
+        PartConfigServiceAdapter service = service();
         JsonObject result = service
             .list(PartConfigFixtures.json("{\"handle\":\"" + PartConfigFixtures.NETWORK + "\"}"));
         assertEquals(
@@ -194,7 +195,7 @@ public class AePartConfigApiTest {
 
     @Test
     public void listSupportsBoxScopeAndDecimalCursorPaging() {
-        AePartConfigService service = service();
+        PartConfigServiceAdapter service = service();
         JsonObject boxed = service.list(
             PartConfigFixtures.json(
                 "{\"handle\":\"" + PartConfigFixtures.NETWORK
@@ -252,7 +253,7 @@ public class AePartConfigApiTest {
 
     @Test
     public void listRejectsMalformedParametersAndUnknownNetworks() {
-        final AePartConfigService service = service();
+        final PartConfigServiceAdapter service = service();
         assertInvalidParams(() -> service.list(PartConfigFixtures.json("{}")));
         assertInvalidParams(() -> service.list(PartConfigFixtures.json("{\"handle\":\"\"}")));
         assertInvalidParams(
@@ -283,7 +284,7 @@ public class AePartConfigApiTest {
 
     @Test
     public void getRendersInterfaceSettingsPriorityFilterAndUpgrades() {
-        AePartConfigService service = service();
+        PartConfigServiceAdapter service = service();
         JsonObject result = service.get(PartConfigFixtures.json("{\"node\":\"" + PartConfigFixtures.INTERFACE + "\"}"));
         JsonObject node = result.getAsJsonObject("node");
         assertEquals(
@@ -369,7 +370,7 @@ public class AePartConfigApiTest {
 
     @Test
     public void getRendersStorageBusOreFilterFluidSlotsAndEmptyUpgrades() {
-        AePartConfigService service = service();
+        PartConfigServiceAdapter service = service();
         JsonObject result = service
             .get(PartConfigFixtures.json("{\"node\":\"" + PartConfigFixtures.STORAGE_BUS + "\"}"));
         assertEquals(
@@ -419,7 +420,7 @@ public class AePartConfigApiTest {
 
     @Test
     public void getRendersBasicAndAdvancedLevelEmitters() {
-        AePartConfigService service = service();
+        PartConfigServiceAdapter service = service();
         JsonObject basic = service
             .get(PartConfigFixtures.json("{\"node\":\"" + PartConfigFixtures.LEVEL_EMITTER + "\"}"));
         JsonObject basicEmitter = basic.getAsJsonObject("levelEmitter");
@@ -480,7 +481,7 @@ public class AePartConfigApiTest {
 
     @Test
     public void getReturnsCapabilitylessNodeWithoutOptionalFields() {
-        AePartConfigService service = service();
+        PartConfigServiceAdapter service = service();
         JsonObject result = service
             .get(PartConfigFixtures.json("{\"node\":\"" + PartConfigFixtures.CONTROLLER + "\"}"));
         JsonObject caps = result.getAsJsonObject("capabilities");
@@ -501,7 +502,7 @@ public class AePartConfigApiTest {
 
     @Test
     public void getRejectsMissingOrUnknownNodes() {
-        final AePartConfigService service = service();
+        final PartConfigServiceAdapter service = service();
         final String missing = PartConfigFixtures.INTERFACE;
         assertInvalidParams(() -> service.get(PartConfigFixtures.json("{}")));
         assertInvalidParams(() -> service.get(PartConfigFixtures.json("{\"node\":\"\"}")));

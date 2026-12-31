@@ -4,27 +4,25 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import com.google.gson.JsonObject;
+import com.koracan.tea.ae.ResourceStack;
 
-/** Result of an AE crafting simulation (plan calculation), ready for response rendering or job submission. */
 public final class CraftPlanResult {
 
-    /** Opaque production handle (the AE ICraftingJob); fakeable in unit tests. */
     public final Object job;
     public final boolean feasible;
     public final long bytes;
     public final String error;
-    public final List<JsonObject> plan;
+    public final List<ResourceStack> plan;
 
-    public CraftPlanResult(Object job, boolean feasible, long bytes, String error, List<JsonObject> plan) {
+    public CraftPlanResult(Object job, boolean feasible, long bytes, String error, List<ResourceStack> plan) {
         this.job = job;
         this.feasible = feasible;
         this.bytes = bytes;
         this.error = error == null || error.isEmpty() ? null : error;
-        List<JsonObject> copy = new ArrayList<JsonObject>();
+        List<ResourceStack> copy = new ArrayList<ResourceStack>();
         if (plan != null) {
-            for (JsonObject entry : plan) {
-                if (entry != null) copy.add(CraftJson.copy(entry));
+            for (ResourceStack entry : plan) {
+                if (entry != null) copy.add(entry);
             }
         }
         this.plan = Collections.unmodifiableList(copy);

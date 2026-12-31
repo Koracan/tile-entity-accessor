@@ -19,8 +19,12 @@ import org.junit.Test;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.koracan.tea.ae.ResourceStack;
+import com.koracan.tea.ae.TestLookups;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.TeaException;
+import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcException;
 
 public class AeCraftServiceTest {
@@ -35,9 +39,50 @@ public class AeCraftServiceTest {
         final Fakes.RecordingSink sink = new Fakes.RecordingSink();
         final long[] tick = { 100L };
         final AeCraftService service;
+        final java.util.Map<String, RawRpcMethod> methods = new java.util.LinkedHashMap<String, RawRpcMethod>();
 
         Harness() {
-            this.service = new AeCraftService(access, sink, () -> tick[0], Fakes.PARSER);
+            this.service = new AeCraftService(access, sink, () -> tick[0], Fakes.PARSER, TestLookups.permissive());
+            new AeCraftApi(service, TestLookups.permissive()).register(new ApiRegistry() {
+
+                @Override
+                public void register(String method, RawRpcMethod implementation) {
+                    methods.put(method, implementation);
+                }
+            });
+        }
+
+        @SuppressWarnings("unchecked")
+        CompletionStage<Object> plan(JsonObject params) {
+            return (CompletionStage<Object>) (CompletionStage<?>) invoke("ae.craft.plan", params);
+        }
+
+        @SuppressWarnings("unchecked")
+        CompletionStage<Object> order(JsonObject params) {
+            return (CompletionStage<Object>) (CompletionStage<?>) invoke("ae.craft.order", params);
+        }
+
+        JsonObject list(JsonObject params) {
+            return (JsonObject) invoke("ae.craft.list", params);
+        }
+
+        JsonObject status(JsonObject params) {
+            return (JsonObject) invoke("ae.craft.status", params);
+        }
+
+        JsonObject cancel(JsonObject params) {
+            return (JsonObject) invoke("ae.craft.cancel", params);
+        }
+
+        private Object invoke(String method, JsonObject params) {
+            try {
+                return methods.get(method)
+                    .invoke(params, null);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
         }
     }
 
@@ -83,7 +128,7 @@ public class AeCraftServiceTest {
     private static JsonObject completeOrder(Harness h, String paramsJson, Fakes.SubmitHandler handler)
         throws Exception {
         h.access.submitHandler = handler;
-        CompletionStage<Object> stage = h.service.order(Fakes.json(paramsJson));
+        CompletionStage<Object> stage = h.order(Fakes.json(paramsJson));
         Fakes.SimulationCall call = h.access.lastSimulation();
         assertNotNull(call);
         call.callback.onSimulationComplete(new CraftPlanResult("sim-job", true, 128L, null, null));
@@ -106,7 +151,7 @@ public class AeCraftServiceTest {
                     32L,
                     10L,
                     6L,
-                    Fakes.json("{\"kind\":\"item\",\"item\":\"minecraft:coal\",\"count\":10}"));
+                    ResourceStack.item("minecraft:coal", 0, 10, null, "", ""));
                 if (handleRef != null) handleRef.set(jobHandle);
                 return new CraftSubmission(jobId, cpu, jobHandle);
             }
@@ -116,22 +161,18 @@ public class AeCraftServiceTest {
     @Test
     public void planCompletesAsyncFromSimulationCallback() throws Exception {
         Harness h = new Harness();
-        CompletionStage<Object> stage = h.service.plan(
+        CompletionStage<Object> stage = h.plan(
             Fakes.json(
                 "{\"handle\":\"" + HANDLE
                     + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\",\"count\":99},\"count\":5}"));
         assertEquals(1, h.access.simulations.size());
         Fakes.SimulationCall call = h.access.simulations.get(0);
         assertEquals("payload:minecraft:coal:5", call.target.payload);
-        assertEquals(
-            5L,
-            call.target.resource.get("count")
-                .getAsLong());
+        assertEquals(5L, call.target.resource.count);
         CompletableFuture<Object> future = stage.toCompletableFuture();
         assertFalse(future.isDone());
 
-        List<JsonObject> plan = Arrays
-            .asList(Fakes.json("{\"kind\":\"item\",\"item\":\"minecraft:planks\",\"count\":4}"));
+        List<ResourceStack> plan = Arrays.asList(ResourceStack.item("minecraft:planks", 0, 4, null, "", ""));
         call.callback.onSimulationComplete(new CraftPlanResult("sim", true, 256L, null, plan));
         JsonObject result = (JsonObject) future.get(1, TimeUnit.SECONDS);
         assertEquals(
@@ -170,7 +211,7 @@ public class AeCraftServiceTest {
     @Test
     public void planReportsInfeasibleSimulationWithError() throws Exception {
         Harness h = new Harness();
-        CompletionStage<Object> stage = h.service.plan(
+        CompletionStage<Object> stage = h.plan(
             Fakes.json(
                 "{\"handle\":\"" + HANDLE
                     + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\"},\"count\":2}"));
@@ -200,21 +241,21 @@ public class AeCraftServiceTest {
 
             @Override
             public Object run() {
-                return h.service.plan(Fakes.json("{}"));
+                return h.plan(Fakes.json("{}"));
             }
         });
         assertInvalid(new ThrowingAction() {
 
             @Override
             public Object run() {
-                return h.service.plan(Fakes.json("{\"handle\":\"\"}"));
+                return h.plan(Fakes.json("{\"handle\":\"\"}"));
             }
         });
         assertInvalid(new ThrowingAction() {
 
             @Override
             public Object run() {
-                return h.service.plan(
+                return h.plan(
                     Fakes.json("{\"handle\":\"" + HANDLE + "\",\"resource\":{\"kind\":\"item\",\"item\":\"a\"}}"));
             }
         });
@@ -222,7 +263,7 @@ public class AeCraftServiceTest {
 
             @Override
             public Object run() {
-                return h.service.plan(
+                return h.plan(
                     Fakes.json(
                         "{\"handle\":\"" + HANDLE + "\",\"resource\":{\"kind\":\"item\",\"item\":\"a\"},\"count\":0}"));
             }
@@ -231,7 +272,7 @@ public class AeCraftServiceTest {
 
             @Override
             public Object run() {
-                return h.service.plan(
+                return h.plan(
                     Fakes.json(
                         "{\"handle\":\"" + HANDLE
                             + "\",\"resource\":{\"kind\":\"item\",\"item\":\"a\"},\"count\":-3}"));
@@ -241,7 +282,7 @@ public class AeCraftServiceTest {
 
             @Override
             public Object run() {
-                return h.service.plan(
+                return h.plan(
                     Fakes.json(
                         "{\"handle\":\"" + HANDLE
                             + "\",\"resource\":{\"kind\":\"item\",\"item\":\"a\"},\"count\":\"5\"}"));
@@ -251,14 +292,14 @@ public class AeCraftServiceTest {
 
             @Override
             public Object run() {
-                return h.service.plan(Fakes.json("{\"handle\":\"" + HANDLE + "\",\"resource\":5,\"count\":1}"));
+                return h.plan(Fakes.json("{\"handle\":\"" + HANDLE + "\",\"resource\":5,\"count\":1}"));
             }
         });
         assertInvalid(new ThrowingAction() {
 
             @Override
             public Object run() {
-                return h.service.order(
+                return h.order(
                     Fakes.json(
                         "{\"handle\":\"" + HANDLE
                             + "\",\"resource\":{\"kind\":\"item\",\"item\":\"a\"},\"count\":1,\"cpu\":\"\"}"));
@@ -268,7 +309,7 @@ public class AeCraftServiceTest {
 
             @Override
             public Object run() {
-                return h.service.order(
+                return h.order(
                     Fakes.json(
                         "{\"handle\":\"" + HANDLE
                             + "\",\"resource\":{\"kind\":\"item\",\"item\":\"a\"},\"count\":1,\"cpu\":5}"));
@@ -279,7 +320,7 @@ public class AeCraftServiceTest {
 
             @Override
             public Object run() {
-                return h.service.plan(
+                return h.plan(
                     Fakes.json(
                         "{\"handle\":\"n-ffffffffffffffff\",\"resource\":{\"kind\":\"item\",\"item\":\"a\"},\"count\":1}"));
             }
@@ -294,7 +335,7 @@ public class AeCraftServiceTest {
         final AtomicReference<Fakes.FakeJobHandle> handleRef = new AtomicReference<Fakes.FakeJobHandle>();
         final AtomicReference<String> cpuRef = new AtomicReference<String>();
         final AtomicReference<CraftPlanResult> simRef = new AtomicReference<CraftPlanResult>();
-        CompletionStage<Object> stage = h.service.order(
+        CompletionStage<Object> stage = h.order(
             Fakes.json(
                 "{\"handle\":\"" + HANDLE
                     + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\"},\"count\":10,\"cpu\":\""
@@ -362,7 +403,7 @@ public class AeCraftServiceTest {
                 .getAsString());
         assertFalse(running.data.has("error"));
 
-        JsonObject status = h.service.status(Fakes.json("{\"jobId\":\"job-abc\"}"));
+        JsonObject status = h.status(Fakes.json("{\"jobId\":\"job-abc\"}"));
         assertEquals(
             "running",
             status.get("state")
@@ -415,7 +456,7 @@ public class AeCraftServiceTest {
             done.data.get("jobId")
                 .getAsString());
         assertFalse(done.data.has("error"));
-        JsonObject doneStatus = h.service.status(Fakes.json("{\"jobId\":\"job-abc\"}"));
+        JsonObject doneStatus = h.status(Fakes.json("{\"jobId\":\"job-abc\"}"));
         assertEquals(
             "done",
             doneStatus.get("state")
@@ -447,7 +488,7 @@ public class AeCraftServiceTest {
     @Test
     public void orderInfeasibleFailsWithCraftFailedAndNoJob() throws Exception {
         Harness h = new Harness();
-        CompletionStage<Object> stage = h.service.order(
+        CompletionStage<Object> stage = h.order(
             Fakes.json(
                 "{\"handle\":\"" + HANDLE
                     + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\"},\"count\":2}"));
@@ -462,7 +503,7 @@ public class AeCraftServiceTest {
 
             @Override
             public Object run() {
-                return h.service.status(Fakes.json("{\"jobId\":\"job-missing\"}"));
+                return h.status(Fakes.json("{\"jobId\":\"job-missing\"}"));
             }
         });
         assertTrue(unknown instanceof RpcException);
@@ -472,7 +513,7 @@ public class AeCraftServiceTest {
     @Test
     public void orderSubmitErrorsCompleteExceptionally() {
         final Harness h = new Harness();
-        CompletionStage<Object> stage = h.service.order(
+        CompletionStage<Object> stage = h.order(
             Fakes.json(
                 "{\"handle\":\"" + HANDLE
                     + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\"},\"count\":2}"));
@@ -491,7 +532,7 @@ public class AeCraftServiceTest {
         assertTrue(h.sink.events.isEmpty());
 
         final Harness h2 = new Harness();
-        CompletionStage<Object> stage2 = h2.service.order(
+        CompletionStage<Object> stage2 = h2.order(
             Fakes.json(
                 "{\"handle\":\"" + HANDLE
                     + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\"},\"count\":2}"));
@@ -521,7 +562,7 @@ public class AeCraftServiceTest {
         assertEquals(1, h.sink.events.size());
         Fakes.FakeJobHandle handle = handleRef.get();
 
-        JsonObject first = h.service.cancel(Fakes.json("{\"jobId\":\"job-cancel\"}"));
+        JsonObject first = h.cancel(Fakes.json("{\"jobId\":\"job-cancel\"}"));
         assertTrue(
             first.get("cancelled")
                 .getAsBoolean());
@@ -540,11 +581,11 @@ public class AeCraftServiceTest {
         assertFalse(cancelled.data.has("error"));
         assertEquals(
             "cancelled",
-            h.service.status(Fakes.json("{\"jobId\":\"job-cancel\"}"))
+            h.status(Fakes.json("{\"jobId\":\"job-cancel\"}"))
                 .get("state")
                 .getAsString());
 
-        JsonObject second = h.service.cancel(Fakes.json("{\"jobId\":\"job-cancel\"}"));
+        JsonObject second = h.cancel(Fakes.json("{\"jobId\":\"job-cancel\"}"));
         assertFalse(
             second.get("cancelled")
                 .getAsBoolean());
@@ -562,7 +603,7 @@ public class AeCraftServiceTest {
             simpleHandler("job-cancel2", Fakes.CPU, handleRef, null, null));
         Fakes.FakeJobHandle handle = handleRef.get();
         handle.cancelNotifies = false;
-        JsonObject result = h.service.cancel(Fakes.json("{\"jobId\":\"job-cancel2\"}"));
+        JsonObject result = h.cancel(Fakes.json("{\"jobId\":\"job-cancel2\"}"));
         assertTrue(
             result.get("cancelled")
                 .getAsBoolean());
@@ -574,7 +615,7 @@ public class AeCraftServiceTest {
                 .getAsString());
         assertEquals(
             "cancelled",
-            h.service.status(Fakes.json("{\"jobId\":\"job-cancel2\"}"))
+            h.status(Fakes.json("{\"jobId\":\"job-cancel2\"}"))
                 .get("state")
                 .getAsString());
     }
@@ -590,7 +631,7 @@ public class AeCraftServiceTest {
         Fakes.FakeJobHandle handle = handleRef.get();
         handle.complete();
         assertEquals(2, h.sink.events.size());
-        JsonObject result = h.service.cancel(Fakes.json("{\"jobId\":\"job-done\"}"));
+        JsonObject result = h.cancel(Fakes.json("{\"jobId\":\"job-done\"}"));
         assertFalse(
             result.get("cancelled")
                 .getAsBoolean());
@@ -608,13 +649,13 @@ public class AeCraftServiceTest {
             simpleHandler("job-silent", Fakes.CPU, handleRef, null, null));
         Fakes.FakeJobHandle handle = handleRef.get();
         handle.completeSilently();
-        JsonObject status = h.service.status(Fakes.json("{\"jobId\":\"job-silent\"}"));
+        JsonObject status = h.status(Fakes.json("{\"jobId\":\"job-silent\"}"));
         assertEquals(
             "done",
             status.get("state")
                 .getAsString());
         assertEquals(2, h.sink.events.size());
-        h.service.status(Fakes.json("{\"jobId\":\"job-silent\"}"));
+        h.status(Fakes.json("{\"jobId\":\"job-silent\"}"));
         assertEquals(2, h.sink.events.size());
 
         final Harness h2 = new Harness();
@@ -635,7 +676,7 @@ public class AeCraftServiceTest {
         assertEquals(2, h2.sink.events.size());
         assertEquals(
             "cancelled",
-            h2.service.status(Fakes.json("{\"jobId\":\"job-tick\"}"))
+            h2.status(Fakes.json("{\"jobId\":\"job-tick\"}"))
                 .get("state")
                 .getAsString());
     }
@@ -660,7 +701,7 @@ public class AeCraftServiceTest {
             "boom",
             failed.data.get("error")
                 .getAsString());
-        JsonObject status = h.service.status(Fakes.json("{\"jobId\":\"job-fail\"}"));
+        JsonObject status = h.status(Fakes.json("{\"jobId\":\"job-fail\"}"));
         assertEquals(
             "failed",
             status.get("state")
@@ -670,7 +711,7 @@ public class AeCraftServiceTest {
             status.get("error")
                 .getAsString());
         assertFalse(
-            h.service.cancel(Fakes.json("{\"jobId\":\"job-fail\"}"))
+            h.cancel(Fakes.json("{\"jobId\":\"job-fail\"}"))
                 .get("cancelled")
                 .getAsBoolean());
         assertEquals(2, h.sink.events.size());
@@ -700,7 +741,7 @@ public class AeCraftServiceTest {
             Long.valueOf(2048L),
             Long.valueOf(64L),
             Long.valueOf(32L),
-            Fakes.json("{\"kind\":\"item\",\"item\":\"minecraft:diamond\",\"count\":64}"),
+            ResourceStack.item("minecraft:diamond", 0, 64, null, "", ""),
             Long.valueOf(77L),
             "ONLY_NONPLAYER");
         h.access.cpus.add(cpuB);
@@ -719,14 +760,14 @@ public class AeCraftServiceTest {
                 return new CraftSubmission(jobId, cpu, hnd);
             }
         };
-        CompletionStage<Object> stage1 = h.service.order(
+        CompletionStage<Object> stage1 = h.order(
             Fakes.json(
                 "{\"handle\":\"" + HANDLE
                     + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\"},\"count\":1}"));
         h.access.lastSimulation().callback.onSimulationComplete(new CraftPlanResult("s1", true, 8L, null, null));
         stage1.toCompletableFuture()
             .get(1, TimeUnit.SECONDS);
-        CompletionStage<Object> stage2 = h.service.order(
+        CompletionStage<Object> stage2 = h.order(
             Fakes.json(
                 "{\"handle\":\"" + HANDLE2
                     + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\"},\"count\":2}"));
@@ -734,7 +775,7 @@ public class AeCraftServiceTest {
         stage2.toCompletableFuture()
             .get(1, TimeUnit.SECONDS);
 
-        JsonObject list = h.service.list(Fakes.json("{\"handle\":\"" + HANDLE + "\"}"));
+        JsonObject list = h.list(Fakes.json("{\"handle\":\"" + HANDLE + "\"}"));
         JsonArray cpus = list.getAsJsonArray("cpus");
         assertEquals(2, cpus.size());
         JsonObject first = cpus.get(0)
@@ -807,7 +848,7 @@ public class AeCraftServiceTest {
                 .getAsJsonObject()
                 .get("jobId")
                 .getAsString());
-        JsonObject list2 = h.service.list(Fakes.json("{\"handle\":\"" + HANDLE2 + "\"}"));
+        JsonObject list2 = h.list(Fakes.json("{\"handle\":\"" + HANDLE2 + "\"}"));
         assertEquals(
             1,
             list2.getAsJsonArray("jobs")
@@ -824,7 +865,7 @@ public class AeCraftServiceTest {
 
             @Override
             public Object run() {
-                return h.service.list(Fakes.json("{\"handle\":\"n-ffffffffffffffff\"}"));
+                return h.list(Fakes.json("{\"handle\":\"n-ffffffffffffffff\"}"));
             }
         });
         assertTrue(unknown instanceof TeaException);
@@ -838,35 +879,35 @@ public class AeCraftServiceTest {
 
             @Override
             public Object run() {
-                return h.service.list(Fakes.json("{}"));
+                return h.list(Fakes.json("{}"));
             }
         });
         assertInvalid(new ThrowingAction() {
 
             @Override
             public Object run() {
-                return h.service.status(Fakes.json("{}"));
+                return h.status(Fakes.json("{}"));
             }
         });
         assertInvalid(new ThrowingAction() {
 
             @Override
             public Object run() {
-                return h.service.status(Fakes.json("{\"jobId\":\"\"}"));
+                return h.status(Fakes.json("{\"jobId\":\"\"}"));
             }
         });
         assertInvalid(new ThrowingAction() {
 
             @Override
             public Object run() {
-                return h.service.cancel(Fakes.json("{}"));
+                return h.cancel(Fakes.json("{}"));
             }
         });
         Throwable statusUnknown = syncFailure(new ThrowingAction() {
 
             @Override
             public Object run() {
-                return h.service.status(Fakes.json("{\"jobId\":\"missing\"}"));
+                return h.status(Fakes.json("{\"jobId\":\"missing\"}"));
             }
         });
         assertTrue(statusUnknown instanceof RpcException);
@@ -875,7 +916,7 @@ public class AeCraftServiceTest {
 
             @Override
             public Object run() {
-                return h.service.cancel(Fakes.json("{\"jobId\":\"missing\"}"));
+                return h.cancel(Fakes.json("{\"jobId\":\"missing\"}"));
             }
         });
         assertTrue(cancelUnknown instanceof RpcException);

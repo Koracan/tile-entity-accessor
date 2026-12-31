@@ -12,7 +12,7 @@ import org.junit.Test;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.ae.TestLookups;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.rpc.ApiRegistry;
 import com.koracan.tea.rpc.RawRpcMethod;
@@ -44,7 +44,7 @@ public class AePatternsApiTest {
         FakePatternAccess access = new FakePatternAccess();
         access.addProvider(NET, NODE, new Pos(0, 1, 2, 3), -1, "TileInterface", "ME Interface", 9);
         access.blanks = 1;
-        AePatternsApi api = new AePatternsApi(access, ItemLookup.empty());
+        AePatternsApi api = new AePatternsApi(access, TestLookups.permissive());
         Map<String, RawRpcMethod> methods = register(api);
         assertEquals(4, methods.size());
         assertNotNull(methods.get("ae.providers.list"));

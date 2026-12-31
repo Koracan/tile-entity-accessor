@@ -1,12 +1,10 @@
 package com.koracan.tea.ae;
 
-import com.google.gson.JsonObject;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 
-/** One stored AE resource (item or fluid) with its 64-bit stored count and craftable flag. */
 public final class AeStoredResource {
 
     public final String kind;
@@ -47,6 +45,12 @@ public final class AeStoredResource {
         return "";
     }
 
+    public ResourceStack toStack() {
+        if (isItem()) return ResourceStack.from(item, count);
+        if (isFluid()) return ResourceStack.from(fluid, count);
+        return null;
+    }
+
     public boolean matchesQuery(String query, ItemLookup lookup) {
         if (query == null || query.isEmpty()) return true;
         if (isItem()) return AeResourceViews.matchesItemQuery(item, query, lookup);
@@ -59,19 +63,6 @@ public final class AeStoredResource {
         if (isItem()) return AeResourceViews.matchesItemQueryCompiled(item, query);
         if (isFluid()) return AeResourceViews.matchesFluidQueryCompiled(fluid, query);
         return false;
-    }
-
-    public JsonObject toJson(boolean includeNbt, ItemLookup lookup) {
-        JsonObject out;
-        if (isItem()) {
-            out = AeResourceViews.itemToJson(item, count, includeNbt, lookup);
-        } else if (isFluid()) {
-            out = AeResourceViews.fluidToJson(fluid, count);
-        } else {
-            out = new JsonObject();
-        }
-        if (out != null && craftable) out.addProperty("craftable", true);
-        return out;
     }
 
     public AeStoredResource mergedWith(AeStoredResource other) {

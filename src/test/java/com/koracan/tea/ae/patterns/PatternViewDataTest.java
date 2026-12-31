@@ -83,7 +83,7 @@ public class PatternViewDataTest {
             true,
             true,
             true);
-        JsonObject withPrefix = view.toJson("p-1", Integer.valueOf(3), ItemLookup.empty());
+        JsonObject withPrefix = PatternViews.patternJson(view, "p-1", Integer.valueOf(3), ItemLookup.empty());
         assertEquals(
             "p-1",
             withPrefix.get("provider")
@@ -145,7 +145,7 @@ public class PatternViewDataTest {
             false,
             false,
             true);
-        JsonObject plain = fluidView.toJson(ItemLookup.empty());
+        JsonObject plain = PatternViews.patternJson(fluidView, null, null, ItemLookup.empty());
         assertFalse(plain.has("provider"));
         assertFalse(plain.has("slot"));
         JsonArray inputs = plain.getAsJsonArray("inputs");
@@ -165,7 +165,7 @@ public class PatternViewDataTest {
                 .getAsLong());
 
         PatternViewData invalid = PatternViewData.invalid();
-        JsonObject invalidJson = invalid.toJson(ItemLookup.empty());
+        JsonObject invalidJson = PatternViews.patternJson(invalid, null, null, ItemLookup.empty());
         assertEquals(
             "processing",
             invalidJson.get("type")

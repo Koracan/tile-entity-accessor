@@ -19,7 +19,6 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.Constants.NBT;
 
-import com.google.gson.JsonObject;
 import com.koracan.tea.TeaMod;
 import com.koracan.tea.ae.AeHandles;
 import com.koracan.tea.ae.AeItemConverter;
@@ -28,7 +27,7 @@ import com.koracan.tea.ae.AeNodeRef;
 import com.koracan.tea.ae.AeResourceJson;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.ae.AeSystem;
-import com.koracan.tea.core.JsonParams;
+import com.koracan.tea.ae.ResourceStack;
 import com.koracan.tea.core.SlotSelector;
 import com.koracan.tea.core.TransferService;
 import com.koracan.tea.model.ContainerAccess;
@@ -312,7 +311,7 @@ public final class Ae2PatternAccess implements AePatternAccess {
 
     @Override
     public PatternItemToken encodePattern(String providerNode, PatternSpecData spec) {
-        if (spec == null) throw JsonParams.invalid("parameter 'spec' must be an object");
+        if (spec == null) throw com.koracan.tea.model.ErrorCodes.invalidParams("parameter 'spec' must be an object");
         Resolved resolved = resolveProviderInternal(providerNode);
         World world = worldOf(resolved);
         if (spec.isCrafting()) return encodeCrafting(spec, world);
@@ -334,15 +333,16 @@ public final class Ae2PatternAccess implements AePatternAccess {
         }, 3, 3);
         List<IAEStack<?>> inputs = new ArrayList<IAEStack<?>>(9);
         for (int i = 0; i < 9; i++) {
-            JsonObject inputSpec = spec.inputs == null || i >= spec.inputs.size() ? null : spec.inputs.get(i);
+            ResourceStack inputSpec = spec.inputs == null || i >= spec.inputs.size() ? null : spec.inputs.get(i);
             if (inputSpec == null) {
                 inputs.add(null);
                 continue;
             }
             String path = "spec.inputs[" + i + "]";
-            IAEStack<?> stack = AeResourceJson.parseStack(inputSpec, 1L, path, lookup);
+            IAEStack<?> stack = AeResourceJson.toAeStack(inputSpec, path);
             if (!stack.isItem()) {
-                throw JsonParams.invalid("parameter '" + path + "' must be an item ResourceSpec");
+                throw com.koracan.tea.model.ErrorCodes
+                    .invalidParams("parameter '" + path + "' must be an item ResourceSpec");
             }
             inputs.add(stack);
             ItemStack mcStack = ((IAEItemStack) stack).getItemStack();
@@ -355,7 +355,8 @@ public final class Ae2PatternAccess implements AePatternAccess {
             recipe = null;
         }
         if (recipe == null) {
-            throw JsonParams.invalid("parameter 'spec.inputs' does not match any crafting recipe");
+            throw com.koracan.tea.model.ErrorCodes
+                .invalidParams("parameter 'spec.inputs' does not match any crafting recipe");
         }
         ItemStack result;
         try {
@@ -364,24 +365,29 @@ public final class Ae2PatternAccess implements AePatternAccess {
             result = null;
         }
         if (result == null || result.getItem() == null || result.stackSize <= 0) {
-            throw JsonParams.invalid("crafting recipe for 'spec.inputs' produced no result");
+            throw com.koracan.tea.model.ErrorCodes
+                .invalidParams("crafting recipe for 'spec.inputs' produced no result");
         }
         IAEItemStack recipeResult = AEItemStack.create(result.copy());
         if (recipeResult == null) {
-            throw JsonParams.invalid("crafting recipe result could not be converted to an AE stack");
+            throw com.koracan.tea.model.ErrorCodes
+                .invalidParams("crafting recipe result could not be converted to an AE stack");
         }
         if (spec.outputs != null) {
             if (spec.outputs.size() != 1) {
-                throw JsonParams.invalid("parameter 'spec.outputs' must match the crafting recipe result");
+                throw com.koracan.tea.model.ErrorCodes
+                    .invalidParams("parameter 'spec.outputs' must match the crafting recipe result");
             }
             String path = "spec.outputs[0]";
-            IAEStack<?> provided = AeResourceJson.parseStack(spec.outputs.get(0), 1L, path, lookup);
+            IAEStack<?> provided = AeResourceJson.toAeStack(spec.outputs.get(0), path);
             if (!provided.isItem()) {
-                throw JsonParams.invalid("parameter '" + path + "' must be an item ResourceSpec");
+                throw com.koracan.tea.model.ErrorCodes
+                    .invalidParams("parameter '" + path + "' must be an item ResourceSpec");
             }
             if (provided.getStackSize() != recipeResult.getStackSize() || !AeResourceJson.key(recipeResult)
                 .equals(AeResourceJson.key(provided))) {
-                throw JsonParams.invalid("parameter '" + path + "' does not match the crafting recipe result");
+                throw com.koracan.tea.model.ErrorCodes
+                    .invalidParams("parameter '" + path + "' does not match the crafting recipe result");
             }
         }
         NBTTagList tagIn = new NBTTagList();
@@ -401,18 +407,18 @@ public final class Ae2PatternAccess implements AePatternAccess {
         NBTTagList tagIn = new NBTTagList();
         if (spec.inputs != null) {
             for (int i = 0; i < spec.inputs.size(); i++) {
-                JsonObject inputSpec = spec.inputs.get(i);
+                ResourceStack inputSpec = spec.inputs.get(i);
                 if (inputSpec == null) continue;
-                IAEStack<?> stack = AeResourceJson.parseStack(inputSpec, 1L, "spec.inputs[" + i + "]", lookup);
+                IAEStack<?> stack = AeResourceJson.toAeStack(inputSpec, "spec.inputs[" + i + "]");
                 tagIn.appendTag(stack.toNBTGeneric());
             }
         }
         NBTTagList tagOut = new NBTTagList();
         if (spec.outputs != null) {
             for (int i = 0; i < spec.outputs.size(); i++) {
-                JsonObject outputSpec = spec.outputs.get(i);
+                ResourceStack outputSpec = spec.outputs.get(i);
                 if (outputSpec == null) continue;
-                IAEStack<?> stack = AeResourceJson.parseStack(outputSpec, 1L, "spec.outputs[" + i + "]", lookup);
+                IAEStack<?> stack = AeResourceJson.toAeStack(outputSpec, "spec.outputs[" + i + "]");
                 tagOut.appendTag(stack.toNBTGeneric());
             }
         }
@@ -471,14 +477,15 @@ public final class Ae2PatternAccess implements AePatternAccess {
             details = null;
         }
         if (details == null) {
-            throw JsonParams
-                .invalid("Encoded pattern failed AE validation (no matching recipe or invalid pattern data)");
+            throw com.koracan.tea.model.ErrorCodes
+                .invalidParams("Encoded pattern failed AE validation (no matching recipe or invalid pattern data)");
         }
         if (crafting && !details.isCraftable()) {
-            throw JsonParams.invalid("Crafting pattern did not decode as a crafting pattern");
+            throw com.koracan.tea.model.ErrorCodes
+                .invalidParams("Crafting pattern did not decode as a crafting pattern");
         }
         if (!crafting && details.isCraftable()) {
-            throw JsonParams.invalid("Processing pattern decoded as a crafting pattern");
+            throw com.koracan.tea.model.ErrorCodes.invalidParams("Processing pattern decoded as a crafting pattern");
         }
     }
 
@@ -570,6 +577,23 @@ public final class Ae2PatternAccess implements AePatternAccess {
             return false;
         } catch (RuntimeException e) {
             TeaMod.LOG.warn("ae patterns: failed to inject a pattern item", e);
+            return false;
+        }
+    }
+
+    @Override
+    public boolean networkRemove(String networkHandle, PatternItemToken item) {
+        IMEMonitor<IAEItemStack> monitor = itemMonitor(networkHandle);
+        ItemStack stack = stackOf(item);
+        if (monitor == null || stack == null) return false;
+        try {
+            IAEItemStack aeStack = AEItemStack.create(stack.copy());
+            if (aeStack == null || aeStack.getStackSize() <= 0L) return false;
+            long requested = aeStack.getStackSize();
+            IAEItemStack extracted = monitor.extractItems(aeStack, Actionable.MODULATE, AeSystem.source());
+            return extracted != null && extracted.getStackSize() >= requested;
+        } catch (RuntimeException e) {
+            TeaMod.LOG.warn("ae patterns: failed to remove a pattern item", e);
             return false;
         }
     }

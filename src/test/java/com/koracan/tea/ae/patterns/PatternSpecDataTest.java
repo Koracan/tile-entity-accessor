@@ -10,6 +10,9 @@ import org.junit.Test;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.koracan.tea.ae.AeRequestParams;
+import com.koracan.tea.ae.ResourceParser;
+import com.koracan.tea.ae.TestLookups;
 import com.koracan.tea.rpc.RpcException;
 
 public class PatternSpecDataTest {
@@ -19,8 +22,13 @@ public class PatternSpecDataTest {
             .getAsJsonObject();
     }
 
+    private static PatternSpecData parse(JsonObject spec) {
+        return PatternSpecParser
+            .parse(AeRequestParams.nested(spec, "spec"), new ResourceParser(TestLookups.permissive()));
+    }
+
     private static PatternSpecData parseValid(String text) {
-        return PatternSpecData.parse(json(text));
+        return parse(json(text));
     }
 
     @Test
@@ -32,11 +40,7 @@ public class PatternSpecDataTest {
         assertEquals("crafting", spec.type);
         assertTrue(spec.isCrafting());
         assertEquals(9, spec.inputs.size());
-        assertEquals(
-            "minecraft:planks",
-            spec.inputs.get(0)
-                .get("item")
-                .getAsString());
+        assertEquals("minecraft:planks", spec.inputs.get(0).item);
         for (int i = 1; i < 9; i++) assertNull(spec.inputs.get(i));
         assertEquals(1, spec.outputs.size());
         assertTrue(spec.substitutes);
@@ -63,16 +67,8 @@ public class PatternSpecDataTest {
         assertFalse(spec.isCrafting());
         assertEquals(2, spec.inputs.size());
         assertEquals(2, spec.outputs.size());
-        assertEquals(
-            "water",
-            spec.inputs.get(1)
-                .get("fluid")
-                .getAsString());
-        assertEquals(
-            "lava",
-            spec.outputs.get(0)
-                .get("fluid")
-                .getAsString());
+        assertEquals("water", spec.inputs.get(1).fluid);
+        assertEquals("lava", spec.outputs.get(0).fluid);
     }
 
     @Test
@@ -158,20 +154,16 @@ public class PatternSpecDataTest {
         assertInvalid(json("{\"type\":\"processing\"," + validInput + ",\"encodedAt\":-1}"));
         assertInvalid(json("{\"type\":\"processing\"," + validInput + ",\"encodedAt\":\"x\"}"));
 
-        PatternSpecData withEmptyDigest = PatternSpecData.parse(
+        PatternSpecData withEmptyDigest = parse(
             json(
                 "{\"type\":\"processing\",\"inputs\":[{\"item\":\"a\",\"nbtDigest\":\"\"}],\"outputs\":[{\"fluid\":\"water\"}]}"));
         assertEquals(1, withEmptyDigest.inputs.size());
-        assertEquals(
-            "water",
-            withEmptyDigest.outputs.get(0)
-                .get("fluid")
-                .getAsString());
+        assertEquals("water", withEmptyDigest.outputs.get(0).fluid);
     }
 
     private static void assertInvalid(JsonObject spec) {
         try {
-            PatternSpecData.parse(spec);
+            parse(spec);
             fail("expected RpcException");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);

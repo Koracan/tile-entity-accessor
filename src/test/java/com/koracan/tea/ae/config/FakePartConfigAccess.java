@@ -5,9 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.google.gson.JsonObject;
-import com.koracan.tea.core.JsonParams;
-import com.koracan.tea.mc.NbtJson;
+import com.koracan.tea.ae.ResourceStack;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.TeaException;
 
@@ -74,15 +72,11 @@ final class FakePartConfigAccess implements AePartConfigAccess {
             settings.putAll(patch.settings);
         }
         Integer priority = patch.priority != null ? patch.priority : current.priority;
-        List<JsonObject> filterSlots = current.filterSlots;
+        List<ResourceStack> filterSlots = current.filterSlots;
         if (patch.hasFilterSlots) {
-            filterSlots = new ArrayList<JsonObject>();
+            filterSlots = new ArrayList<ResourceStack>();
             for (AePartConfigPatch.FilterSlotSpec spec : patch.filterSlots) {
-                if (spec == null || spec.spec == null) {
-                    filterSlots.add(null);
-                } else {
-                    filterSlots.add(resourceFromSpec(spec.spec));
-                }
+                filterSlots.add(spec == null ? null : spec.spec);
             }
         }
         String oreFilter = patch.hasOreFilter ? patch.oreFilter : current.oreFilter;
@@ -120,50 +114,5 @@ final class FakePartConfigAccess implements AePartConfigAccess {
             oreFilter,
             current.upgrades,
             levelEmitter);
-    }
-
-    private static JsonObject resourceFromSpec(JsonObject spec) {
-        String kind;
-        if (JsonParams.has(spec, "kind")) {
-            kind = spec.get("kind")
-                .getAsString();
-        } else {
-            kind = JsonParams.has(spec, "item") ? "item" : "fluid";
-        }
-        JsonObject out = new JsonObject();
-        if ("item".equals(kind)) {
-            out.addProperty("kind", "item");
-            out.addProperty(
-                "item",
-                spec.get("item")
-                    .getAsString());
-            if (JsonParams.has(spec, "meta")) out.addProperty(
-                "meta",
-                spec.get("meta")
-                    .getAsInt());
-            long count = JsonParams.has(spec, "count") ? spec.get("count")
-                .getAsLong() : 1L;
-            out.addProperty("count", count);
-            if (JsonParams.has(spec, "nbt")) {
-                out.add("nbt", spec.get("nbt"));
-                out.addProperty("nbtDigest", NbtJson.digest(spec.getAsJsonObject("nbt")));
-            }
-        } else {
-            out.addProperty("kind", "fluid");
-            out.addProperty(
-                "fluid",
-                spec.get("fluid")
-                    .getAsString());
-            long amount = 1L;
-            if (JsonParams.has(spec, "amount")) {
-                amount = spec.get("amount")
-                    .getAsLong();
-            } else if (JsonParams.has(spec, "count")) {
-                amount = spec.get("count")
-                    .getAsLong();
-            }
-            out.addProperty("amount", amount);
-        }
-        return out;
     }
 }

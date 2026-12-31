@@ -5,13 +5,10 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 
-/** Decoded, condensed view of one encoded pattern stored in a provider slot. */
 public final class PatternViewData {
 
     public final String type;
@@ -31,12 +28,10 @@ public final class PatternViewData {
         this.valid = valid;
     }
 
-    /** Invalid placeholder view used only when a provider slot is occupied but no view could be built. */
     public static PatternViewData invalid() {
         return new PatternViewData("processing", null, null, false, false, false);
     }
 
-    /** Condenses duplicate resources by identity and sums their counts, preserving first-seen order. */
     public static List<AeStoredResource> condense(List<AeStoredResource> resources) {
         if (resources == null || resources.isEmpty()) return Collections.emptyList();
         LinkedHashMap<String, AeStoredResource> merged = new LinkedHashMap<String, AeStoredResource>();
@@ -55,7 +50,6 @@ public final class PatternViewData {
         return Collections.unmodifiableList(new ArrayList<AeStoredResource>(merged.values()));
     }
 
-    /** True when query is empty or matches any input or output resource (name or display contains, ignoring case). */
     public boolean matchesQuery(String query, ItemLookup lookup) {
         if (query == null || query.isEmpty()) return true;
         return matchesQueryCompiled(lookup.compile(query));
@@ -92,39 +86,5 @@ public final class PatternViewData {
             return query.textContains(resource.fluid.display);
         }
         return false;
-    }
-
-    public JsonObject toJson(ItemLookup lookup) {
-        return toJson(null, null, lookup);
-    }
-
-    /** Builds the pattern view JSON, optionally prefixed with provider node and slot. */
-    public JsonObject toJson(String provider, Integer slot, ItemLookup lookup) {
-        JsonObject o = new JsonObject();
-        if (provider != null) o.addProperty("provider", provider);
-        if (slot != null) o.addProperty("slot", slot.intValue());
-        addFields(o, lookup);
-        return o;
-    }
-
-    public void addFields(JsonObject o, ItemLookup lookup) {
-        o.addProperty("type", type);
-        o.add("inputs", resourcesJson(inputs, lookup));
-        o.add("outputs", resourcesJson(outputs, lookup));
-        o.addProperty("substitutes", substitutes);
-        o.addProperty("beSubstitute", beSubstitute);
-        o.addProperty("valid", valid);
-    }
-
-    private static JsonArray resourcesJson(List<AeStoredResource> resources, ItemLookup lookup) {
-        JsonArray array = new JsonArray();
-        if (resources != null) {
-            for (AeStoredResource resource : resources) {
-                if (resource == null) continue;
-                JsonObject json = resource.toJson(false, lookup);
-                if (json != null) array.add(json);
-            }
-        }
-        return array;
     }
 }
