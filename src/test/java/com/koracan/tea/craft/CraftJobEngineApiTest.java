@@ -417,16 +417,14 @@ public class CraftJobEngineApiTest {
             1,
             found.get("total")
                 .getAsInt());
-        JsonObject recipe = found.getAsJsonArray("recipes")
+        JsonArray recipe = found.getAsJsonArray("recipes")
             .get(0)
-            .getAsJsonObject();
+            .getAsJsonArray();
         assertEquals(
             "vanilla:convert",
-            recipe.get("id")
+            recipe.get(0)
                 .getAsString());
-        assertFalse(
-            recipe.get("favorite")
-                .getAsBoolean());
+        assertEquals(3, recipe.size());
 
         JsonObject addParams = new JsonObject();
         addParams.addProperty("recipeId", "vanilla:convert");
@@ -443,8 +441,10 @@ public class CraftJobEngineApiTest {
         assertTrue(
             foundAfter.getAsJsonArray("recipes")
                 .get(0)
+                .getAsJsonArray()
+                .get(3)
                 .getAsJsonObject()
-                .get("favorite")
+                .get("fav")
                 .getAsBoolean());
         JsonObject listed = h.call("recipe.pool.list", new JsonObject());
         assertEquals(
@@ -464,8 +464,8 @@ public class CraftJobEngineApiTest {
             "vanilla:convert",
             plan.getAsJsonArray("steps")
                 .get(0)
-                .getAsJsonObject()
-                .get("recipe")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
 
         JsonObject removeParams = new JsonObject();
@@ -530,41 +530,54 @@ public class CraftJobEngineApiTest {
         Harness h = new Harness(catalog, new RecipePool(catalog, null, catalog.lookup));
         JsonObject params = new JsonObject();
         params.addProperty("recipeId", "gt:centrifuge:0");
-        JsonObject recipe = h.call("recipe.get", params);
+        JsonObject envelope = h.call("recipe.get", params);
+        JsonArray recipe = envelope.getAsJsonArray("recipe");
 
-        JsonArray outputs = recipe.getAsJsonArray("outputs");
-        JsonObject chancedOutput = outputs.get(0)
-            .getAsJsonObject();
+        JsonArray outputs = recipe.get(2)
+            .getAsJsonArray();
         assertEquals(
-            "item:z",
-            chancedOutput.get("item")
+            "item:z?0.1",
+            outputs.get(0)
                 .getAsString());
         assertEquals(
-            0.1,
-            chancedOutput.get("chance")
-                .getAsDouble(),
-            1e-9);
-        assertFalse(
+            "item:guaranteed*2",
             outputs.get(1)
-                .getAsJsonObject()
-                .has("chance"));
-
-        JsonArray fluidOutputs = recipe.getAsJsonArray("fluidOutputs");
-        JsonObject chancedFluid = fluidOutputs.get(0)
+                .getAsString());
+        JsonObject meta = recipe.get(3)
             .getAsJsonObject();
         assertEquals(
-            "steam",
-            chancedFluid.get("fluid")
+            20,
+            meta.get("d")
+                .getAsInt());
+        assertFalse(meta.has("fav"));
+
+        JsonArray fluidInputs = meta.getAsJsonArray("fi");
+        assertEquals(
+            "~water*100",
+            fluidInputs.get(0)
+                .getAsString());
+        JsonArray fluidOutputs = meta.getAsJsonArray("fo");
+        assertEquals(
+            "~steam*50?0.25",
+            fluidOutputs.get(0)
                 .getAsString());
         assertEquals(
-            0.25,
-            chancedFluid.get("chance")
-                .getAsDouble(),
-            1e-9);
-        assertFalse(
+            "~oxygen*25",
             fluidOutputs.get(1)
-                .getAsJsonObject()
-                .has("chance"));
+                .getAsString());
+        JsonObject names = envelope.getAsJsonObject("names");
+        assertEquals(
+            "Water",
+            names.get("~water")
+                .getAsString());
+        assertEquals(
+            "Steam",
+            names.get("~steam")
+                .getAsString());
+        assertEquals(
+            "Oxygen",
+            names.get("~oxygen")
+                .getAsString());
     }
 
     @Test
@@ -593,37 +606,48 @@ public class CraftJobEngineApiTest {
         Harness h = new Harness(catalog, new RecipePool(catalog, null, catalog.lookup));
         JsonObject params = new JsonObject();
         params.addProperty("recipeId", "vanilla:gt");
-        JsonObject recipe = h.call("recipe.get", params);
-        JsonArray options = recipe.getAsJsonArray("inputs")
-            .get(0)
-            .getAsJsonObject()
-            .getAsJsonArray("options");
-        JsonObject first = options.get(0)
-            .getAsJsonObject();
+        JsonObject envelope = h.call("recipe.get", params);
+        JsonArray recipe = envelope.getAsJsonArray("recipe");
         assertEquals(
-            ":gmi",
-            first.get("item")
+            "vanilla:gt",
+            recipe.get(0)
+                .getAsString());
+        JsonArray ingredient = recipe.get(1)
+            .getAsJsonArray()
+            .get(0)
+            .getAsJsonArray();
+        assertEquals(
+            1,
+            ingredient.get(0)
+                .getAsInt());
+        JsonArray options = ingredient.get(1)
+            .getAsJsonArray();
+        assertEquals(
+            ":gmi@17305",
+            options.get(0)
                 .getAsString());
         assertEquals(
-            17305,
-            first.get("meta")
-                .getAsInt());
+            "minecraft:stick",
+            options.get(1)
+                .getAsString());
+        assertEquals(
+            ":gmi@11305",
+            recipe.get(2)
+                .getAsJsonArray()
+                .get(0)
+                .getAsString());
+        JsonObject names = envelope.getAsJsonObject("names");
         assertEquals(
             "测试输入",
-            first.get("displayZh")
+            names.get(":gmi@17305")
                 .getAsString());
-        JsonObject second = options.get(1)
-            .getAsJsonObject();
         assertEquals(
             "木棍",
-            second.get("displayZh")
+            names.get("minecraft:stick")
                 .getAsString());
-        JsonObject output = recipe.getAsJsonArray("outputs")
-            .get(0)
-            .getAsJsonObject();
         assertEquals(
             "测试输出",
-            output.get("displayZh")
+            names.get(":gmi@11305")
                 .getAsString());
     }
 
@@ -668,19 +692,20 @@ public class CraftJobEngineApiTest {
         assertEquals(
             "vanilla:convert",
             usedRecipes.get(0)
-                .getAsJsonObject()
-                .get("id")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
         assertEquals(
             "gt:press:0",
             usedRecipes.get(1)
-                .getAsJsonObject()
-                .get("id")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
-        assertFalse(
+        assertEquals(
+            3,
             usedRecipes.get(0)
-                .getAsJsonObject()
-                .has("voltageTier"));
+                .getAsJsonArray()
+                .size());
 
         JsonObject machineUsesParams = new JsonObject();
         machineUsesParams.addProperty("item", "item:x");
@@ -714,8 +739,8 @@ public class CraftJobEngineApiTest {
             "gt:press:0",
             moldUses.getAsJsonArray("recipes")
                 .get(0)
-                .getAsJsonObject()
-                .get("id")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
 
         JsonObject machineProducesParams = new JsonObject();
@@ -729,51 +754,74 @@ public class CraftJobEngineApiTest {
 
         JsonObject getParams = new JsonObject();
         getParams.addProperty("recipeId", "gt:press:0");
-        JsonObject recipe = h.call("recipe.get", getParams);
+        JsonObject envelope = h.call("recipe.get", getParams);
+        JsonArray recipe = envelope.getAsJsonArray("recipe");
         assertEquals(
-            "machine",
-            recipe.get("kind")
+            "gt:press:0",
+            recipe.get(0)
+                .getAsString());
+        JsonArray inputs = recipe.get(1)
+            .getAsJsonArray();
+        JsonArray firstInput = inputs.get(0)
+            .getAsJsonArray();
+        assertEquals(
+            2,
+            firstInput.get(0)
+                .getAsInt());
+        assertEquals(
+            "item:x",
+            firstInput.get(1)
+                .getAsString());
+        assertEquals(2, firstInput.size());
+        JsonArray secondInput = inputs.get(1)
+            .getAsJsonArray();
+        assertEquals(
+            1,
+            secondInput.get(0)
+                .getAsInt());
+        assertEquals(
+            "item:mold",
+            secondInput.get(1)
                 .getAsString());
         assertEquals(
-            "gt.recipe.press",
-            recipe.get("mapId")
+            0,
+            secondInput.get(2)
+                .getAsInt());
+        assertEquals(3, secondInput.size());
+        assertEquals(
+            "item:y",
+            recipe.get(2)
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
+        JsonObject meta = recipe.get(3)
+            .getAsJsonObject();
         assertEquals(
             20,
-            recipe.get("durationTicks")
+            meta.get("d")
                 .getAsInt());
         assertEquals(
             "LV",
-            recipe.get("voltageTier")
+            meta.get("tier")
                 .getAsString());
         assertEquals(
             30,
-            recipe.get("euPerTick")
+            meta.get("eu")
                 .getAsInt());
         assertEquals(
             1,
-            recipe.get("amperage")
+            meta.get("amp")
                 .getAsInt());
         assertEquals(
-            "water",
-            recipe.getAsJsonArray("fluidInputs")
+            "~steam*100",
+            meta.getAsJsonArray("fo")
                 .get(0)
-                .getAsJsonObject()
-                .get("fluid")
                 .getAsString());
         assertEquals(
-            "steam",
-            recipe.getAsJsonArray("fluidOutputs")
+            "~water*100",
+            meta.getAsJsonArray("fi")
                 .get(0)
-                .getAsJsonObject()
-                .get("fluid")
                 .getAsString());
-        assertFalse(
-            recipe.getAsJsonArray("inputs")
-                .get(1)
-                .getAsJsonObject()
-                .get("consumed")
-                .getAsBoolean());
 
         JsonObject addParams = new JsonObject();
         addParams.addProperty("recipeId", "gt:press:0");
@@ -790,9 +838,16 @@ public class CraftJobEngineApiTest {
             "gt:press:0",
             listed.getAsJsonArray("recipes")
                 .get(0)
-                .getAsJsonObject()
-                .get("id")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
+        assertFalse(
+            listed.getAsJsonArray("recipes")
+                .get(0)
+                .getAsJsonArray()
+                .get(3)
+                .getAsJsonObject()
+                .has("fav"));
         try {
             h.call("craft.plan", orderParams("item:y", Integer.valueOf(1), null));
             fail("machine recipes must not be used by recursive crafting");
@@ -838,19 +893,21 @@ public class CraftJobEngineApiTest {
             Harness h = new Harness(catalog, new RecipePool(catalog, null, catalog.lookup));
             JsonObject getParams = new JsonObject();
             getParams.addProperty("recipeId", "vanilla:ore_plate");
-            JsonObject recipe = h.call("recipe.get", getParams);
-            JsonObject option = recipe.getAsJsonArray("inputs")
+            JsonObject envelope = h.call("recipe.get", getParams);
+            JsonArray recipe = envelope.getAsJsonArray("recipe");
+            JsonArray ingredient = recipe.get(1)
+                .getAsJsonArray()
                 .get(0)
-                .getAsJsonObject()
-                .getAsJsonArray("options")
-                .get(0)
-                .getAsJsonObject();
+                .getAsJsonArray();
             assertEquals(
-                "ingotIron",
-                option.get("ore")
+                2,
+                ingredient.get(0)
+                    .getAsInt());
+            assertEquals(
+                "#ingotIron",
+                ingredient.get(1)
                     .getAsString());
-            assertFalse(option.has("item"));
-            assertFalse(option.has("meta"));
+            assertEquals(2, ingredient.size());
 
             JsonObject byOre = new JsonObject();
             byOre.addProperty("item", "ingotIron");
@@ -909,15 +966,15 @@ public class CraftJobEngineApiTest {
             "vanilla:meta0",
             found0.getAsJsonArray("recipes")
                 .get(0)
-                .getAsJsonObject()
-                .get("id")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
         assertEquals(
             "vanilla:wild",
             found0.getAsJsonArray("recipes")
                 .get(1)
-                .getAsJsonObject()
-                .get("id")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
 
         JsonObject meta1 = new JsonObject();
@@ -932,15 +989,65 @@ public class CraftJobEngineApiTest {
             "vanilla:meta1",
             found1.getAsJsonArray("recipes")
                 .get(0)
-                .getAsJsonObject()
-                .get("id")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
         assertEquals(
             "vanilla:wild",
             found1.getAsJsonArray("recipes")
                 .get(1)
-                .getAsJsonObject()
-                .get("id")
+                .getAsJsonArray()
+                .get(0)
+                .getAsString());
+    }
+
+    @Test
+    public void recipeFindAndPoolListWrapViewsWithNamesAndPoolListOmitsFavorite() throws Exception {
+        final ItemLookup lookup = new ItemLookup(
+            ItemNameIndex.parse(
+                "Item Name,Item meta,Has NBT,Display Name\n" + "minecraft:log,0,false,原木\n"
+                    + "minecraft:planks,0,false,木板\n"),
+            OreDictionaryLookup.NONE,
+            ItemRegistryLookup.NONE);
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog(lookup).add(
+            new RecipeDef(
+                "vanilla:planks",
+                RecipeDef.KIND_VANILLA,
+                null,
+                Collections.singletonList(new Ingredient(new ItemPattern("minecraft:log", 0), 1)),
+                Collections
+                    .singletonList(new com.koracan.tea.model.ItemStackData("minecraft:planks", 0, 4, "", null, "")),
+                0));
+        final Harness h = new Harness(catalog, new RecipePool(catalog, null, lookup));
+        JsonObject findParams = new JsonObject();
+        findParams.addProperty("item", "minecraft:planks");
+        JsonObject found = h.call("recipe.find", findParams);
+        JsonObject findNames = found.getAsJsonObject("names");
+        assertEquals(
+            "原木",
+            findNames.get("minecraft:log")
+                .getAsString());
+        assertEquals(
+            "木板",
+            findNames.get("minecraft:planks")
+                .getAsString());
+        JsonArray view = found.getAsJsonArray("recipes")
+            .get(0)
+            .getAsJsonArray();
+        assertEquals("[\"vanilla:planks\",[\"minecraft:log\"],[\"minecraft:planks*4\"]]", view.toString());
+
+        JsonObject addParams = new JsonObject();
+        addParams.addProperty("recipeId", "vanilla:planks");
+        h.call("recipe.pool.add", addParams);
+        JsonObject listed = h.call("recipe.pool.list", new JsonObject());
+        JsonArray poolView = listed.getAsJsonArray("recipes")
+            .get(0)
+            .getAsJsonArray();
+        assertEquals("[\"vanilla:planks\",[\"minecraft:log\"],[\"minecraft:planks*4\"]]", poolView.toString());
+        assertEquals(
+            "木板",
+            listed.getAsJsonObject("names")
+                .get("minecraft:planks")
                 .getAsString());
     }
 }

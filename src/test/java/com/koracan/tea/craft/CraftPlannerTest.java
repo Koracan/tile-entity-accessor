@@ -13,6 +13,7 @@ import java.util.List;
 
 import org.junit.Test;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
@@ -375,17 +376,9 @@ public class CraftPlannerTest {
             .plan(stack(STICKS, 0, 1), 4, StockSnapshot.of(stack(LOG, 0, 1)), vanillaChain().catalog);
         JsonObject json = CraftViews.plan(feasible, ItemLookup.empty());
         assertEquals(
-            "minecraft:stick",
+            "minecraft:stick*4",
             json.get("item")
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
-        assertEquals(
-            4,
-            json.get("item")
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
         assertEquals(
             4,
             json.get("count")
@@ -397,26 +390,33 @@ public class CraftPlannerTest {
             2,
             json.getAsJsonArray("steps")
                 .size());
-        assertEquals(
-            0,
-            json.getAsJsonArray("missing")
-                .size());
-        JsonObject firstStep = json.getAsJsonArray("steps")
+        assertFalse(json.has("missing"));
+        JsonArray firstStep = json.getAsJsonArray("steps")
             .get(0)
-            .getAsJsonObject();
+            .getAsJsonArray();
+        assertEquals(4, firstStep.size());
         assertEquals(
             "vanilla:planks",
-            firstStep.get("recipe")
-                .getAsString());
-        assertEquals(
-            "vanilla",
-            firstStep.get("kind")
+            firstStep.get(0)
                 .getAsString());
         assertEquals(
             1,
-            firstStep.get("crafts")
+            firstStep.get(1)
                 .getAsInt());
-        assertNotNull(firstStep.getAsJsonArray("consumes"));
+        JsonArray consumes = firstStep.get(2)
+            .getAsJsonArray();
+        assertNotNull(consumes);
+        assertEquals(1, consumes.size());
+        assertEquals(
+            "minecraft:log",
+            consumes.get(0)
+                .getAsString());
+        assertEquals(
+            "minecraft:planks*4",
+            firstStep.get(3)
+                .getAsJsonArray()
+                .get(0)
+                .getAsString());
 
         CraftPlan infeasible = new CraftPlanner(ItemLookup.empty())
             .plan(stack(STICKS, 0, 1), 4, new StockSnapshot(), vanillaChain().catalog);
@@ -425,21 +425,23 @@ public class CraftPlannerTest {
             bad.get("feasible")
                 .getAsBoolean());
         assertEquals(
+            0,
+            bad.getAsJsonArray("steps")
+                .size());
+        assertEquals(
             1,
             bad.getAsJsonArray("missing")
                 .size());
-        JsonObject missing = bad.getAsJsonArray("missing")
+        JsonArray missing = bad.getAsJsonArray("missing")
             .get(0)
-            .getAsJsonObject();
+            .getAsJsonArray();
         assertEquals(
             "minecraft:log",
-            missing.get("item")
-                .getAsJsonObject()
-                .get("item")
+            missing.get(0)
                 .getAsString());
         assertEquals(
             1,
-            missing.get("count")
+            missing.get(1)
                 .getAsInt());
     }
 }

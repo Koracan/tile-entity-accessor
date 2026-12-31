@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.koracan.tea.model.CompactStacks;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQueryText;
@@ -53,14 +54,16 @@ public final class RecipeApi implements ApiModule {
 
             @Override
             public JsonElement encode(CraftResults.RecipeFind result) {
+                CompactStacks.Names names = new CompactStacks.Names();
                 JsonArray recipes = new JsonArray();
                 for (RecipeDef recipe : result.recipes) {
-                    recipes.add(CraftViews.recipe(recipe, service.isFavorite(recipe.id), lookup));
+                    recipes.add(CraftViews.recipe(recipe, service.isFavorite(recipe.id), true, lookup, names));
                 }
                 JsonObject out = new JsonObject();
                 out.add("recipes", recipes);
                 out.addProperty("total", result.total);
                 out.addProperty("limit", result.limit);
+                names.addTo(out);
                 return out;
             }
         });
@@ -82,7 +85,11 @@ public final class RecipeApi implements ApiModule {
 
             @Override
             public JsonElement encode(RecipeDef result) {
-                return CraftViews.recipe(result, service.isFavorite(result.id), lookup);
+                CompactStacks.Names names = new CompactStacks.Names();
+                JsonObject out = new JsonObject();
+                out.add("recipe", CraftViews.recipe(result, service.isFavorite(result.id), true, lookup, names));
+                names.addTo(out);
+                return out;
             }
         });
         registry.register("recipe.pool.list", new RpcMethod<CraftRequests.Empty, CraftResults.PoolList>() {
@@ -103,15 +110,17 @@ public final class RecipeApi implements ApiModule {
 
             @Override
             public JsonElement encode(CraftResults.PoolList result) {
+                CompactStacks.Names names = new CompactStacks.Names();
                 JsonArray recipes = new JsonArray();
                 for (RecipeDef recipe : result.recipes) {
-                    recipes.add(CraftViews.recipe(recipe, service.isFavorite(recipe.id), lookup));
+                    recipes.add(CraftViews.recipe(recipe, service.isFavorite(recipe.id), false, lookup, names));
                 }
                 JsonArray unresolved = new JsonArray();
                 for (String id : result.unresolved) unresolved.add(new JsonPrimitive(id));
                 JsonObject out = new JsonObject();
                 out.add("recipes", recipes);
                 out.add("unresolved", unresolved);
+                names.addTo(out);
                 return out;
             }
         });

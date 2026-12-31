@@ -3,7 +3,10 @@ package com.koracan.tea.craft;
 import java.util.List;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import com.koracan.tea.model.CompactStacks;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
@@ -21,99 +24,160 @@ final class CraftViews {
     }
 
     static JsonObject plan(CraftPlan plan, ItemLookup lookup) {
+        ItemLookup resolved = lookup == null ? ItemLookup.empty() : lookup;
+        CompactStacks.Names names = new CompactStacks.Names();
         JsonObject o = new JsonObject();
-        o.add("item", plan.target == null ? null : plan.target.toJson(false, lookup));
+        if (plan.target == null) {
+            o.addProperty("item", "");
+        } else {
+            names.addItem(plan.target, CompactStacks.itemDisplayName(plan.target, resolved));
+            o.addProperty("item", CompactStacks.itemToken(plan.target, plan.target.count));
+        }
         o.addProperty("count", plan.count);
         o.addProperty("feasible", plan.feasible);
         JsonArray stepsJson = new JsonArray();
         for (CraftStep step : plan.steps) {
-            JsonObject s = new JsonObject();
-            s.addProperty("recipe", step.recipe.id);
-            s.addProperty("kind", step.recipe.kind);
-            if (step.recipe.mapId != null) s.addProperty("mapId", step.recipe.mapId);
-            s.addProperty("crafts", step.crafts);
-            s.addProperty("durationTicks", step.recipe.durationTicks);
-            s.add("consumes", stacks(step.consumes, lookup));
-            s.add("produces", stacks(step.produces, lookup));
+            JsonArray s = new JsonArray();
+            s.add(new JsonPrimitive(step.recipe.id));
+            s.add(new JsonPrimitive(Integer.valueOf(step.crafts)));
+            s.add(stackTokens(step.consumes, resolved, names));
+            s.add(stackTokens(step.produces, resolved, names));
+            if (step.recipe.durationTicks != 0) {
+                s.add(new JsonPrimitive(Integer.valueOf(step.recipe.durationTicks)));
+            }
             stepsJson.add(s);
         }
         o.add("steps", stepsJson);
-        JsonArray missingJson = new JsonArray();
-        for (MissingItem m : plan.missing) missingJson.add(missing(m, lookup));
-        o.add("missing", missingJson);
+        if (!plan.missing.isEmpty()) o.add("missing", missingList(plan.missing, resolved, names));
+        names.addTo(o);
         return o;
     }
 
-    static JsonObject missing(MissingItem missing, ItemLookup lookup) {
-        JsonObject o = new JsonObject();
-        if (missing.ore != null) o.addProperty("ore", missing.ore);
-        else o.add("item", missing.item.toJson(false, lookup));
-        o.addProperty("count", missing.count);
-        return o;
+    static JsonArray missingList(List<MissingItem> missing, ItemLookup lookup, CompactStacks.Names names) {
+        ItemLookup resolved = lookup == null ? ItemLookup.empty() : lookup;
+        JsonArray arr = new JsonArray();
+        if (missing != null) {
+            for (MissingItem item : missing) arr.add(missing(item, resolved, names));
+        }
+        return arr;
     }
 
-    static JsonObject recipe(RecipeDef recipe, boolean favorite, ItemLookup lookup) {
-        JsonObject o = new JsonObject();
-        o.addProperty("id", recipe.id);
-        o.addProperty("kind", recipe.kind);
-        if (recipe.mapId != null) o.addProperty("mapId", recipe.mapId);
-        o.addProperty("durationTicks", recipe.durationTicks);
-        if (recipe.voltageTier != null) o.addProperty("voltageTier", recipe.voltageTier);
-        if (recipe.euPerTick > 0) o.addProperty("euPerTick", recipe.euPerTick);
-        if (recipe.amperage > 0) o.addProperty("amperage", recipe.amperage);
+    static JsonArray missing(MissingItem missing, ItemLookup lookup, CompactStacks.Names names) {
+        ItemLookup resolved = lookup == null ? ItemLookup.empty() : lookup;
+        JsonArray arr = new JsonArray();
+        if (missing == null) return arr;
+        if (missing.ore != null) {
+            arr.add(new JsonPrimitive("#" + missing.ore));
+            arr.add(new JsonPrimitive(Integer.valueOf(missing.count)));
+            return arr;
+        }
+        ItemStackData stack = missing.item;
+        if (names != null && stack != null) {
+            names.addItem(stack, CompactStacks.itemDisplayName(stack, resolved));
+        }
+        arr.add(new JsonPrimitive(stack == null ? "" : CompactStacks.itemToken(stack, 1)));
+        arr.add(new JsonPrimitive(Integer.valueOf(missing.count)));
+        return arr;
+    }
+
+    private static JsonArray stackTokens(List<ItemStackData> stacks, ItemLookup lookup, CompactStacks.Names names) {
+        JsonArray arr = new JsonArray();
+        if (stacks != null) {
+            for (ItemStackData stack : stacks) {
+                if (stack == null) continue;
+                if (names != null) names.addItem(stack, CompactStacks.itemDisplayName(stack, lookup));
+                arr.add(new JsonPrimitive(CompactStacks.itemToken(stack, stack.count)));
+            }
+        }
+        return arr;
+    }
+
+    static JsonArray recipe(RecipeDef recipe, boolean favorite, boolean includeFavorite, ItemLookup lookup,
+        CompactStacks.Names names) {
+        ItemLookup resolved = lookup == null ? ItemLookup.empty() : lookup;
+        JsonArray view = new JsonArray();
+        view.add(new JsonPrimitive(recipe.id));
         JsonArray inputs = new JsonArray();
         for (Ingredient ingredient : recipe.inputs) {
-            JsonObject ing = new JsonObject();
-            ing.addProperty("count", ingredient.count);
-            if (!ingredient.consumed) ing.addProperty("consumed", false);
-            JsonArray options = new JsonArray();
-            for (ItemPattern pattern : ingredient.options) {
-                JsonObject option = new JsonObject();
-                if (pattern.isOre()) {
-                    option.addProperty("ore", pattern.ore);
-                } else {
-                    option.addProperty("item", pattern.item.externalId());
-                    option.addProperty("meta", pattern.meta);
-                    String displayZh = lookup.displayZh(pattern.item, pattern.meta, false);
-                    if (!displayZh.isEmpty()) option.addProperty("displayZh", displayZh);
-                }
-                options.add(option);
-            }
-            ing.add("options", options);
-            inputs.add(ing);
+            inputs.add(ingredient(ingredient, resolved, names));
         }
-        o.add("inputs", inputs);
-        if (!recipe.fluidInputs.isEmpty()) {
-            JsonArray fluidInputs = new JsonArray();
-            for (FluidStackData fluid : recipe.fluidInputs) fluidInputs.add(fluid.toJson());
-            o.add("fluidInputs", fluidInputs);
-        }
+        view.add(inputs);
         JsonArray outputs = new JsonArray();
         for (int i = 0; i < recipe.outputs.size(); i++) {
-            JsonObject output = recipe.outputs.get(i)
-                .toJson(false, lookup);
-            addChance(output, recipe.outputChance(i));
-            outputs.add(output);
+            ItemStackData output = recipe.outputs.get(i);
+            if (output == null) continue;
+            if (names != null) names.addItem(output, CompactStacks.itemDisplayName(output, resolved));
+            String token = CompactStacks.itemToken(output, output.count);
+            token = CompactStacks.appendChance(token, recipe.outputChance(i), RecipeDef.FULL_CHANCE);
+            outputs.add(new JsonPrimitive(token));
         }
-        o.add("outputs", outputs);
-        if (!recipe.byproducts.isEmpty()) o.add("byproducts", stacks(recipe.byproducts, lookup));
+        view.add(outputs);
+        JsonObject meta = new JsonObject();
+        if (recipe.durationTicks != 0) meta.addProperty("d", recipe.durationTicks);
+        if (recipe.voltageTier != null) meta.addProperty("tier", recipe.voltageTier);
+        if (recipe.euPerTick > 0) meta.addProperty("eu", recipe.euPerTick);
+        if (recipe.amperage > 0) meta.addProperty("amp", recipe.amperage);
+        if (!recipe.fluidInputs.isEmpty()) {
+            JsonArray fluids = new JsonArray();
+            for (FluidStackData fluid : recipe.fluidInputs) {
+                if (fluid == null) continue;
+                if (names != null) names.addFluid(fluid, CompactStacks.fluidDisplayName(fluid));
+                fluids.add(new JsonPrimitive(CompactStacks.fluidToken(fluid, fluid.amount)));
+            }
+            if (fluids.size() > 0) meta.add("fi", fluids);
+        }
+        if (!recipe.byproducts.isEmpty()) {
+            JsonArray byproducts = new JsonArray();
+            for (ItemStackData byproduct : recipe.byproducts) {
+                if (byproduct == null) continue;
+                if (names != null) names.addItem(byproduct, CompactStacks.itemDisplayName(byproduct, resolved));
+                byproducts.add(new JsonPrimitive(CompactStacks.itemToken(byproduct, byproduct.count)));
+            }
+            if (byproducts.size() > 0) meta.add("by", byproducts);
+        }
         if (!recipe.fluidOutputs.isEmpty()) {
-            JsonArray fluidOutputs = new JsonArray();
+            JsonArray fluids = new JsonArray();
             for (int i = 0; i < recipe.fluidOutputs.size(); i++) {
                 FluidStackData fluid = recipe.fluidOutputs.get(i);
-                JsonObject output = fluid.toJson();
-                addChance(output, recipe.fluidOutputChance(i));
-                fluidOutputs.add(output);
+                if (fluid == null) continue;
+                if (names != null) names.addFluid(fluid, CompactStacks.fluidDisplayName(fluid));
+                String token = CompactStacks.fluidToken(fluid, fluid.amount);
+                token = CompactStacks.appendChance(token, recipe.fluidOutputChance(i), RecipeDef.FULL_CHANCE);
+                fluids.add(new JsonPrimitive(token));
             }
-            o.add("fluidOutputs", fluidOutputs);
+            if (fluids.size() > 0) meta.add("fo", fluids);
         }
-        o.addProperty("favorite", favorite);
-        return o;
+        if (includeFavorite && favorite) meta.addProperty("fav", true);
+        if (!meta.entrySet()
+            .isEmpty()) view.add(meta);
+        return view;
     }
 
-    private static void addChance(JsonObject output, int rawChance) {
-        if (rawChance >= RecipeDef.FULL_CHANCE) return;
-        output.addProperty("chance", rawChance / (double) RecipeDef.FULL_CHANCE);
+    private static JsonElement ingredient(Ingredient ingredient, ItemLookup lookup, CompactStacks.Names names) {
+        if (ingredient.count == 1 && ingredient.consumed && ingredient.options.size() == 1) {
+            return new JsonPrimitive(optionToken(ingredient.options.get(0), lookup, names));
+        }
+        JsonArray compact = new JsonArray();
+        compact.add(new JsonPrimitive(Integer.valueOf(ingredient.count)));
+        if (ingredient.options.size() == 1) {
+            compact.add(new JsonPrimitive(optionToken(ingredient.options.get(0), lookup, names)));
+        } else {
+            JsonArray options = new JsonArray();
+            for (ItemPattern pattern : ingredient.options) {
+                options.add(new JsonPrimitive(optionToken(pattern, lookup, names)));
+            }
+            compact.add(options);
+        }
+        if (!ingredient.consumed) compact.add(new JsonPrimitive(Integer.valueOf(0)));
+        return compact;
+    }
+
+    private static String optionToken(ItemPattern pattern, ItemLookup lookup, CompactStacks.Names names) {
+        if (pattern.isOre()) return "#" + pattern.ore;
+        String display = lookup == null ? "" : lookup.displayName(pattern.item, pattern.meta);
+        ItemStackData stack = new ItemStackData(pattern.item, pattern.meta, 1, display, null, "");
+        if (names != null) names.addItem(stack, CompactStacks.itemDisplayName(stack, lookup));
+        return CompactStacks.itemToken(stack, 1);
     }
 
     static JsonObject jobStatus(CraftResults.JobStatus status, ItemLookup lookup) {
