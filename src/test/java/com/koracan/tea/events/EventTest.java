@@ -4,25 +4,34 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.Test;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
 
 public class EventTest {
 
+    private static Map<String, Object> data() {
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        data.put("value", Integer.valueOf(1));
+        return data;
+    }
+
     @Test
-    public void toJsonContainsAllProtocolFields() {
-        JsonObject data = new JsonObject();
-        data.addProperty("handle", "m-1");
-        data.add("state", new JsonObject());
+    public void rendersAllProtocolFields() {
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        data.put("handle", "m-1");
+        data.put("state", Collections.emptyMap());
         Event event = new Event(7L, "machine.state", 1234L, Arrays.asList("m-1", "c-2"), data);
 
-        JsonObject json = event.toJson();
+        JsonObject json = EventViews.toJson(event);
         assertEquals(
             7L,
             json.get("seq")
@@ -45,31 +54,32 @@ public class EventTest {
             "c-2",
             handles.get(1)
                 .getAsString());
-        assertEquals(data, json.getAsJsonObject("data"));
+        assertEquals(
+            "m-1",
+            json.getAsJsonObject("data")
+                .get("handle")
+                .getAsString());
+        assertTrue(
+            json.getAsJsonObject("data")
+                .getAsJsonObject("state")
+                .entrySet()
+                .isEmpty());
     }
 
     @Test
     public void handlesAndDataAreDefensivelyCopied() {
-        JsonObject data = new JsonObject();
-        data.addProperty("value", 1);
-        Event event = new Event(1L, "t", 0L, new java.util.ArrayList<>(Collections.singletonList("a")), data);
+        Map<String, Object> data = data();
+        Event event = new Event(1L, "t", 0L, new ArrayList<String>(Collections.singletonList("a")), data);
+        data.put("value", Integer.valueOf(2));
+        assertEquals(1, event.data.get("value"));
 
-        data.addProperty("value", 2);
-        assertEquals(
-            1,
-            event.data.get("value")
-                .getAsInt());
-
-        JsonObject out = event.toJson();
+        JsonObject out = EventViews.toJson(event);
         out.getAsJsonObject("data")
             .addProperty("value", 3);
+        assertEquals(1, event.data.get("value"));
         assertEquals(
             1,
-            event.data.get("value")
-                .getAsInt());
-        assertEquals(
-            1,
-            event.toJson()
+            EventViews.toJson(event)
                 .getAsJsonObject("data")
                 .get("value")
                 .getAsInt());
@@ -79,11 +89,8 @@ public class EventTest {
     public void nullHandlesAndDataBecomeEmpty() {
         Event event = new Event(1L, "t", 0L, null, null);
         assertTrue(event.handles.isEmpty());
-        assertEquals(
-            0,
-            event.data.entrySet()
-                .size());
-        JsonObject json = event.toJson();
+        assertTrue(event.data.isEmpty());
+        JsonObject json = EventViews.toJson(event);
         assertEquals(
             0,
             json.getAsJsonArray("handles")
@@ -96,39 +103,33 @@ public class EventTest {
     }
 
     @Test
-    public void nestedJsonIsCopied() {
-        JsonObject nested = new JsonObject();
-        nested.addProperty("a", "x");
-        Event event = new Event(1L, "t", 0L, Collections.<String>emptyList(), dataWithArray(nested));
-        nested.addProperty("a", "changed");
+    public void nestedPayloadIsCopied() {
+        Map<String, Object> nested = new LinkedHashMap<String, Object>();
+        nested.put("a", "x");
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        data.put("inner", nested);
+        data.put("list", Arrays.asList("one", Integer.valueOf(2)));
+        Event event = new Event(1L, "t", 0L, Collections.<String>emptyList(), data);
+        nested.put("a", "changed");
+        JsonObject dataJson = EventViews.toJson(event)
+            .getAsJsonObject("data");
         assertEquals(
             "x",
-            event.data.getAsJsonObject("inner")
+            dataJson.getAsJsonObject("inner")
                 .get("a")
                 .getAsString());
         assertEquals(
             2,
-            event.data.getAsJsonArray("list")
+            dataJson.getAsJsonArray("list")
                 .size());
-    }
-
-    private static JsonObject dataWithArray(JsonObject inner) {
-        JsonObject data = new JsonObject();
-        data.add("inner", inner);
-        JsonArray list = new JsonArray();
-        list.add(new JsonPrimitive("one"));
-        list.add(new JsonPrimitive(2));
-        data.add("list", list);
-        return data;
     }
 
     @Test
     public void equalityAndHashCodeUseAllFields() {
-        JsonObject data = new JsonObject();
-        data.addProperty("k", 1);
-        Event a = new Event(1L, "t", 5L, Collections.singletonList("h"), data);
-        Event b = new Event(1L, "t", 5L, Collections.singletonList("h"), data);
-        Event c = new Event(2L, "t", 5L, Collections.singletonList("h"), data);
+        List<String> handles = Collections.singletonList("h");
+        Event a = new Event(1L, "t", 5L, handles, data());
+        Event b = new Event(1L, "t", 5L, handles, data());
+        Event c = new Event(2L, "t", 5L, handles, data());
         assertEquals(a, b);
         assertEquals(a.hashCode(), b.hashCode());
         assertFalse(a.equals(c));

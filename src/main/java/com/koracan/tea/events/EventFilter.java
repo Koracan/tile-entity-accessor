@@ -5,10 +5,6 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/**
- * Immutable filter for event types and handles. Null or empty type/handle collections match everything; otherwise an
- * event must match one of the listed types and one of the listed handles.
- */
 final class EventFilter {
 
     static final EventFilter ALL = new EventFilter(null, null);
@@ -38,7 +34,7 @@ final class EventFilter {
 
     private static Set<String> toSet(Collection<String> values) {
         if (values == null || values.isEmpty()) return null;
-        Set<String> set = new LinkedHashSet<>();
+        Set<String> set = new LinkedHashSet<String>();
         for (String value : values) {
             if (value != null) set.add(value);
         }

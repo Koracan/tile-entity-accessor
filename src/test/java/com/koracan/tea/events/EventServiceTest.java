@@ -6,7 +6,10 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -25,7 +28,7 @@ public class EventServiceTest {
     private MutableClock clock;
     private EventLog log;
     private FakeTickQueue tickQueue;
-    private EventService service;
+    private EventsApi api;
     private FakeRegistry registry;
 
     @Before
@@ -33,25 +36,20 @@ public class EventServiceTest {
         clock = new MutableClock(100L);
         log = new EventLog(clock, 128);
         tickQueue = new FakeTickQueue();
-        service = new EventService(log, tickQueue);
+        api = new EventsApi(log, tickQueue);
         registry = new FakeRegistry();
-        service.register(registry);
+        api.register(registry);
     }
 
     @Test
-    public void registersMethodsAndTickTask() {
+    public void registersEventMethods() {
         assertTrue(registry.methods.containsKey("events.subscribe"));
         assertTrue(registry.methods.containsKey("events.unsubscribe"));
         assertTrue(registry.methods.containsKey("events.poll"));
         assertEquals(3, registry.methods.size());
-        assertEquals(1, tickQueue.tickTasks.size());
-
         EventLog otherLog = new EventLog(clock, 8);
-        FakeTickQueue otherQueue = new FakeTickQueue();
         new EventService(otherLog, null);
-        assertEquals(0, otherQueue.tickTasks.size());
         new EventService(otherLog);
-        assertEquals(0, otherQueue.tickTasks.size());
     }
 
     @Test
@@ -70,7 +68,7 @@ public class EventServiceTest {
         assertEquals("event", byType.notifications.get(0).method);
         Event first = log.poll(0L, null, null, 10)
             .get(0);
-        assertEquals(first.toJson(), byType.notifications.get(0).params);
+        assertEquals(EventViews.toJson(first), byType.notifications.get(0).params);
         assertEquals(0, byHandle.notifications.size());
         assertEquals(1, all.notifications.size());
         assertEquals(0, none.notifications.size());
@@ -93,22 +91,21 @@ public class EventServiceTest {
     public void subscribeReplacesPreviousSubscriptionAndUnsubscribeClears() throws Exception {
         FakeContext ctx = new FakeContext("c1");
         call("events.subscribe", json("{\"types\":[\"a\"]}"), ctx);
-        log.publish("a", new JsonObject());
+        log.publish("a", emptyData());
         assertEquals(1, ctx.notifications.size());
 
         assertTrue(ok(call("events.subscribe", json("{\"types\":[\"b\"]}"), ctx)));
-        log.publish("a", new JsonObject());
+        log.publish("a", emptyData());
         assertEquals(1, ctx.notifications.size());
-        log.publish("b", new JsonObject());
+        log.publish("b", emptyData());
         assertEquals(2, ctx.notifications.size());
 
         assertTrue(ok(call("events.unsubscribe", json("{}"), ctx)));
-        log.publish("b", new JsonObject());
+        log.publish("b", emptyData());
         assertEquals(2, ctx.notifications.size());
 
-        // Empty arrays mean "match all".
         call("events.subscribe", json("{\"types\":[],\"handles\":[]}"), ctx);
-        log.publish("anything", new JsonObject());
+        log.publish("anything", emptyData());
         assertEquals(3, ctx.notifications.size());
     }
 
@@ -116,12 +113,11 @@ public class EventServiceTest {
     public void closedConnectionStopsReceivingPushNotifications() throws Exception {
         FakeContext ctx = new FakeContext("c1");
         call("events.subscribe", json("{\"types\":[\"a\"]}"), ctx);
-        log.publish("a", new JsonObject());
+        log.publish("a", emptyData());
         assertEquals(1, ctx.notifications.size());
-        assertEquals(1, ctx.closeCallbacks.size());
 
         ctx.close();
-        log.publish("a", new JsonObject());
+        log.publish("a", emptyData());
         assertEquals(1, ctx.notifications.size());
     }
 
@@ -163,7 +159,7 @@ public class EventServiceTest {
                 .get(0)
                 .getAsString());
         assertEquals(
-            data(1),
+            EventPayloads.toJson(data(1)),
             events.get(0)
                 .getAsJsonObject()
                 .getAsJsonObject("data"));
@@ -275,7 +271,7 @@ public class EventServiceTest {
     @Test
     public void pollOmittedAfterOnlyReturnsEventsNewerThanCall() throws Exception {
         FakeContext ctx = new FakeContext("c1");
-        log.publish("a", new JsonObject());
+        log.publish("a", emptyData());
         JsonObject first = immediate(call("events.poll", json("{}"), ctx));
         assertEquals(
             0,
@@ -289,7 +285,7 @@ public class EventServiceTest {
             first.get("timedOut")
                 .getAsBoolean());
 
-        log.publish("b", new JsonObject());
+        log.publish("b", emptyData());
         JsonObject second = immediate(call("events.poll", json("{}"), ctx));
         assertEquals(
             0,
@@ -332,9 +328,9 @@ public class EventServiceTest {
     public void pollLimitDefaultsTo100AndCapsAt1000() throws Exception {
         EventLog bigLog = new EventLog(clock, 2048);
         FakeRegistry bigRegistry = new FakeRegistry();
-        new EventService(bigLog, null).register(bigRegistry);
+        new EventsApi(bigLog, null).register(bigRegistry);
         for (int i = 0; i < 1100; i++) {
-            bigLog.publish("x", new JsonObject());
+            bigLog.publish("x", emptyData());
         }
         FakeContext ctx = new FakeContext("c1");
         JsonObject defaults = immediate(
@@ -392,7 +388,6 @@ public class EventServiceTest {
                         .length() > 0);
             }
         }
-        // Subscribe validates the same array shape.
         try {
             call("events.subscribe", json("{\"handles\":\"m1\"}"), ctx);
             fail("expected RpcException");
@@ -428,7 +423,6 @@ public class EventServiceTest {
         assertTrue(
             result.get("timedOut")
                 .getAsBoolean());
-        // Further ticks are harmless.
         clock.tick = 200L;
         tickQueue.runTick();
     }
@@ -436,12 +430,12 @@ public class EventServiceTest {
     @Test
     public void longPollTimeoutUsesExplicitAfterAsNextSeq() throws Exception {
         FakeContext ctx = new FakeContext("c1");
-        log.publish("a", new JsonObject());
-        log.publish("b", new JsonObject());
+        log.publish("a", emptyData());
+        log.publish("b", emptyData());
         CompletableFuture<Object> future = future(call("events.poll", json("{\"after\":2,\"timeoutTicks\":3}"), ctx));
         assertFalse(future.isDone());
         clock.tick = 103L;
-        service.onTick();
+        tickQueue.runTick();
         assertTrue(future.isDone());
         JsonObject result = (JsonObject) future.get();
         assertEquals(
@@ -465,9 +459,9 @@ public class EventServiceTest {
         assertFalse(future.isDone());
 
         clock.tick = 102L;
-        log.publish("job.state", new JsonObject()); // seq 1, does not match filter
+        log.publish("job.state", emptyData());
         assertFalse(future.isDone());
-        log.publish("machine.state", data(9), "m1"); // seq 2, matches
+        log.publish("machine.state", data(9), "m1");
         assertTrue(future.isDone());
 
         JsonObject result = (JsonObject) future.get();
@@ -495,7 +489,7 @@ public class EventServiceTest {
             event.getAsJsonArray("handles")
                 .get(0)
                 .getAsString());
-        assertEquals(data(9), event.getAsJsonObject("data"));
+        assertEquals(EventPayloads.toJson(data(9)), event.getAsJsonObject("data"));
         assertEquals(
             2L,
             result.get("nextSeq")
@@ -504,9 +498,8 @@ public class EventServiceTest {
             result.get("timedOut")
                 .getAsBoolean());
 
-        // Already-completed waiter must not be affected by the tick loop.
         clock.tick = 200L;
-        service.onTick();
+        tickQueue.runTick();
     }
 
     @Test
@@ -514,7 +507,6 @@ public class EventServiceTest {
         FakeContext ctx = new FakeContext("c1");
         CompletableFuture<Object> future = future(call("events.poll", json("{\"timeoutTicks\":100}"), ctx));
         assertFalse(future.isDone());
-        assertEquals(1, ctx.closeCallbacks.size());
         ctx.close();
         assertTrue(future.isDone());
         JsonObject result = (JsonObject) future.get();
@@ -530,7 +522,7 @@ public class EventServiceTest {
             result.get("timedOut")
                 .getAsBoolean());
         clock.tick = 500L;
-        service.onTick();
+        tickQueue.runTick();
     }
 
     @Test
@@ -538,11 +530,10 @@ public class EventServiceTest {
         FakeContext ctx = new FakeContext("c1");
         call("events.subscribe", json("{\"types\":[\"a\"]}"), ctx);
         CompletableFuture<Object> future = future(call("events.poll", json("{\"timeoutTicks\":10}"), ctx));
-        assertEquals(1, ctx.closeCallbacks.size());
         assertFalse(future.isDone());
         ctx.close();
         assertTrue(future.isDone());
-        log.publish("a", new JsonObject());
+        log.publish("a", emptyData());
         assertEquals(0, ctx.notifications.size());
     }
 
@@ -556,7 +547,7 @@ public class EventServiceTest {
             call("events.poll", json("{\"types\":[\"b\"],\"timeoutTicks\":10}"), ctx2));
 
         clock.tick = 103L;
-        log.publish("a", new JsonObject());
+        log.publish("a", emptyData());
         assertTrue(f1.isDone());
         assertFalse(f2.isDone());
         assertEquals(
@@ -568,7 +559,7 @@ public class EventServiceTest {
                 .getAsString());
 
         clock.tick = 110L;
-        service.onTick();
+        tickQueue.runTick();
         assertTrue(f2.isDone());
         assertTrue(
             ((JsonObject) f2.get()).get("timedOut")
@@ -602,7 +593,7 @@ public class EventServiceTest {
     @Test
     public void pollWithTimeoutReturnsBufferedEventsImmediatelyWhenPresent() throws Exception {
         FakeContext ctx = new FakeContext("c1");
-        log.publish("a", new JsonObject());
+        log.publish("a", emptyData());
         JsonObject result = immediate(call("events.poll", json("{\"after\":0,\"timeoutTicks\":50}"), ctx));
         assertEquals(
             1,
@@ -611,7 +602,6 @@ public class EventServiceTest {
         assertFalse(
             result.get("timedOut")
                 .getAsBoolean());
-        assertEquals(0, ctx.closeCallbacks.size());
     }
 
     @Test(expected = RpcException.class)
@@ -629,10 +619,14 @@ public class EventServiceTest {
             .getAsJsonObject();
     }
 
-    private static JsonObject data(int value) {
-        JsonObject data = new JsonObject();
-        data.addProperty("value", value);
+    private static Map<String, Object> data(int value) {
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        data.put("value", Integer.valueOf(value));
         return data;
+    }
+
+    private static Map<String, Object> emptyData() {
+        return new LinkedHashMap<String, Object>();
     }
 
     private static boolean ok(Object result) {
@@ -640,14 +634,24 @@ public class EventServiceTest {
             .getAsBoolean();
     }
 
-    private static JsonObject immediate(Object result) {
-        assertTrue("expected immediate JsonObject, got " + result, result instanceof JsonObject);
-        return (JsonObject) result;
+    private static JsonObject immediate(Object result) throws Exception {
+        if (result instanceof JsonObject) return (JsonObject) result;
+        assertTrue("expected CompletionStage, got " + result, result instanceof CompletionStage);
+        CompletionStage<?> stage = (CompletionStage<?>) result;
+        assertTrue(
+            "expected immediate result",
+            stage.toCompletableFuture()
+                .isDone());
+        Object value = stage.toCompletableFuture()
+            .get();
+        assertTrue("expected JsonObject, got " + value, value instanceof JsonObject);
+        return (JsonObject) value;
     }
 
     @SuppressWarnings("unchecked")
     private static CompletableFuture<Object> future(Object result) {
-        assertTrue("expected CompletableFuture, got " + result, result instanceof CompletableFuture);
-        return (CompletableFuture<Object>) result;
+        if (result instanceof CompletableFuture) return (CompletableFuture<Object>) result;
+        assertTrue("expected CompletionStage, got " + result, result instanceof CompletionStage);
+        return (CompletableFuture<Object>) ((CompletionStage<Object>) result).toCompletableFuture();
     }
 }

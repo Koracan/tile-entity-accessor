@@ -3,50 +3,29 @@ package com.koracan.tea.chat;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.function.LongSupplier;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.koracan.tea.TeaSettings;
-import com.koracan.tea.core.JsonParams;
 import com.koracan.tea.model.ErrorCodes;
-import com.koracan.tea.rpc.ApiModule;
-import com.koracan.tea.rpc.ApiRegistry;
-import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcException;
 import com.koracan.tea.rpc.TickQueue;
 
-/**
- * Player chat bridge: a global in-memory queue fed by {@code /teabot} and drained by the JSON-RPC
- * methods {@code chat.next}, {@code chat.ack} and {@code chat.send}. All methods and {@link #onTick()} run on the
- * server tick thread.
- */
-public final class ChatService implements ApiModule {
-
-    public static final String METHOD_NEXT = "chat.next";
-    public static final String METHOD_ACK = "chat.ack";
-    public static final String METHOD_SEND = "chat.send";
-
-    private static final int DEFAULT_TIMEOUT_TICKS = 100;
-    private static final int DEFAULT_LIMIT = 8;
+public final class ChatService {
 
     private final ChatGateway gateway;
     private final LongSupplier gameTime;
     private final LongSupplier wallClock;
     private final TeaSettings settings;
-    private final Map<String, StoredMessage> messages = new LinkedHashMap<>();
-    private final List<Waiter> waiters = new ArrayList<>();
-    private final Set<String> closeHooksInstalled = new HashSet<>();
+    private final Map<String, StoredMessage> messages = new LinkedHashMap<String, StoredMessage>();
+    private final List<Waiter> waiters = new ArrayList<Waiter>();
     private long nextSeq = 0L;
 
     public ChatService(ChatGateway gateway, TickQueue tickQueue, LongSupplier gameTime, LongSupplier wallClock,
@@ -58,14 +37,6 @@ public final class ChatService implements ApiModule {
         if (tickQueue != null) tickQueue.addTickTask(this::onTick);
     }
 
-    @Override
-    public void register(ApiRegistry registry) {
-        registry.register(METHOD_NEXT, this::next);
-        registry.register(METHOD_ACK, this::ack);
-        registry.register(METHOD_SEND, this::send);
-    }
-
-    /** Enqueues a message from a player (or the debug test hook). Returns the stored message. */
     public ChatMessage enqueue(String playerName, String playerUuid, ChatPosition pos, String text) {
         requireEnabled();
         if (playerName == null || playerName.trim()
@@ -101,7 +72,6 @@ public final class ChatService implements ApiModule {
         return message;
     }
 
-    /** Test hook entry used by {@code /tea debug chat}: no position and a deterministic synthetic UUID. */
     public ChatMessage enqueueTest(String playerName, String text) {
         String name = playerName == null ? "" : playerName;
         String uuid = UUID.nameUUIDFromBytes(("tea-test:" + name).getBytes(StandardCharsets.UTF_8))
@@ -109,7 +79,6 @@ public final class ChatService implements ApiModule {
         return enqueue(name, uuid, null, text);
     }
 
-    /** Called once per server tick: expires TTL/leases and wakes or times out long-poll waiters. */
     public void onTick() {
         long nowTick = gameTime.getAsLong();
         long nowMs = wallClock.getAsLong();
@@ -117,78 +86,60 @@ public final class ChatService implements ApiModule {
         processWaiters(nowTick);
     }
 
-    /** chat.next {timeoutTicks?=100, limit?=8} -> {messages:[ChatMessage], timedOut:boolean}. */
-    private Object next(JsonObject params, RpcContext ctx) {
+    public CompletionStage<ChatNextResult> next(ChatNextRequest request, String connectionId,
+        Runnable ensureCloseHook) {
         requireEnabled();
-        JsonObject p = params == null ? new JsonObject() : params;
-        int limit = readLimit(p);
-        long timeoutTicks = readTimeoutTicks(p);
         long nowTick = gameTime.getAsLong();
         long nowMs = wallClock.getAsLong();
         prune(nowMs, nowTick);
-        List<StoredMessage> available = collectAvailable(limit);
+        List<StoredMessage> available = collectAvailable(request.limit);
         if (!available.isEmpty()) {
-            ensureCloseHook(ctx);
-            lease(available, connectionId(ctx), nowTick);
-            return nextResult(available, false);
+            if (ensureCloseHook != null) ensureCloseHook.run();
+            lease(available, connectionId, nowTick);
+            return CompletableFuture.completedFuture(nextResult(available, false));
         }
-        if (timeoutTicks <= 0) {
-            return nextResult(Collections.<StoredMessage>emptyList(), false);
+        if (request.timeoutTicks <= 0) {
+            return CompletableFuture.completedFuture(nextResult(Collections.<StoredMessage>emptyList(), false));
         }
-        ensureCloseHook(ctx);
-        long deadline = safeAdd(nowTick, timeoutTicks);
-        Waiter waiter = new Waiter(connectionId(ctx), limit, deadline);
+        if (ensureCloseHook != null) ensureCloseHook.run();
+        long deadline = safeAdd(nowTick, request.timeoutTicks);
+        Waiter waiter = new Waiter(connectionId, request.limit, deadline);
         waiters.add(waiter);
         return waiter.future;
     }
 
-    /** chat.ack {ids:[string]} -> {acked:int}. Only removes leases currently held by this connection. */
-    private Object ack(JsonObject params, RpcContext ctx) {
+    public ChatAckResult ack(ChatAckRequest request, String connectionId) {
         requireEnabled();
-        JsonObject p = params == null ? new JsonObject() : params;
-        List<String> ids = readRequiredIdList(p);
         long nowTick = gameTime.getAsLong();
         long nowMs = wallClock.getAsLong();
         prune(nowMs, nowTick);
         if (!waiters.isEmpty()) processWaiters(nowTick);
-        String connId = connectionId(ctx);
         int acked = 0;
-        for (String id : ids) {
+        for (String id : request.ids) {
             StoredMessage stored = messages.get(id);
-            if (stored != null && stored.leaseOwner != null && stored.leaseOwner.equals(connId)) {
+            if (stored != null && stored.leaseOwner != null && stored.leaseOwner.equals(connectionId)) {
                 messages.remove(id);
                 acked++;
             }
         }
-        JsonObject result = new JsonObject();
-        result.addProperty("acked", acked);
-        return result;
+        return new ChatAckResult(acked);
     }
 
-    /** chat.send {text:string} -> {lines:int, players:int}. Broadcasts formatted lines to all online players. */
-    private Object send(JsonObject params, RpcContext ctx) {
+    public ChatSendResult send(ChatSendRequest request) {
         requireEnabled();
-        JsonObject p = params == null ? new JsonObject() : params;
-        String text = JsonParams.requireString(p, "text", "text");
-        List<String> lines = formatLines(text, settings.agentChatReplyPrefix, settings.agentChatReplyChunkLength);
+        List<String> lines = formatLines(
+            request.text,
+            settings.agentChatReplyPrefix,
+            settings.agentChatReplyChunkLength);
         int players = gateway.onlinePlayerCount();
         if (players > 0) {
-            for (String line : lines) {
-                gateway.broadcast(line);
-            }
+            for (String line : lines) gateway.broadcast(line);
         }
-        JsonObject result = new JsonObject();
-        result.addProperty("lines", lines.size());
-        result.addProperty("players", players);
-        return result;
+        return new ChatSendResult(lines.size(), players);
     }
 
-    /**
-     * Strips section-sign formatting codes, splits on line breaks, drops blank lines and chunks each remaining line by
-     * {@code chunkLength} characters, adding {@code prefix} to every chunk.
-     */
     public static List<String> formatLines(String text, String prefix, int chunkLength) {
-        List<String> lines = new ArrayList<>();
+        List<String> lines = new ArrayList<String>();
         if (text == null || text.isEmpty()) return lines;
         String stripped = stripFormattingCodes(text);
         String[] rawLines = stripped.split("\\r\\n|\\r|\\n", -1);
@@ -214,7 +165,7 @@ public final class ChatService implements ApiModule {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '\u00a7') {
-                i++; // skip the formatting code character too
+                i++;
                 continue;
             }
             sb.append(c);
@@ -227,7 +178,7 @@ public final class ChatService implements ApiModule {
         return prefix + " " + piece;
     }
 
-    private void requireEnabled() {
+    void requireEnabled() {
         if (!settings.agentChatEnabled) {
             throw new RpcException(
                 ErrorCodes.UNSUPPORTED,
@@ -235,39 +186,26 @@ public final class ChatService implements ApiModule {
         }
     }
 
-    private static int readLimit(JsonObject params) {
-        if (!JsonParams.has(params, "limit")) return DEFAULT_LIMIT;
-        long limit = JsonParams.optionalLong(params, "limit", "limit");
-        if (limit <= 0) throw JsonParams.invalid("parameter 'limit' must be positive");
-        return limit > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) limit;
-    }
-
-    private static long readTimeoutTicks(JsonObject params) {
-        if (!JsonParams.has(params, "timeoutTicks")) return DEFAULT_TIMEOUT_TICKS;
-        long timeout = JsonParams.optionalLong(params, "timeoutTicks", "timeoutTicks");
-        return timeout < 0 ? 0L : timeout;
-    }
-
-    private static List<String> readRequiredIdList(JsonObject params) {
-        if (!JsonParams.has(params, "ids")) {
-            throw JsonParams.invalid("missing required parameter 'ids'");
-        }
-        JsonElement element = params.get("ids");
-        if (!element.isJsonArray()) {
-            throw JsonParams.invalid("parameter 'ids' must be an array of strings");
-        }
-        JsonArray array = element.getAsJsonArray();
-        List<String> ids = new ArrayList<>();
-        for (int i = 0; i < array.size(); i++) {
-            JsonElement item = array.get(i);
-            if (item == null || !item.isJsonPrimitive()
-                || !item.getAsJsonPrimitive()
-                    .isString()) {
-                throw JsonParams.invalid("parameter 'ids[" + i + "]' must be a string");
+    public void onConnectionClosed(String connectionId) {
+        for (Waiter waiter : new ArrayList<Waiter>(waiters)) {
+            if (!waiter.done && waiter.connectionId.equals(connectionId)) {
+                complete(waiter, Collections.<StoredMessage>emptyList(), true);
             }
-            ids.add(item.getAsString());
         }
-        return ids;
+        boolean released = false;
+        for (StoredMessage stored : messages.values()) {
+            if (connectionId.equals(stored.leaseOwner)) {
+                stored.leaseOwner = null;
+                stored.leaseUntil = 0L;
+                released = true;
+            }
+        }
+        if (released) {
+            long nowTick = gameTime.getAsLong();
+            long nowMs = wallClock.getAsLong();
+            prune(nowMs, nowTick);
+            processWaiters(nowTick);
+        }
     }
 
     private void prune(long nowMs, long nowTick) {
@@ -288,7 +226,7 @@ public final class ChatService implements ApiModule {
     }
 
     private List<StoredMessage> collectAvailable(int limit) {
-        List<StoredMessage> available = new ArrayList<>();
+        List<StoredMessage> available = new ArrayList<StoredMessage>();
         if (limit <= 0) return available;
         for (StoredMessage stored : messages.values()) {
             if (stored.leaseOwner == null) {
@@ -299,18 +237,18 @@ public final class ChatService implements ApiModule {
         return available;
     }
 
-    private void lease(List<StoredMessage> selected, String connId, long nowTick) {
+    private void lease(List<StoredMessage> selected, String connectionId, long nowTick) {
         long leaseTicks = Math.max(1, settings.agentChatLeaseTicks);
         long leaseUntil = safeAdd(nowTick, leaseTicks);
         for (StoredMessage stored : selected) {
-            stored.leaseOwner = connId;
+            stored.leaseOwner = connectionId;
             stored.leaseUntil = leaseUntil;
         }
     }
 
     private void processWaiters(long nowTick) {
         if (waiters.isEmpty()) return;
-        for (Waiter waiter : new ArrayList<>(waiters)) {
+        for (Waiter waiter : new ArrayList<Waiter>(waiters)) {
             if (waiter.done) continue;
             List<StoredMessage> available = collectAvailable(waiter.limit);
             if (!available.isEmpty()) {
@@ -329,50 +267,10 @@ public final class ChatService implements ApiModule {
         waiter.future.complete(nextResult(found, timedOut));
     }
 
-    private void ensureCloseHook(RpcContext ctx) {
-        if (ctx == null) return;
-        String connectionId = ctx.connectionId();
-        if (closeHooksInstalled.add(connectionId)) {
-            ctx.onClose(() -> onConnectionClosed(connectionId));
-        }
-    }
-
-    private void onConnectionClosed(String connectionId) {
-        closeHooksInstalled.remove(connectionId);
-        for (Waiter waiter : new ArrayList<>(waiters)) {
-            if (!waiter.done && connectionId.equals(waiter.connectionId)) {
-                complete(waiter, Collections.<StoredMessage>emptyList(), true);
-            }
-        }
-        boolean released = false;
-        for (StoredMessage stored : messages.values()) {
-            if (connectionId.equals(stored.leaseOwner)) {
-                stored.leaseOwner = null;
-                stored.leaseUntil = 0L;
-                released = true;
-            }
-        }
-        if (released) {
-            long nowTick = gameTime.getAsLong();
-            long nowMs = wallClock.getAsLong();
-            prune(nowMs, nowTick);
-            processWaiters(nowTick);
-        }
-    }
-
-    private static String connectionId(RpcContext ctx) {
-        return ctx == null ? "" : ctx.connectionId();
-    }
-
-    private static JsonObject nextResult(List<StoredMessage> found, boolean timedOut) {
-        JsonObject result = new JsonObject();
-        JsonArray array = new JsonArray();
-        for (StoredMessage stored : found) {
-            array.add(stored.message.toJson());
-        }
-        result.add("messages", array);
-        result.addProperty("timedOut", timedOut);
-        return result;
+    private static ChatNextResult nextResult(List<StoredMessage> found, boolean timedOut) {
+        List<ChatMessage> messages = new ArrayList<ChatMessage>(found.size());
+        for (StoredMessage stored : found) messages.add(stored.message);
+        return new ChatNextResult(messages, timedOut);
     }
 
     private static long safeAdd(long a, long b) {
@@ -399,7 +297,7 @@ public final class ChatService implements ApiModule {
         final String connectionId;
         final int limit;
         final long deadline;
-        final CompletableFuture<Object> future = new CompletableFuture<>();
+        final CompletableFuture<ChatNextResult> future = new CompletableFuture<ChatNextResult>();
         boolean done;
 
         Waiter(String connectionId, int limit, long deadline) {

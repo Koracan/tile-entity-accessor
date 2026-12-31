@@ -1,12 +1,9 @@
 package com.koracan.tea.core;
 
-/** Selects fluid ports inside one container/machine: an explicit logical port index or a role. */
 public final class FluidSelector {
 
     public final String handle;
-    /** Logical fluid port index from inspect.fluidPorts, or null when not specified. */
     public final Integer port;
-    /** Role filter (input/output/storage/other/all), or null for the default. */
     public final String role;
 
     public FluidSelector(String handle, Integer port, String role) {

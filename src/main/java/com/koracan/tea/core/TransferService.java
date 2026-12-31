@@ -24,13 +24,9 @@ import com.koracan.tea.model.Roles;
 import com.koracan.tea.model.SlotAccess;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.model.WorldGateway;
+import com.koracan.tea.world.WriteTransaction;
+import com.koracan.tea.world.WriteTransactionException;
 
-/**
- * Slot level transfer logic. All changes are simulated on an in-memory working copy first; when the write phase fails
- * every slot already written is restored from the snapshot taken before the first write. When source and target
- * overlap (same container), a source slot only moves items into target slots that precede it in the target order,
- * which compacts stacks into earlier slots and makes whole-container self transfers a safe no-op for full stacks.
- */
 public final class TransferService {
 
     private final WorldGateway gateway;
@@ -41,10 +37,6 @@ public final class TransferService {
         this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
-    /**
-     * Transfers up to maxCount items matching itemQuery from the source selection into the target selection.
-     * maxCount {@code <= 0} moves nothing; use {@link Integer#MAX_VALUE} for unlimited.
-     */
     public TransferResult transfer(SlotSelector from, SlotSelector to, String itemQuery, int maxCount, boolean dryRun) {
         if (from == null || to == null) throw new IllegalArgumentException("from and to selectors are required");
         ContainerAccess fromAccess = gateway.open(from.handle);
@@ -61,10 +53,6 @@ public final class TransferService {
         }, maxCount, dryRun, false);
     }
 
-    /**
-     * Transfers up to maxAmount mB of fluid matching fluidQuery from the source selection into the target selection.
-     * maxAmount {@code <= 0} moves nothing; use {@link Integer#MAX_VALUE} for unlimited.
-     */
     public FluidTransferResult transferFluid(FluidSelector from, FluidSelector to, String fluidQuery, int maxAmount,
         boolean dryRun) {
         if (from == null || to == null) throw new IllegalArgumentException("from and to selectors are required");
@@ -75,10 +63,6 @@ public final class TransferService {
         return moveFluid(sources, targets, fluidQuery, maxAmount, dryRun);
     }
 
-    /**
-     * Resolves a fluid selector against a container. An explicit port index selects that logical port; otherwise the
-     * role filters ports and defaults to {@code all}. Exactly one port is required for an explicit index.
-     */
     public static List<FluidPortAccess> selectFluidPorts(ContainerAccess access, FluidSelector selector) {
         if (access == null) throw new IllegalArgumentException("access");
         if (selector == null) throw new IllegalArgumentException("selector");
@@ -91,23 +75,18 @@ public final class TransferService {
                 if (port.index() == wanted) out.add(port);
             }
             if (out.isEmpty()) {
-                throw JsonParams.invalid("fluid port " + wanted + " does not exist on " + access.handle());
+                throw ErrorCodes.invalidParams("fluid port " + wanted + " does not exist on " + access.handle());
             }
             return out;
         }
         String role = selector.role == null || selector.role.isEmpty() ? Roles.ALL : selector.role;
         if (!isKnownRole(role)) {
-            throw JsonParams.invalid("unknown role '" + role + "'");
+            throw ErrorCodes.invalidParams("unknown role '" + role + "'");
         }
         List<FluidPortAccess> ports = access.fluidPortsByRole(role);
         return ports == null ? new ArrayList<FluidPortAccess>() : new ArrayList<FluidPortAccess>(ports);
     }
 
-    /**
-     * Core fluid transfer: moves up to maxAmount mB of the first matching fluid type from sources to targets. Both
-     * sides are simulated first (handler fill/drain with simulate=true); only the transferable amount is applied.
-     * Incompatible target fluids or an unfillable/drainable port yield moved=0 with no mutation. Supports dryRun.
-     */
     public static FluidTransferResult moveFluid(List<FluidPortAccess> sources, List<FluidPortAccess> targets,
         String fluidQuery, int maxAmount, boolean dryRun) {
         Objects.requireNonNull(sources, "sources");
@@ -185,11 +164,6 @@ public final class TransferService {
         return applyFluidTransfer(chosen, sourceApply, targetApply, targetEntries);
     }
 
-    /**
-     * Resolves a selector against a container. Plain containers accept an explicit slot index or a role (default
-     * {@code all}); machines and physical machine parts accept an explicit owner part handle plus slot index, or a
-     * role ({@code input}, {@code output} or {@code storage}), optionally scoped to an owner part.
-     */
     public static List<SlotAccess> selectSlots(ContainerAccess access, SlotSelector selector) {
         if (access == null) throw new IllegalArgumentException("access");
         if (selector == null) throw new IllegalArgumentException("selector");
@@ -198,18 +172,18 @@ public final class TransferService {
         if (isMachineKind(access.kind())) {
             if (selector.slot != null) {
                 if (owner == null) {
-                    throw JsonParams.invalid(
+                    throw ErrorCodes.invalidParams(
                         "explicit slot selection on machines requires 'owner' (use owner + slot, or role 'input', 'output' or 'storage')");
                 }
                 return selectExactSlot(access, owner, selector.slot.intValue());
             }
             String role = selector.role;
             if (role == null || role.isEmpty()) {
-                throw JsonParams.invalid("role is required for machines ('input', 'output' or 'storage')");
+                throw ErrorCodes.invalidParams("role is required for machines ('input', 'output' or 'storage')");
             }
             if (!isMachineRole(role)) {
-                throw JsonParams
-                    .invalid("role for machines must be 'input', 'output' or 'storage', got '" + role + "'");
+                throw ErrorCodes
+                    .invalidParams("role for machines must be 'input', 'output' or 'storage', got '" + role + "'");
             }
             return selectRoleSlots(access, role, owner);
         }
@@ -218,7 +192,7 @@ public final class TransferService {
         }
         String role = selector.role == null || selector.role.isEmpty() ? Roles.ALL : selector.role;
         if (!isKnownRole(role)) {
-            throw JsonParams.invalid("unknown role '" + role + "'");
+            throw ErrorCodes.invalidParams("unknown role '" + role + "'");
         }
         return selectRoleSlots(access, role, owner);
     }
@@ -232,7 +206,7 @@ public final class TransferService {
         }
         if (out.isEmpty()) {
             String where = owner == null ? "" : " on owner '" + owner + "'";
-            throw JsonParams.invalid("slot " + slotIndex + where + " does not exist on " + access.handle());
+            throw ErrorCodes.invalidParams("slot " + slotIndex + where + " does not exist on " + access.handle());
         }
         return out;
     }
@@ -257,18 +231,13 @@ public final class TransferService {
         for (SlotAccess slot : safeSlots(access)) {
             if (slot != null && owner.equals(slot.ownerHandle())) return;
         }
-        throw JsonParams.invalid("owner '" + owner + "' does not exist on " + access.handle());
+        throw ErrorCodes.invalidParams("owner '" + owner + "' does not exist on " + access.handle());
     }
 
     private static boolean isMachineRole(String role) {
         return Roles.INPUT.equals(role) || Roles.OUTPUT.equals(role) || Roles.STORAGE.equals(role);
     }
 
-    /**
-     * Core slot-level transfer: moves up to maxCount items accepted by filter from sources to targets. Atomic:
-     * simulates first and rolls back all writes if any slot set() throws. Returns the moved count, aggregated moved
-     * stacks and remaining insertable capacity of the target selection.
-     */
     public static TransferResult moveSlots(List<SlotAccess> sources, List<SlotAccess> targets,
         Predicate<ItemStackData> filter, int maxCount, boolean dryRun) {
         return moveSlotsInternal(sources, targets, filter, maxCount, dryRun, true);
@@ -361,11 +330,6 @@ public final class TransferService {
         return new TransferResult(totalMoved, dryRun, movedItems, capacityLeft);
     }
 
-    /**
-     * Withdraws exactly count items matching prototype (same item, meta and NBT digest) from the containers in
-     * priority order. All-or-nothing: when the containers hold fewer matching extractable items nothing is modified
-     * and {@link TeaException} with {@link ErrorCodes#BAD_STATE} is thrown.
-     */
     public static List<ItemStackData> withdrawPrototype(ItemStackData prototype, int count,
         List<ContainerAccess> containers) {
         if (prototype == null) throw new IllegalArgumentException("prototype");
@@ -379,7 +343,6 @@ public final class TransferService {
         return withdrawPrototypeFromSlots(prototype, count, slots);
     }
 
-    /** Same as {@link #withdrawPrototype(ItemStackData, int, List)} over an explicit slot list in priority order. */
     public static List<ItemStackData> withdrawPrototypeFromSlots(ItemStackData prototype, int count,
         List<SlotAccess> slots) {
         if (prototype == null) throw new IllegalArgumentException("prototype");
@@ -418,13 +381,11 @@ public final class TransferService {
         return ItemStacks.sorted(taken.values());
     }
 
-    /** Inserts as much of stack as fits into the target container's insertable slots; returns the inserted count. */
     public static int insertIntoContainer(ContainerAccess target, ItemStackData stack, boolean dryRun) {
         if (target == null) throw new IllegalArgumentException("target");
         return insertIntoSlots(safeSlots(target), stack, dryRun);
     }
 
-    /** Inserts as much of stack as fits into the given slots in order; returns the inserted count. Atomic. */
     public static int insertIntoSlots(List<SlotAccess> targets, ItemStackData stack, boolean dryRun) {
         if (stack == null || stack.count <= 0) return 0;
         LinkedHashMap<String, SlotEntry> entries = new LinkedHashMap<String, SlotEntry>();
@@ -616,133 +577,138 @@ public final class TransferService {
 
     private static FluidTransferResult applyFluidTransfer(FluidStackData chosen, List<FluidAlloc> sourceApply,
         List<FluidAlloc> targetApply, List<FluidPortEntry> targetEntries) {
-        List<FluidApply> drained = new ArrayList<FluidApply>();
-        List<FluidApply> filled = new ArrayList<FluidApply>();
-        Map<String, Integer> refunded = new HashMap<String, Integer>();
+        final FluidTransferState state = new FluidTransferState();
+        final WriteTransaction transaction = new WriteTransaction();
         try {
-            for (FluidAlloc alloc : sourceApply) {
+            for (final FluidAlloc alloc : sourceApply) {
                 if (alloc.amount <= 0) continue;
-                FluidStackData out;
-                try {
-                    out = normalizeFluid(alloc.port.drain(alloc.amount, false));
-                } catch (RuntimeException ex) {
-                    throw new FluidApplyFailure(ex);
-                }
-                if (out == null || out.amount <= 0) continue;
-                if (!out.sameFluid(chosen)) {
-                    tryFillDirect(alloc.port, out);
-                    throw new FluidApplyFailure(
-                        new IllegalStateException("fluid port drained " + out.fluid + " while moving " + chosen.fluid));
-                }
-                int actual = Math.min(out.amount, alloc.amount);
-                if (out.amount > actual) tryFillDirect(alloc.port, out.withAmount(out.amount - actual));
-                if (actual > 0) {
-                    String key = fluidPortKey(alloc.port);
-                    drained.add(new FluidApply(alloc.port, key, actual));
-                }
-            }
-            int remaining = 0;
-            for (FluidApply apply : drained) remaining += apply.amount;
-            int totalDrained = remaining;
-            int totalRefunded = 0;
-            for (FluidAlloc alloc : targetApply) {
-                if (remaining <= 0) break;
-                if (alloc.amount <= 0) continue;
-                int want = Math.min(alloc.amount, remaining);
-                if (want <= 0) continue;
-                int accepted;
-                try {
-                    accepted = alloc.port.fill(chosen.withAmount(want), false);
-                } catch (RuntimeException ex) {
-                    throw new FluidApplyFailure(ex);
-                }
-                accepted = Math.max(0, Math.min(accepted, want));
-                if (accepted > 0) {
-                    filled.add(new FluidApply(alloc.port, fluidPortKey(alloc.port), accepted));
-                    remaining -= accepted;
-                }
-            }
-            if (remaining > 0) {
-                for (int i = drained.size() - 1; i >= 0 && remaining > 0; i--) {
-                    FluidApply source = drained.get(i);
-                    int available = source.amount - refundedAmount(refunded, source.key);
-                    if (available <= 0) continue;
-                    int want = Math.min(available, remaining);
-                    int accepted;
-                    try {
-                        accepted = source.port.fill(chosen.withAmount(want), false);
-                    } catch (RuntimeException ex) {
-                        throw new FluidApplyFailure(ex);
+                final FluidApply[] drainHolder = new FluidApply[1];
+                transaction.apply("drain " + fluidPortKey(alloc.port), () -> {
+                    FluidStackData out = normalizeFluid(alloc.port.drain(alloc.amount, false));
+                    if (out == null || out.amount <= 0) return;
+                    if (!out.sameFluid(chosen)) {
+                        tryFillDirect(alloc.port, out);
+                        throw new IllegalStateException(
+                            "fluid port drained " + out.fluid + " while moving " + chosen.fluid);
                     }
+                    int actual = Math.min(out.amount, alloc.amount);
+                    if (out.amount > actual) tryFillDirect(alloc.port, out.withAmount(out.amount - actual));
+                    if (actual > 0) {
+                        drainHolder[0] = new FluidApply(alloc.port, fluidPortKey(alloc.port), actual);
+                    }
+                }, () -> {
+                    FluidApply apply = drainHolder[0];
+                    if (apply == null) return;
+                    int restore = apply.amount - refundedAmount(state.refunded, apply.key);
+                    if (restore <= 0) return;
+                    int accepted = apply.port.fill(chosen.withAmount(restore), false);
+                    if (accepted < restore) {
+                        throw new IllegalStateException(
+                            "could not restore " + (restore - accepted) + " mB of " + chosen.fluid);
+                    }
+                });
+                if (drainHolder[0] != null) {
+                    state.drained.add(drainHolder[0]);
+                    state.remaining += drainHolder[0].amount;
+                    state.totalDrained += drainHolder[0].amount;
+                }
+            }
+            for (final FluidAlloc alloc : targetApply) {
+                if (state.remaining <= 0) break;
+                if (alloc.amount <= 0) continue;
+                final FluidApply[] fillHolder = new FluidApply[1];
+                transaction.apply("fill " + fluidPortKey(alloc.port), () -> {
+                    int want = Math.min(alloc.amount, state.remaining);
+                    if (want <= 0) return;
+                    int accepted = alloc.port.fill(chosen.withAmount(want), false);
                     accepted = Math.max(0, Math.min(accepted, want));
                     if (accepted > 0) {
-                        refunded.put(source.key, Integer.valueOf(refundedAmount(refunded, source.key) + accepted));
-                        totalRefunded += accepted;
-                        remaining -= accepted;
+                        fillHolder[0] = new FluidApply(alloc.port, fluidPortKey(alloc.port), accepted);
+                        state.remaining -= accepted;
                     }
+                }, () -> {
+                    FluidApply apply = fillHolder[0];
+                    if (apply == null) return;
+                    FluidStackData back = normalizeFluid(apply.port.drain(apply.amount, false));
+                    if (back == null || back.amount < apply.amount || !back.sameFluid(chosen)) {
+                        throw new IllegalStateException(
+                            "could not drain back " + apply.amount + " mB of " + chosen.fluid);
+                    }
+                });
+                if (state.remaining <= 0) break;
+            }
+            if (state.remaining > 0) {
+                for (int i = state.drained.size() - 1; i >= 0 && state.remaining > 0; i--) {
+                    final FluidApply source = state.drained.get(i);
+                    int available = source.amount - refundedAmount(state.refunded, source.key);
+                    if (available <= 0) continue;
+                    final int[] refundHolder = new int[1];
+                    transaction.apply("refund " + source.key, () -> {
+                        int availableNow = source.amount - refundedAmount(state.refunded, source.key);
+                        int want = Math.min(availableNow, state.remaining);
+                        if (want <= 0) return;
+                        int accepted = source.port.fill(chosen.withAmount(want), false);
+                        accepted = Math.max(0, Math.min(accepted, want));
+                        if (accepted > 0) {
+                            state.refunded.put(
+                                source.key,
+                                Integer.valueOf(refundedAmount(state.refunded, source.key) + accepted));
+                            state.totalRefunded += accepted;
+                            state.remaining -= accepted;
+                            refundHolder[0] = accepted;
+                        }
+                    }, () -> {
+                        int refund = refundHolder[0];
+                        if (refund <= 0) return;
+                        FluidStackData back = normalizeFluid(source.port.drain(refund, false));
+                        if (back == null || back.amount <= 0 || !back.sameFluid(chosen)) return;
+                        int removed = Math.min(refund, back.amount);
+                        int current = refundedAmount(state.refunded, source.key);
+                        state.refunded.put(source.key, Integer.valueOf(Math.max(0, current - removed)));
+                    });
+                    if (state.remaining <= 0) break;
                 }
             }
-            if (remaining > 0) {
-                throw new FluidApplyFailure(
-                    new TeaException(
-                        ErrorCodes.INTERNAL,
-                        "fluid transfer could not place or restore " + remaining + " mB of " + chosen.fluid));
+            if (state.remaining > 0) {
+                throw new TeaException(
+                    ErrorCodes.INTERNAL,
+                    "fluid transfer could not place or restore " + state.remaining + " mB of " + chosen.fluid);
             }
-            int movedActual = totalDrained - totalRefunded;
+            int movedActual = state.totalDrained - state.totalRefunded;
+            transaction.commit();
             return new FluidTransferResult(
                 movedActual,
                 false,
                 chosen.withAmount(movedActual),
                 liveFluidCapacityLeft(targetEntries));
+        } catch (WriteTransactionException failure) {
+            throw fluidFailure(failure.failure() == null ? failure : failure.failure(), failure.note());
         } catch (RuntimeException failure) {
-            Throwable cause = failure instanceof FluidApplyFailure && failure.getCause() != null ? failure.getCause()
-                : failure;
-            RuntimeException rollbackFailure = rollbackFluid(drained, filled, refunded, chosen);
-            String note = rollbackFailure == null ? " (rolled back)"
-                : " (rollback incomplete: " + rollbackFailure.getMessage() + ")";
-            if (cause instanceof TeaException) {
-                TeaException be = (TeaException) cause;
-                throw new TeaException(be.code, be.getMessage() + note, be);
-            }
-            String message = cause.getMessage() == null ? cause.toString() : cause.getMessage();
-            throw new TeaException(ErrorCodes.INTERNAL, "fluid transfer failed: " + message + note, cause);
+            throw fluidFailure(failure, rollbackNote(transaction));
         }
     }
 
-    private static RuntimeException rollbackFluid(List<FluidApply> drained, List<FluidApply> filled,
-        Map<String, Integer> refunded, FluidStackData chosen) {
-        RuntimeException firstFailure = null;
-        for (int i = filled.size() - 1; i >= 0; i--) {
-            FluidApply apply = filled.get(i);
-            try {
-                FluidStackData back = normalizeFluid(apply.port.drain(apply.amount, false));
-                if (back == null || back.amount < apply.amount || !back.sameFluid(chosen)) {
-                    if (firstFailure == null) {
-                        firstFailure = new IllegalStateException(
-                            "could not drain back " + apply.amount + " mB of " + chosen.fluid);
-                    }
-                }
-            } catch (RuntimeException ex) {
-                if (firstFailure == null) firstFailure = ex;
-            }
+    private static String rollbackNote(WriteTransaction transaction) {
+        try {
+            transaction.rollback();
+        } catch (WriteTransactionException rollbackFailure) {
+            return rollbackFailure.note();
         }
-        for (int i = drained.size() - 1; i >= 0; i--) {
-            FluidApply apply = drained.get(i);
-            int restore = apply.amount - refundedAmount(refunded, apply.key);
-            if (restore <= 0) continue;
-            try {
-                int accepted = apply.port.fill(chosen.withAmount(restore), false);
-                if (accepted < restore) {
-                    if (firstFailure == null) {
-                        firstFailure = new IllegalStateException(
-                            "could not restore " + (restore - accepted) + " mB of " + chosen.fluid);
-                    }
-                }
-            } catch (RuntimeException ex) {
-                if (firstFailure == null) firstFailure = ex;
-            }
+        return " (rolled back)";
+    }
+
+    private static TeaException fluidFailure(Throwable cause, String note) {
+        if (cause instanceof TeaException) {
+            TeaException be = (TeaException) cause;
+            return new TeaException(be.code, messageOf(be) + note, be);
         }
-        return firstFailure;
+        return new TeaException(ErrorCodes.INTERNAL, "fluid transfer failed: " + messageOf(cause) + note, cause);
+    }
+
+    private static String messageOf(Throwable throwable) {
+        if (throwable == null) return "transaction failed";
+        String message = throwable.getMessage();
+        return message == null ? throwable.toString() : message;
     }
 
     private static boolean isKnownRole(String role) {
@@ -762,10 +728,6 @@ public final class TransferService {
         return (owner == null ? "" : owner) + '\u0000' + slot.index();
     }
 
-    /**
-     * Builds the shared working copy for the given slots, deduplicating by (owner handle, index) so the same
-     * physical slot reached through two selectors shares one working state.
-     */
     private static List<SlotEntry> register(LinkedHashMap<String, SlotEntry> entries, List<SlotAccess> slots) {
         List<SlotEntry> out = new ArrayList<SlotEntry>();
         if (slots == null) return out;
@@ -809,40 +771,53 @@ public final class TransferService {
         return (int) total;
     }
 
-    /** Writes changed entries; on the first failure restores the failed slot and every already written slot. */
     private static void applyChanges(List<SlotEntry> changed) {
-        List<SlotEntry> applied = new ArrayList<SlotEntry>();
-        for (SlotEntry entry : changed) {
-            try {
-                entry.slot.set(entry.current);
-                applied.add(entry);
-            } catch (RuntimeException failure) {
-                RuntimeException rollbackFailure = null;
-                try {
-                    entry.slot.set(entry.initial);
-                } catch (RuntimeException ex) {
-                    rollbackFailure = ex;
-                }
-                for (int i = applied.size() - 1; i >= 0; i--) {
-                    SlotEntry done = applied.get(i);
+        final WriteTransaction transaction = new WriteTransaction();
+        try {
+            for (final SlotEntry entry : changed) {
+                transaction.apply("slot " + entry.key, () -> {
                     try {
-                        done.slot.set(done.initial);
-                    } catch (RuntimeException ex) {
-                        if (rollbackFailure == null) rollbackFailure = ex;
+                        entry.slot.set(entry.current);
+                    } catch (RuntimeException failure) {
+                        try {
+                            entry.slot.set(entry.initial);
+                        } catch (RuntimeException restoreFailure) {
+                            throw new SlotWriteFailure(failure, restoreFailure);
+                        }
+                        throw failure;
                     }
-                }
-                String note = rollbackFailure == null ? " (rolled back)"
-                    : " (rollback incomplete: " + rollbackFailure.getMessage() + ")";
-                if (failure instanceof TeaException) {
-                    TeaException be = (TeaException) failure;
-                    throw new TeaException(be.code, be.getMessage() + note, failure);
-                }
-                throw new TeaException(
-                    ErrorCodes.INTERNAL,
-                    "slot write failed: " + failure.getMessage() + note,
-                    failure);
+                }, () -> entry.slot.set(entry.initial));
+            }
+            transaction.commit();
+        } catch (WriteTransactionException failure) {
+            throw slotWriteFailure(failure);
+        }
+    }
+
+    private static TeaException slotWriteFailure(WriteTransactionException failure) {
+        Throwable cause = failure.failure();
+        Throwable restoreFailure = null;
+        if (cause instanceof SlotWriteFailure) {
+            SlotWriteFailure slotFailure = (SlotWriteFailure) cause;
+            cause = slotFailure.writeFailure;
+            restoreFailure = slotFailure.restoreFailure;
+        }
+        String note = failure.note();
+        if (restoreFailure != null) {
+            String restored = messageOf(restoreFailure);
+            if (failure.rollbackFailures()
+                .isEmpty()) {
+                note = " (rollback incomplete: " + restored + ")";
+            } else {
+                String prefix = " (rollback incomplete: ";
+                note = prefix + restored + "; " + note.substring(prefix.length());
             }
         }
+        if (cause instanceof TeaException) {
+            TeaException be = (TeaException) cause;
+            return new TeaException(be.code, messageOf(be) + note, cause);
+        }
+        return new TeaException(ErrorCodes.INTERNAL, "slot write failed: " + messageOf(cause) + note, cause);
     }
 
     private static final class SlotEntry {
@@ -965,10 +940,24 @@ public final class TransferService {
         }
     }
 
-    private static final class FluidApplyFailure extends RuntimeException {
+    private static final class FluidTransferState {
 
-        FluidApplyFailure(Throwable cause) {
-            super(cause);
+        final List<FluidApply> drained = new ArrayList<FluidApply>();
+        final Map<String, Integer> refunded = new HashMap<String, Integer>();
+        int remaining;
+        int totalDrained;
+        int totalRefunded;
+    }
+
+    private static final class SlotWriteFailure extends RuntimeException {
+
+        final RuntimeException writeFailure;
+        final RuntimeException restoreFailure;
+
+        SlotWriteFailure(RuntimeException writeFailure, RuntimeException restoreFailure) {
+            super(writeFailure.getMessage(), writeFailure);
+            this.writeFailure = writeFailure;
+            this.restoreFailure = restoreFailure;
         }
     }
 }

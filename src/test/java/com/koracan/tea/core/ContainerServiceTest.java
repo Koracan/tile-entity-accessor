@@ -22,7 +22,6 @@ import com.koracan.tea.model.MachineState;
 import com.koracan.tea.model.PartInfo;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.Roles;
-import com.koracan.tea.model.TeaException;
 import com.koracan.tea.rpc.RpcException;
 
 public class ContainerServiceTest {
@@ -119,7 +118,7 @@ public class ContainerServiceTest {
 
     @Test
     public void searchSortsAndFiltersByKindDimNameBox() {
-        ContainerService service = new ContainerService(sampleGateway(), ItemLookup.empty());
+        ContainerApi service = new ContainerApi(sampleGateway(), ItemLookup.empty());
         JsonObject all = service.search(new JsonObject());
         assertEquals(Arrays.asList("c-c", "c-b", "c-a", "m-oven", "m-furnace"), handles(all));
         assertFalse(all.has("nextCursor"));
@@ -225,13 +224,13 @@ public class ContainerServiceTest {
         gw.addRef(new ContainerRef("c-z", "chest", "Tie", new Pos(0, 1, 2, 3), null));
         gw.addRef(new ContainerRef("c-a", "chest", "Tie", new Pos(0, 1, 2, 3), null));
         gw.addRef(new ContainerRef("c-m", "chest", "Tie", new Pos(0, 1, 2, 3), null));
-        ContainerService service = new ContainerService(gw, ItemLookup.empty());
+        ContainerApi service = new ContainerApi(gw, ItemLookup.empty());
         assertEquals(Arrays.asList("c-a", "c-m", "c-z"), handles(service.search(new JsonObject())));
     }
 
     @Test
     public void searchItemFilterAggregatesMatchesAndMatchesNbtIdentity() {
-        ContainerService service = new ContainerService(sampleGateway(), ItemLookup.empty());
+        ContainerApi service = new ContainerApi(sampleGateway(), ItemLookup.empty());
         JsonObject result = service.search(TestData.json("{\"item\":\"coal\"}"));
         assertEquals(Arrays.asList("c-b", "c-a", "m-oven", "m-furnace"), handles(result));
         List<JsonObject> entries = results(result);
@@ -332,7 +331,7 @@ public class ContainerServiceTest {
 
     @Test
     public void searchSummaryAggregatesAllItems() {
-        ContainerService service = new ContainerService(sampleGateway(), ItemLookup.empty());
+        ContainerApi service = new ContainerApi(sampleGateway(), ItemLookup.empty());
         JsonObject result = service.search(TestData.json("{\"item\":\"coal\",\"summary\":true}"));
         List<JsonObject> entries = results(result);
         JsonObject oven = entries.get(2);
@@ -411,7 +410,7 @@ public class ContainerServiceTest {
             .partKind("chest");
         empty.name = "Empty Chest";
         gw.add(empty);
-        ContainerService withEmpty = new ContainerService(gw, ItemLookup.empty());
+        ContainerApi withEmpty = new ContainerApi(gw, ItemLookup.empty());
         JsonObject emptyResult = withEmpty.search(TestData.json("{\"name\":\"Empty Chest\",\"summary\":true}"));
         assertEquals(1, results(emptyResult).size());
         assertEquals(
@@ -425,7 +424,7 @@ public class ContainerServiceTest {
     public void searchSkipsUnopenableContainersForItemFilterAndSummary() {
         FakeWorldGateway gw = sampleGateway();
         gw.addRef(new ContainerRef("c-vanished", "chest", "Vanished", new Pos(0, 1, 1, 1), null));
-        ContainerService service = new ContainerService(gw, ItemLookup.empty());
+        ContainerApi service = new ContainerApi(gw, ItemLookup.empty());
         JsonObject itemResult = service.search(TestData.json("{\"item\":\"coal\"}"));
         assertEquals(Arrays.asList("c-b", "c-a", "m-oven", "m-furnace"), handles(itemResult));
         JsonObject summaryResult = service.search(TestData.json("{\"name\":\"Vanished\",\"summary\":true}"));
@@ -439,7 +438,7 @@ public class ContainerServiceTest {
 
     @Test
     public void searchPaginationAndLimitCap() {
-        ContainerService service = new ContainerService(refGateway(5), ItemLookup.empty());
+        ContainerApi service = new ContainerApi(refGateway(5), ItemLookup.empty());
         JsonObject page1 = service.search(TestData.json("{\"limit\":2}"));
         assertEquals(Arrays.asList("c-000", "c-001"), handles(page1));
         assertEquals(
@@ -469,7 +468,7 @@ public class ContainerServiceTest {
             leadingZero.get("nextCursor")
                 .getAsString());
 
-        ContainerService many = new ContainerService(refGateway(205), ItemLookup.empty());
+        ContainerApi many = new ContainerApi(refGateway(205), ItemLookup.empty());
         JsonObject maxPage = many.search(TestData.json("{\"limit\":999}"));
         assertEquals(200, results(maxPage).size());
         assertEquals(
@@ -480,7 +479,7 @@ public class ContainerServiceTest {
         assertEquals(5, results(tail).size());
         assertFalse(tail.has("nextCursor"));
 
-        ContainerService sixty = new ContainerService(refGateway(60), ItemLookup.empty());
+        ContainerApi sixty = new ContainerApi(refGateway(60), ItemLookup.empty());
         JsonObject defaults = sixty.search(new JsonObject());
         assertEquals(50, results(defaults).size());
         assertEquals(
@@ -494,7 +493,7 @@ public class ContainerServiceTest {
 
     @Test
     public void searchRejectsInvalidParameters() {
-        ContainerService service = new ContainerService(sampleGateway(), ItemLookup.empty());
+        ContainerApi service = new ContainerApi(sampleGateway(), ItemLookup.empty());
         List<String> invalid = Arrays.asList(
             "{\"kind\":\"foo\"}",
             "{\"kind\":\"\"}",
@@ -553,9 +552,9 @@ public class ContainerServiceTest {
         gw.add(chest)
             .add(oven);
         gw.markNotLoaded("c-gone");
-        ContainerService service = new ContainerService(gw, ItemLookup.empty());
+        ContainerApi service = new ContainerApi(gw, ItemLookup.empty());
 
-        JsonObject compact = service.inspect("c-nbt", false);
+        JsonObject compact = service.inspect(TestData.json("{\"handle\":\"c-nbt\"}"));
         assertEquals(
             "c-nbt",
             compact.get("handle")
@@ -674,7 +673,7 @@ public class ContainerServiceTest {
             slot2.get("label")
                 .getAsString());
 
-        JsonObject full = service.inspect("c-nbt", true);
+        JsonObject full = service.inspect(TestData.json("{\"handle\":\"c-nbt\",\"nbt\":true}"));
         JsonObject fullItem = full.getAsJsonArray("slots")
             .get(0)
             .getAsJsonObject()
@@ -685,7 +684,7 @@ public class ContainerServiceTest {
                 .get("level")
                 .getAsInt());
 
-        JsonObject machine = service.inspect("m-oven", false);
+        JsonObject machine = service.inspect(TestData.json("{\"handle\":\"m-oven\"}"));
         assertEquals(
             "multiblock",
             machine.get("kind")
@@ -739,22 +738,22 @@ public class ContainerServiceTest {
                 .getAsString());
 
         try {
-            service.inspect("c-unknown", false);
+            service.inspect(TestData.json("{\"handle\":\"c-unknown\"}"));
             fail("expected unknown handle");
-        } catch (TeaException ex) {
+        } catch (RpcException ex) {
             assertEquals(ErrorCodes.UNKNOWN_HANDLE, ex.code);
         }
         try {
-            service.inspect("c-gone", false);
+            service.inspect(TestData.json("{\"handle\":\"c-gone\"}"));
             fail("expected not loaded");
-        } catch (TeaException ex) {
+        } catch (RpcException ex) {
             assertEquals(ErrorCodes.NOT_LOADED, ex.code);
         }
-        assertRpcInvalid(() -> service.inspect(null, false));
-        assertRpcInvalid(() -> service.inspect("", false));
+        assertRpcInvalid(() -> service.inspect((JsonObject) null));
+        assertRpcInvalid(() -> service.inspect(TestData.json("{\"handle\":\"\"}")));
         assertEquals(
             "c-nbt",
-            service.inspect("c-nbt")
+            service.inspect(TestData.json("{\"handle\":\"c-nbt\"}"))
                 .get("handle")
                 .getAsString());
     }
@@ -766,9 +765,9 @@ public class ContainerServiceTest {
             .machine(new MachineState(true, false, false, 0, 100, "", "idle", null));
         machine.addCircuit(new FakeCircuitSlot("c-furn", 4, "controller circuit", 6));
         gw.add(machine);
-        ContainerService service = new ContainerService(gw, ItemLookup.empty());
+        ContainerApi service = new ContainerApi(gw, ItemLookup.empty());
 
-        JsonObject inspected = service.inspect("m-furnace", false);
+        JsonObject inspected = service.inspect(TestData.json("{\"handle\":\"m-furnace\"}"));
         JsonArray circuits = inspected.getAsJsonArray("circuits");
         assertEquals(1, circuits.size());
         JsonObject circuit = circuits.get(0)

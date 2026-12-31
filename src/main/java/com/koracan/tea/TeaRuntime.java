@@ -8,6 +8,7 @@ import com.koracan.tea.ae.config.AePartConfigApi;
 import com.koracan.tea.ae.craft.AeCraftApi;
 import com.koracan.tea.ae.patterns.AePatternsApi;
 import com.koracan.tea.ae.storage.AeStorageApi;
+import com.koracan.tea.chat.ChatApi;
 import com.koracan.tea.chat.ChatService;
 import com.koracan.tea.core.ContainerApi;
 import com.koracan.tea.core.ItemApi;
@@ -24,13 +25,15 @@ import com.koracan.tea.craft.ToolRedemptionService;
 import com.koracan.tea.craft.gt.GtRecipeSource;
 import com.koracan.tea.craft.vanilla.VanillaRecipeSource;
 import com.koracan.tea.events.EventLog;
-import com.koracan.tea.events.EventService;
+import com.koracan.tea.events.EventSinkAdapter;
+import com.koracan.tea.events.EventsApi;
 import com.koracan.tea.events.MachineWatcher;
 import com.koracan.tea.mc.DebugApi;
 import com.koracan.tea.mc.DebugChunkLoader;
 import com.koracan.tea.mc.McItemRegistryLookup;
 import com.koracan.tea.mc.McOreDictionaryLookup;
 import com.koracan.tea.mc.McWorldGateway;
+import com.koracan.tea.model.EventSink;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.rpc.RpcDispatcher;
@@ -47,7 +50,7 @@ public final class TeaRuntime {
     private final RpcDispatcher dispatcher;
     private final McWorldGateway gateway;
     private final EventLog eventLog;
-    private final EventService eventService;
+    private final EventsApi eventsApi;
     private final ChatService chatService;
     private final MachineWatcher machineWatcher;
     private final CraftJobEngine craftEngine;
@@ -71,7 +74,7 @@ public final class TeaRuntime {
         this.dispatcher = new RpcDispatcher(tickQueue, this.settings);
         this.gateway = new McWorldGateway();
         this.eventLog = new EventLog(gateway::gameTime);
-        this.eventService = new EventService(eventLog, tickQueue);
+        this.eventsApi = new EventsApi(eventLog, tickQueue);
         this.chatService = new ChatService(
             gateway,
             tickQueue,
@@ -80,13 +83,14 @@ public final class TeaRuntime {
             this.settings);
         this.machineWatcher = new MachineWatcher(gateway, eventLog);
         tickQueue.addTickTask(machineWatcher::onTick);
+        EventSink eventSink = new EventSinkAdapter(eventLog);
 
         RecipeCatalog catalog = new CompositeRecipeCatalog(
             new VanillaRecipeSource(itemLookup),
             new GtRecipeSource(itemLookup));
         File poolFile = configDirectory == null ? null : new File(configDirectory, "tea-pool.json");
         RecipePool pool = new RecipePool(catalog, poolFile, itemLookup);
-        this.craftEngine = new CraftJobEngine(gateway, eventLog, pool, itemLookup);
+        this.craftEngine = new CraftJobEngine(gateway, eventSink, pool, itemLookup);
         tickQueue.addTickTask(craftEngine::onTick);
 
         this.aeIndex = new AeNetworkIndex(net.minecraft.server.MinecraftServer::getServer);
@@ -94,12 +98,12 @@ public final class TeaRuntime {
         this.aeStorageApi = new AeStorageApi(aeIndex, gateway, itemLookup);
         this.aePatternsApi = new AePatternsApi(aeIndex, gateway, itemLookup);
         this.aePartConfigApi = new AePartConfigApi(aeIndex, itemLookup);
-        this.aeCraftApi = new AeCraftApi(aeIndex, eventLog, gateway::gameTime, itemLookup);
+        this.aeCraftApi = new AeCraftApi(aeIndex, eventSink, gateway::gameTime, itemLookup);
         tickQueue.addTickTask(aeCraftApi::onTick);
 
         dispatcher.registerModule(new SessionApi(gateway::gameTime, dispatcher::connectionCount, this.settings));
-        dispatcher.registerModule(eventService);
-        dispatcher.registerModule(chatService);
+        dispatcher.registerModule(eventsApi);
+        dispatcher.registerModule(new ChatApi(chatService));
         dispatcher.registerModule(new ContainerApi(gateway, itemLookup));
         dispatcher.registerModule(new MachineCircuitApi(gateway));
         dispatcher.registerModule(new ItemApi(itemLookup));

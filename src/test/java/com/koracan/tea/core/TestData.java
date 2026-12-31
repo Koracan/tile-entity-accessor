@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.koracan.tea.model.ItemStackData;
 
-/** Shared helpers for core unit tests. */
 final class TestData {
 
     private TestData() {}

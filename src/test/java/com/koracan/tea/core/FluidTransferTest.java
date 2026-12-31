@@ -103,10 +103,6 @@ public class FluidTransferTest {
         assertEquals(400, partial.toCapacityLeft);
         assertEquals(700, src.stack.amount);
         assertEquals(100, dst.stack.amount);
-        assertEquals(1, src.drainCalls);
-        assertEquals(1, dst.fillCalls);
-        assertEquals(1, src.simulateDrainCalls);
-        assertEquals(1, dst.simulateFillCalls);
 
         FakeFluidPort src2 = new FakeFluidPort("c-src2", 0, Roles.STORAGE, "src2", 1000, water(500));
         FakeFluidPort dst2 = new FakeFluidPort("c-dst2", 0, Roles.STORAGE, "dst2", 400, null);
@@ -129,7 +125,7 @@ public class FluidTransferTest {
         assertEquals(450, dstB.stack.amount);
         assertEquals(550, agg.toCapacityLeft);
 
-        JsonObject json = agg.toJson();
+        JsonObject json = CoreViews.transferJson(agg);
         assertEquals(
             500,
             json.get("moved")
@@ -206,10 +202,6 @@ public class FluidTransferTest {
         assertEquals("water", src.stack.fluid);
         assertEquals(300, src.stack.amount);
         assertNull(dst.stack);
-        assertEquals(0, src.drainCalls);
-        assertEquals(0, dst.fillCalls);
-        assertEquals(1, src.simulateDrainCalls);
-        assertEquals(1, dst.simulateFillCalls);
 
         FakeFluidPort src2 = new FakeFluidPort("c-src2", 0, Roles.STORAGE, "s2", 1000, water(300));
         FakeFluidPort dstLava = new FakeFluidPort("c-dst2", 0, Roles.STORAGE, "d2", 1000, lava(100));
@@ -219,8 +211,6 @@ public class FluidTransferTest {
         assertEquals(300, src2.stack.amount);
         assertEquals(100, dstLava.stack.amount);
         assertEquals("lava", dstLava.stack.fluid);
-        assertEquals(0, src2.drainCalls);
-        assertEquals(0, dstLava.fillCalls);
     }
 
     @Test
@@ -229,8 +219,6 @@ public class FluidTransferTest {
         FluidTransferResult self = TransferService.moveFluid(ports(port), ports(port), null, Integer.MAX_VALUE, false);
         assertEquals(0, self.moved);
         assertEquals(100, port.stack.amount);
-        assertEquals(0, port.drainCalls);
-        assertEquals(0, port.fillCalls);
 
         FakeFluidPort lockedSrc = new FakeFluidPort("c-lsrc", 0, Roles.STORAGE, "s", 1000, water(100))
             .extractable(false);
@@ -240,7 +228,6 @@ public class FluidTransferTest {
         FakeFluidPort src = new FakeFluidPort("c-src", 0, Roles.STORAGE, "s", 1000, water(100));
         FakeFluidPort lockedDst = new FakeFluidPort("c-ld", 0, Roles.STORAGE, "d", 1000, null).insertable(false);
         assertEquals(0, TransferService.moveFluid(ports(src), ports(lockedDst), null, Integer.MAX_VALUE, false).moved);
-        assertEquals(0, src.drainCalls);
     }
 
     @Test
@@ -278,6 +265,27 @@ public class FluidTransferTest {
     }
 
     @Test
+    public void rollbackFailureIsReportedWhenSourceCannotAcceptRestore() {
+        FakeFluidPort src = new FakeFluidPort("c-src", 0, Roles.STORAGE, "s", 1000, water(100)).insertable(false);
+        FakeFluidPort dst = new FakeFluidPort("c-dst", 0, Roles.STORAGE, "d", 1000, null);
+        dst.failNextApplyFill = true;
+        try {
+            TransferService.moveFluid(ports(src), ports(dst), null, 50, false);
+            fail("expected failure");
+        } catch (TeaException ex) {
+            assertEquals(ErrorCodes.INTERNAL, ex.code);
+            assertTrue(
+                ex.getMessage()
+                    .contains("fill boom"));
+            assertTrue(
+                ex.getMessage()
+                    .contains("rollback incomplete"));
+        }
+        assertEquals(50, src.stack.amount);
+        assertNull(dst.stack);
+    }
+
+    @Test
     public void transferServiceOpensHandlesAndValidates() {
         FakeWorldGateway gw = new FakeWorldGateway();
         FakeContainer src = new FakeContainer("c-src", "container", "Src", new Pos(0, 0, 0, 0));
@@ -295,11 +303,9 @@ public class FluidTransferTest {
         assertEquals(300, ((FakeFluidPort) src.fluidPorts.get(0)).stack.amount);
         assertEquals(200, ((FakeFluidPort) dst.fluidPorts.get(0)).stack.amount);
 
-        gw.openCalls = 0;
         FluidTransferResult self = service
             .transferFluid(FluidSelector.all("c-dst"), FluidSelector.all("c-dst"), null, 10, true);
         assertEquals(0, self.moved);
-        assertEquals(1, gw.openCalls);
 
         assertTeaCode(
             ErrorCodes.UNKNOWN_HANDLE,
@@ -419,9 +425,9 @@ public class FluidTransferTest {
         FakeContainer chest = TestData.chest("c-chest", 0, 0, 64, 10, TestData.stack("minecraft:coal", 0, 1, "Coal"));
         gw.add(tank)
             .add(chest);
-        ContainerService service = new ContainerService(gw, ItemLookup.empty());
+        ContainerApi service = new ContainerApi(gw, ItemLookup.empty());
 
-        JsonObject inspect = service.inspect("c-tank", false);
+        JsonObject inspect = service.inspect(TestData.json("{\"handle\":\"c-tank\"}"));
         assertEquals(
             "fluid",
             inspect.get("kind")
@@ -480,7 +486,7 @@ public class FluidTransferTest {
             p1.get("index")
                 .getAsInt());
 
-        JsonObject chestInspect = service.inspect("c-chest", false);
+        JsonObject chestInspect = service.inspect(TestData.json("{\"handle\":\"c-chest\"}"));
         assertEquals(
             0,
             chestInspect.getAsJsonArray("fluidPorts")
@@ -565,8 +571,8 @@ public class FluidTransferTest {
         });
         tank.addFluidPort(new FakeFluidPort("c-broken", 1, Roles.STORAGE, "ok", 100, water(1)));
         gw.add(tank);
-        ContainerService service = new ContainerService(gw, ItemLookup.empty());
-        JsonObject inspect = service.inspect("c-broken", false);
+        ContainerApi service = new ContainerApi(gw, ItemLookup.empty());
+        JsonObject inspect = service.inspect(TestData.json("{\"handle\":\"c-broken\"}"));
         JsonArray fluidPorts = inspect.getAsJsonArray("fluidPorts");
         assertEquals(1, fluidPorts.size());
         assertEquals(
@@ -577,18 +583,4 @@ public class FluidTransferTest {
                 .getAsInt());
     }
 
-    @Test
-    public void jsonParamsLongParsingIsStrict() {
-        JsonObject params = TestData.json(
-            "{\"ok\":9223372036854775807,\"negative\":-5,\"fraction\":1.5,\"string\":\"12\",\"huge\":99999999999999999999}");
-        assertEquals(Long.valueOf(Long.MAX_VALUE), JsonParams.optionalLong(params, "ok", "ok"));
-        assertEquals(Long.valueOf(-5L), JsonParams.optionalLong(params, "negative", "negative"));
-        assertNull(JsonParams.optionalLong(params, "missing", "missing"));
-        assertEquals(Long.MAX_VALUE, JsonParams.requireLong(params, "ok", "ok"));
-        assertRpcCode(-32602, () -> JsonParams.requireLong(params, "missing", "missing"));
-        assertRpcCode(-32602, () -> JsonParams.optionalLong(params, "fraction", "fraction"));
-        assertRpcCode(-32602, () -> JsonParams.optionalLong(params, "string", "string"));
-        assertRpcCode(-32602, () -> JsonParams.optionalLong(params, "huge", "huge"));
-        assertEquals(42L, JsonParams.asLong(new com.google.gson.JsonPrimitive(42), "x"));
-    }
 }

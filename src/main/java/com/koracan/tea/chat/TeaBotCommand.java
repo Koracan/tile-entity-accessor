@@ -12,10 +12,6 @@ import com.koracan.tea.TeaMod;
 import com.koracan.tea.TeaRuntime;
 import com.koracan.tea.rpc.RpcException;
 
-/**
- * {@code /teabot <message...>}: player-only explicit chat request. Enqueues the message for the external agent and
- * sends a private feedback line to the sender; the request itself is never broadcast.
- */
 public class TeaBotCommand extends CommandBase {
 
     private final TeaRuntime runtime;

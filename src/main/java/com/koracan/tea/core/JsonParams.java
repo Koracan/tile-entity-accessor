@@ -7,7 +7,6 @@ import com.google.gson.JsonPrimitive;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.RpcException;
 
-/** Strict JSON parameter readers. Every failure is reported as JSON-RPC invalid params (-32602). */
 public final class JsonParams {
 
     public static final int INVALID_PARAMS = ErrorCodes.INVALID_PARAMS;

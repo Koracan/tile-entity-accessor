@@ -14,7 +14,6 @@ import com.koracan.tea.model.PartInfo;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.SlotAccess;
 
-/** In-memory container/machine for unit tests. */
 final class FakeContainer implements ContainerAccess {
 
     final String handle;
@@ -27,7 +26,6 @@ final class FakeContainer implements ContainerAccess {
     final List<SlotAccess> slots = new ArrayList<SlotAccess>();
     final List<CircuitSlotAccess> circuits = new ArrayList<CircuitSlotAccess>();
     final List<FluidPortAccess> fluidPorts = new ArrayList<FluidPortAccess>();
-    /** When true, slots() returns fresh wrapper instances backed by the same FakeSlots. */
     boolean freshSlotWrappers;
 
     FakeContainer(String handle, String kind, String name, Pos pos) {

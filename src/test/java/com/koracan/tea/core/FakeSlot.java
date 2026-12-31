@@ -3,7 +3,6 @@ package com.koracan.tea.core;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.SlotAccess;
 
-/** In-memory slot for unit tests. */
 final class FakeSlot implements SlotAccess {
 
     final String owner;
@@ -18,7 +17,6 @@ final class FakeSlot implements SlotAccess {
     boolean failAfterWrite;
     boolean failOnce;
     private boolean failed;
-    int setCalls;
 
     FakeSlot(String owner, int index, String role, ItemStackData stack) {
         this.owner = owner;
@@ -106,7 +104,6 @@ final class FakeSlot implements SlotAccess {
 
     @Override
     public void set(ItemStackData value) {
-        setCalls++;
         if (failOnSet != null && (!failOnce || !failed)) {
             failed = true;
             if (failAfterWrite) this.stack = value;

@@ -104,10 +104,10 @@ public class ItemApiTest {
         ItemApi missing = new ItemApi(ItemLookup.empty());
         assertRpc(ErrorCodes.UNSUPPORTED, () -> missing.resolve(json("{\"query\":\"石头\"}")));
         ItemApi api = new ItemApi(lookup(ItemNameIndex.parse(CSV), OreDictionaryLookup.NONE, ItemRegistryLookup.NONE));
-        assertRpc(JsonParams.INVALID_PARAMS, () -> api.resolve(json("{}")));
-        assertRpc(JsonParams.INVALID_PARAMS, () -> api.resolve(json("{\"query\":\"\"}")));
-        assertRpc(JsonParams.INVALID_PARAMS, () -> api.resolve(json("{\"query\":\"石头\",\"limit\":0}")));
-        assertRpc(JsonParams.INVALID_PARAMS, () -> api.resolve(json("{\"query\":\"石头\",\"cursor\":\"x\"}")));
+        assertRpc(ErrorCodes.INVALID_PARAMS, () -> api.resolve(json("{}")));
+        assertRpc(ErrorCodes.INVALID_PARAMS, () -> api.resolve(json("{\"query\":\"\"}")));
+        assertRpc(ErrorCodes.INVALID_PARAMS, () -> api.resolve(json("{\"query\":\"石头\",\"limit\":0}")));
+        assertRpc(ErrorCodes.INVALID_PARAMS, () -> api.resolve(json("{\"query\":\"石头\",\"cursor\":\"x\"}")));
         JsonObject none = api.resolve(json("{\"query\":\"不存在\"}"));
         assertEquals(
             0,

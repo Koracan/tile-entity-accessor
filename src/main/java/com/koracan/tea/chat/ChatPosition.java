@@ -1,8 +1,5 @@
 package com.koracan.tea.chat;
 
-import com.google.gson.JsonObject;
-
-/** A player position in a dimension (floating point, as reported by Minecraft). */
 public final class ChatPosition {
 
     public final int dim;
@@ -15,14 +12,5 @@ public final class ChatPosition {
         this.x = x;
         this.y = y;
         this.z = z;
-    }
-
-    public JsonObject toJson() {
-        JsonObject json = new JsonObject();
-        json.addProperty("dim", dim);
-        json.addProperty("x", x);
-        json.addProperty("y", y);
-        json.addProperty("z", z);
-        return json;
     }
 }

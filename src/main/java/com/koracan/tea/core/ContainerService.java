@@ -8,8 +8,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
+import com.koracan.tea.model.CircuitSlotAccess;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ContainerRef;
 import com.koracan.tea.model.FluidPortAccess;
@@ -24,7 +23,6 @@ import com.koracan.tea.model.SlotAccess;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.model.WorldGateway;
 
-/** Read-only search and inspect services over {@link WorldGateway}. */
 public final class ContainerService {
 
     public static final int DEFAULT_LIMIT = 50;
@@ -46,55 +44,23 @@ public final class ContainerService {
         this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
-    /**
-     * Searches loaded containers/machines. Params: kind, dim, box{min,max}, item, name, summary, limit, cursor.
-     * Malformed parameters raise RpcException(-32602).
-     */
-    public JsonObject search(JsonObject params) {
-        JsonObject p = params == null ? new JsonObject() : params;
-        String kind = JsonParams.optionalString(p, "kind", "kind");
-        if (kind != null && !isValidKind(kind)) {
-            throw JsonParams
-                .invalid("parameter 'kind' must be one of container, chest, machine, multiblock, fluid, any");
-        }
-        Integer dim = JsonParams.optionalInt(p, "dim", "dim");
-        int[] boxMin = null;
-        int[] boxMax = null;
-        JsonObject box = JsonParams.optionalObject(p, "box", "box");
-        if (box != null) {
-            boxMin = JsonParams.requireIntArray(box, "min", "box.min", 3);
-            boxMax = JsonParams.requireIntArray(box, "max", "box.max", 3);
-            for (int i = 0; i < 3; i++) {
-                if (boxMin[i] > boxMax[i]) {
-                    throw JsonParams.invalid("parameter 'box.min' must be <= 'box.max' on every axis");
-                }
-            }
-        }
-        String item = JsonParams.optionalString(p, "item", "item");
-        String name = JsonParams.optionalString(p, "name", "name");
-        boolean summary = JsonParams.optionalBoolean(p, "summary", "summary", false);
-        Integer limitParam = JsonParams.optionalInt(p, "limit", "limit");
-        int limit = limitParam == null ? DEFAULT_LIMIT : limitParam.intValue();
-        if (limit <= 0) throw JsonParams.invalid("parameter 'limit' must be a positive integer");
-        if (limit > MAX_LIMIT) limit = MAX_LIMIT;
-        String cursor = JsonParams.optionalString(p, "cursor", "cursor");
-        int offset = cursor == null ? 0 : parseCursor(cursor);
-
+    public SearchResult search(SearchRequest request) {
         List<ContainerRef> loaded = gateway.listLoaded();
         List<ContainerRef> candidates = new ArrayList<ContainerRef>();
         if (loaded != null) {
             for (ContainerRef ref : loaded) {
                 if (ref == null) continue;
-                if (!matchesFilters(ref, kind, dim, boxMin, boxMax, name)) continue;
+                if (!matchesFilters(ref, request.kind, request.dim, request.boxMin, request.boxMax, request.name))
+                    continue;
                 candidates.add(ref);
             }
         }
 
-        JsonArray results = new JsonArray();
+        List<SearchItem> results = new ArrayList<SearchItem>();
         int total;
         int end;
-        if (item != null) {
-            ItemQuery.Compiled itemQuery = lookup.compile(item);
+        if (request.item != null) {
+            ItemQuery.Compiled itemQuery = lookup.compile(request.item);
             List<Hit> hits = new ArrayList<Hit>();
             for (ContainerRef ref : candidates) {
                 ContainerAccess access = openQuietly(ref.handle);
@@ -118,96 +84,114 @@ public final class ContainerService {
                 }
             });
             total = hits.size();
-            int start = Math.min(offset, total);
-            end = (int) Math.min((long) total, (long) start + limit);
+            int start = Math.min(request.offset, total);
+            end = (int) Math.min((long) total, (long) start + request.limit);
             for (int i = start; i < end; i++) {
                 Hit hit = hits.get(i);
-                results.add(toResult(hit.ref, hit.access, hit.matches, summary));
+                results.add(toResult(hit.ref, hit.access, hit.matches, request.summary));
             }
         } else {
             Collections.sort(candidates, REF_ORDER);
             total = candidates.size();
-            int start = Math.min(offset, total);
-            end = (int) Math.min((long) total, (long) start + limit);
+            int start = Math.min(request.offset, total);
+            end = (int) Math.min((long) total, (long) start + request.limit);
             for (int i = start; i < end; i++) {
                 ContainerRef ref = candidates.get(i);
                 ContainerAccess access = null;
-                if (summary || (ref.isMachine() && ref.machine == null)) {
+                if (request.summary || (ref.isMachine() && ref.machine == null)) {
                     access = openQuietly(ref.handle);
                 }
-                results.add(toResult(ref, access, null, summary));
+                results.add(toResult(ref, access, null, request.summary));
             }
         }
-        JsonObject out = new JsonObject();
-        out.add("results", results);
-        if (end < total) out.addProperty("nextCursor", String.valueOf(end));
-        return out;
+        return new SearchResult(results, end < total ? Integer.valueOf(end) : null);
     }
 
-    /** Inspects one container/machine; full NBT is included in slot stacks only when includeNbt is true. */
-    public JsonObject inspect(String handle, boolean includeNbt) {
-        if (handle == null || handle.isEmpty()) throw JsonParams.invalid("parameter 'handle' must not be empty");
-        ContainerAccess access = gateway.open(handle);
-        JsonObject out = new JsonObject();
-        out.addProperty("handle", access.handle() == null ? handle : access.handle());
-        out.addProperty("kind", access.kind() == null ? "" : access.kind());
-        out.addProperty("name", access.name() == null ? "" : access.name());
-        out.add("pos", posJson(access.pos()));
-        MachineState machine = access.machine();
-        if (machine != null) out.add("machine", machine.toJson());
-        JsonArray parts = new JsonArray();
+    public InspectView inspect(InspectRequest request) {
+        ContainerAccess access = gateway.open(request.handle);
+        String handle = access.handle() == null ? request.handle : access.handle();
+        List<InspectView.PartView> parts = new ArrayList<InspectView.PartView>();
         if (access.parts() != null) {
             for (PartInfo part : access.parts()) {
                 if (part == null) continue;
-                JsonObject pj = new JsonObject();
-                pj.addProperty("handle", part.handle == null ? "" : part.handle);
-                pj.addProperty("name", part.name == null ? "" : part.name);
-                pj.addProperty("kind", part.kind == null ? "" : part.kind);
-                parts.add(pj);
+                parts.add(new InspectView.PartView(part.handle, part.name, part.kind));
             }
         }
-        out.add("parts", parts);
-        JsonArray slots = new JsonArray();
+        List<InspectView.SlotView> slots = new ArrayList<InspectView.SlotView>();
         for (SlotAccess slot : slotsOf(access)) {
             if (slot == null) continue;
-            JsonObject sj = new JsonObject();
-            sj.addProperty("owner", slot.ownerHandle() == null ? "" : slot.ownerHandle());
-            sj.addProperty("index", slot.index());
-            sj.addProperty("role", slot.role() == null ? "" : slot.role());
-            sj.addProperty("label", slot.label() == null ? "" : slot.label());
-            sj.addProperty("capacity", slot.capacity());
-            sj.addProperty("canInsert", slot.canInsert());
-            sj.addProperty("canExtract", slot.canExtract());
-            ItemStackData stack = slot.get(includeNbt);
-            if (stack != null) sj.add("item", stack.toJson(includeNbt, lookup));
-            slots.add(sj);
+            ItemStackData stack = slot.get(request.includeNbt);
+            slots.add(
+                new InspectView.SlotView(
+                    slot.ownerHandle(),
+                    slot.index(),
+                    slot.role(),
+                    slot.label(),
+                    slot.capacity(),
+                    slot.canInsert(),
+                    slot.canExtract(),
+                    stack));
         }
-        out.add("slots", slots);
-        out.add("circuits", CircuitJson.circuitsJson(access.circuits()));
-        out.add("fluidPorts", fluidPortsJson(access));
-        return out;
+        List<CircuitSlotView> circuits = new ArrayList<CircuitSlotView>();
+        List<CircuitSlotAccess> rawCircuits = access.circuits();
+        if (rawCircuits != null) {
+            for (CircuitSlotAccess circuit : rawCircuits) {
+                if (circuit == null) continue;
+                circuits.add(CircuitSlotView.of(circuit));
+            }
+        }
+        List<InspectView.FluidPortView> fluidPorts = new ArrayList<InspectView.FluidPortView>();
+        try {
+            List<FluidPortAccess> ports = access.fluidPorts();
+            if (ports != null) {
+                for (FluidPortAccess port : ports) {
+                    if (port == null) continue;
+                    try {
+                        FluidStackData raw = port.get();
+                        FluidStackData fluid = raw != null && raw.amount > 0
+                            && raw.fluid != null
+                            && !raw.fluid.isEmpty() ? raw : null;
+                        fluidPorts.add(
+                            new InspectView.FluidPortView(
+                                port.ownerHandle(),
+                                port.index(),
+                                port.role(),
+                                port.label(),
+                                port.capacity(),
+                                port.canInsert(),
+                                port.canExtract(),
+                                fluid));
+                    } catch (RuntimeException ignored) {}
+                }
+            }
+        } catch (RuntimeException ignored) {}
+        return new InspectView(
+            handle,
+            access.kind(),
+            access.name(),
+            access.pos(),
+            access.machine(),
+            request.includeNbt,
+            parts,
+            slots,
+            circuits,
+            fluidPorts);
     }
 
-    public JsonObject inspect(String handle) {
-        return inspect(handle, false);
+    public InspectView inspect(String handle) {
+        return inspect(new InspectRequest(handle, false));
     }
 
-    private JsonObject toResult(ContainerRef ref, ContainerAccess access, List<Match> matches, boolean summary) {
-        JsonObject o = new JsonObject();
-        o.addProperty("handle", ref.handle);
-        o.addProperty("kind", ref.kind == null ? "" : ref.kind);
-        o.addProperty("name", ref.name == null ? "" : ref.name);
-        o.add("pos", posJson(ref.pos));
+    private SearchItem toResult(ContainerRef ref, ContainerAccess access, List<Match> matches, boolean summary) {
         MachineState state = ref.machine;
         if (state == null && access != null) state = access.machine();
-        if (state != null) o.add("machine", state.toJson());
+        List<ItemStackData> matchStacks = null;
         if (matches != null) {
             List<ItemStackData> resolved = new ArrayList<ItemStackData>(matches.size());
-            for (Match match : matches) {
-                resolved.add(materialize(match));
-            }
-            o.add("matches", stacksJson(ItemStacks.aggregate(resolved), lookup));
+            for (Match match : matches) resolved.add(materialize(match));
+            matchStacks = ItemStacks.aggregate(resolved);
         }
+        List<ItemStackData> itemStacks = null;
         if (summary) {
             List<ItemStackData> all = new ArrayList<ItemStackData>();
             if (access != null) {
@@ -217,14 +201,9 @@ public final class ContainerService {
                     if (stack != null && stack.count > 0) all.add(stack);
                 }
             }
-            o.add("items", stacksJson(ItemStacks.aggregate(all), lookup));
+            itemStacks = ItemStacks.aggregate(all);
         }
-        return o;
-    }
-
-    private static boolean isValidKind(String kind) {
-        return "container".equals(kind) || "chest".equals(
-            kind) || "machine".equals(kind) || "multiblock".equals(kind) || "fluid".equals(kind) || "any".equals(kind);
+        return new SearchItem(ref.handle, ref.kind, ref.name, ref.pos, state, matchStacks, itemStacks);
     }
 
     private static boolean matchesFilters(ContainerRef ref, String kind, Integer dim, int[] boxMin, int[] boxMax,
@@ -248,25 +227,6 @@ public final class ContainerService {
         return true;
     }
 
-    private static int parseCursor(String cursor) {
-        if (cursor.isEmpty()) throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-        for (int i = 0; i < cursor.length(); i++) {
-            char ch = cursor.charAt(i);
-            if (ch < '0' || ch > '9') {
-                throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-            }
-        }
-        try {
-            long value = Long.parseLong(cursor);
-            if (value > Integer.MAX_VALUE) {
-                throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-            }
-            return (int) value;
-        } catch (NumberFormatException ex) {
-            throw JsonParams.invalid("parameter 'cursor' must be a non-negative integer");
-        }
-    }
-
     private static int compareRefs(ContainerRef a, ContainerRef b) {
         Pos pa = a.pos;
         Pos pb = b.pos;
@@ -283,58 +243,9 @@ public final class ContainerService {
         return ha.compareTo(hb);
     }
 
-    private static JsonObject posJson(Pos pos) {
-        JsonObject o = new JsonObject();
-        o.addProperty("dim", pos == null ? 0 : pos.dim);
-        o.addProperty("x", pos == null ? 0 : pos.x);
-        o.addProperty("y", pos == null ? 0 : pos.y);
-        o.addProperty("z", pos == null ? 0 : pos.z);
-        return o;
-    }
-
-    private static JsonArray stacksJson(List<ItemStackData> stacks, ItemLookup lookup) {
-        JsonArray array = new JsonArray();
-        for (ItemStackData stack : stacks) {
-            array.add(stack.toJson(false, lookup));
-        }
-        return array;
-    }
-
     private static List<SlotAccess> slotsOf(ContainerAccess access) {
         List<SlotAccess> slots = access.slots();
         return slots == null ? Collections.<SlotAccess>emptyList() : slots;
-    }
-
-    private static JsonArray fluidPortsJson(ContainerAccess access) {
-        JsonArray array = new JsonArray();
-        List<FluidPortAccess> ports;
-        try {
-            ports = access.fluidPorts();
-        } catch (RuntimeException ex) {
-            return array;
-        }
-        if (ports == null) return array;
-        for (FluidPortAccess port : ports) {
-            if (port == null) continue;
-            try {
-                JsonObject pj = new JsonObject();
-                pj.addProperty("owner", port.ownerHandle() == null ? "" : port.ownerHandle());
-                pj.addProperty("index", port.index());
-                pj.addProperty("role", port.role() == null ? "" : port.role());
-                pj.addProperty("label", port.label() == null ? "" : port.label());
-                pj.addProperty("capacity", port.capacity());
-                pj.addProperty("canInsert", port.canInsert());
-                pj.addProperty("canExtract", port.canExtract());
-                FluidStackData fluid = port.get();
-                if (fluid != null && fluid.amount > 0 && fluid.fluid != null && !fluid.fluid.isEmpty()) {
-                    pj.add("fluid", fluid.toJson());
-                }
-                array.add(pj);
-            } catch (RuntimeException ignored) {
-                // A broken handler/hatch must not break inspecting the rest of the container.
-            }
-        }
-        return array;
     }
 
     private ContainerAccess openQuietly(String handle) {

@@ -14,15 +14,12 @@ import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.model.WorldGateway;
 
-/** In-memory world gateway for unit tests. */
 final class FakeWorldGateway implements WorldGateway {
 
     final Map<String, ContainerAccess> containers = new LinkedHashMap<String, ContainerAccess>();
     final List<ContainerRef> refs = new ArrayList<ContainerRef>();
     final Set<String> notLoaded = new HashSet<String>();
     long gameTime;
-    int openCalls;
-    int openIfPresentCalls;
 
     FakeWorldGateway add(ContainerAccess container) {
         containers.put(container.handle(), container);
@@ -58,7 +55,6 @@ final class FakeWorldGateway implements WorldGateway {
 
     @Override
     public ContainerAccess open(String handle) throws TeaException {
-        openCalls++;
         if (notLoaded.contains(handle)) {
             throw new TeaException(ErrorCodes.NOT_LOADED, "container not loaded: " + handle);
         }
@@ -71,7 +67,6 @@ final class FakeWorldGateway implements WorldGateway {
 
     @Override
     public Optional<ContainerAccess> openIfPresent(String handle) {
-        openIfPresentCalls++;
         if (notLoaded.contains(handle)) return Optional.empty();
         return Optional.ofNullable(containers.get(handle));
     }
