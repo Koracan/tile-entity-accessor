@@ -121,7 +121,6 @@ final class Fakes {
         private final CraftJobListener listener;
         boolean cancelled;
         boolean done;
-        int cancelCalls;
         boolean cancelNotifies = true;
         CraftProgress progress;
 
@@ -131,7 +130,6 @@ final class Fakes {
 
         @Override
         public void cancel() {
-            cancelCalls++;
             cancelled = true;
             if (cancelNotifies) notifyListener();
         }

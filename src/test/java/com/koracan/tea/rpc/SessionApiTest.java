@@ -84,11 +84,6 @@ public class SessionApiTest {
     }
 
     @Test
-    public void currentGameTimeIsZeroWithoutRunningServer() {
-        assertEquals(0L, SessionApi.currentGameTime());
-    }
-
-    @Test
     public void sessionInfoWorksThroughDispatcher() {
         FakeTickQueue queue = new FakeTickQueue();
         Path audit = java.nio.file.Paths

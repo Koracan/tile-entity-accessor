@@ -93,4 +93,4 @@ cd dsh-plugin
 npm test        # node --test
 ```
 
-测试使用 fake WebSocket、fake qqbot 与 fake ctx 对象，不访问真实网络，覆盖配置解析、`tea.cfg` token 读取与日志脱敏、消息格式化、连接/chat.next/chat.ack/chat.send、请求失败与注入失败重试、重连退避、最近 id 去重、`ctx.effect` 清理以及 `mc_send_message` 参数校验与调用。
+测试使用 fake WebSocket、fake qqbot 与 fake ctx 对象，不访问真实网络。

@@ -1,11 +1,10 @@
 package com.koracan.tea.model;
 
-/** A physical container/part that contributes slots to a logical container or machine. */
 public final class PartInfo {
 
     public final String handle;
     public final String name;
-    /** "controller", "hatch", "bus", "container", ... */
+
     public final String kind;
 
     public PartInfo(String handle, String name, String kind) {

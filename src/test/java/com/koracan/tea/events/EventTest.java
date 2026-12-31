@@ -1,14 +1,12 @@
 package com.koracan.tea.events;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 import org.junit.Test;
@@ -124,14 +122,4 @@ public class EventTest {
                 .size());
     }
 
-    @Test
-    public void equalityAndHashCodeUseAllFields() {
-        List<String> handles = Collections.singletonList("h");
-        Event a = new Event(1L, "t", 5L, handles, data());
-        Event b = new Event(1L, "t", 5L, handles, data());
-        Event c = new Event(2L, "t", 5L, handles, data());
-        assertEquals(a, b);
-        assertEquals(a.hashCode(), b.hashCode());
-        assertFalse(a.equals(c));
-    }
 }

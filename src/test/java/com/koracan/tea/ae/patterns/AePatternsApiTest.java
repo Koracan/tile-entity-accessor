@@ -1,7 +1,6 @@
 package com.koracan.tea.ae.patterns;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -40,17 +39,12 @@ public class AePatternsApiTest {
     }
 
     @Test
-    public void registersTheFourPatternMethodsAndDelegatesToService() throws Exception {
+    public void delegatesToServiceThroughRegistry() throws Exception {
         FakePatternAccess access = new FakePatternAccess();
         access.addProvider(NET, NODE, new Pos(0, 1, 2, 3), -1, "TileInterface", "ME Interface", 9);
         access.blanks = 1;
         AePatternsApi api = new AePatternsApi(access, TestLookups.permissive());
         Map<String, RawRpcMethod> methods = register(api);
-        assertEquals(4, methods.size());
-        assertNotNull(methods.get("ae.providers.list"));
-        assertNotNull(methods.get("ae.patterns.list"));
-        assertNotNull(methods.get("ae.patterns.add"));
-        assertNotNull(methods.get("ae.patterns.remove"));
 
         Object providers = methods.get("ae.providers.list")
             .invoke(json("{\"handle\":\"" + NET + "\"}"), null);

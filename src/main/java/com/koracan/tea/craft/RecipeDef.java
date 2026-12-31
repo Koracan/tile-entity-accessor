@@ -8,38 +8,37 @@ import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
-/** A crafting or machine recipe description, independent of Minecraft. */
 public final class RecipeDef {
 
     public static final String KIND_VANILLA = "vanilla";
     public static final String KIND_MACHINE = "machine";
-    /** Raw chance value representing 100% (GT uses 1/10000 units). */
+
     public static final int FULL_CHANCE = 10000;
 
     public final String id;
-    /** {@link #KIND_VANILLA} or {@link #KIND_MACHINE}. */
+
     public final String kind;
-    /** GT recipe map id for machine recipes, null for vanilla. */
+
     public final String mapId;
     public final List<Ingredient> inputs;
-    /** Output prototypes with per-craft counts. */
+
     public final List<ItemStackData> outputs;
-    /** Raw output chances in 1/10000, same order as {@link #outputs}; 10000 means guaranteed. */
+
     public final List<Integer> outputChances;
-    /** Guaranteed extra items returned per craft (for example container items such as empty buckets). */
+
     public final List<ItemStackData> byproducts;
-    /** Fluid inputs in mB; empty for vanilla recipes. */
+
     public final List<FluidStackData> fluidInputs;
-    /** Fluid outputs in mB; empty for vanilla recipes. */
+
     public final List<FluidStackData> fluidOutputs;
-    /** Raw fluid output chances in 1/10000, same order as {@link #fluidOutputs}; 10000 means guaranteed. */
+
     public final List<Integer> fluidOutputChances;
     public final int durationTicks;
-    /** Minimum GT voltage tier name required by a machine recipe (for example {@code LV}); null when not applicable. */
+
     public final String voltageTier;
-    /** GT recipe EU/t consumption (including recipe map amperage); 0 when not applicable. */
+
     public final int euPerTick;
-    /** Recipe map amperage; 0 when no EU/t consumption applies. */
+
     public final int amperage;
 
     public RecipeDef(String id, String kind, String mapId, List<Ingredient> inputs, List<ItemStackData> outputs,
@@ -102,7 +101,6 @@ public final class RecipeDef {
             0);
     }
 
-    /** Internal fast constructor for catalogs that hand over freshly built lists they will not mutate. */
     public static RecipeDef trusted(String id, String kind, String mapId, List<Ingredient> inputs,
         List<ItemStackData> outputs, List<ItemStackData> byproducts, int durationTicks) {
         return trusted(
@@ -119,7 +117,6 @@ public final class RecipeDef {
             durationTicks);
     }
 
-    /** Internal fast constructor for catalogs that hand over freshly built lists they will not mutate. */
     public static RecipeDef trusted(String id, String kind, String mapId, List<Ingredient> inputs,
         List<ItemStackData> outputs, List<ItemStackData> byproducts, List<FluidStackData> fluidInputs,
         List<FluidStackData> fluidOutputs, List<Integer> outputChances, List<Integer> fluidOutputChances,
@@ -141,7 +138,6 @@ public final class RecipeDef {
             0);
     }
 
-    /** Internal fast constructor including GT machine recipe power metadata. */
     public static RecipeDef trusted(String id, String kind, String mapId, List<Ingredient> inputs,
         List<ItemStackData> outputs, List<ItemStackData> byproducts, List<FluidStackData> fluidInputs,
         List<FluidStackData> fluidOutputs, List<Integer> outputChances, List<Integer> fluidOutputChances,
@@ -234,14 +230,12 @@ public final class RecipeDef {
         return Collections.unmodifiableList(normalized);
     }
 
-    /** Raw chance in 1/10000 for the output at {@code index}; 10000 when unset. */
     public int outputChance(int index) {
         if (index < 0 || index >= outputChances.size()) return FULL_CHANCE;
         return outputChances.get(index)
             .intValue();
     }
 
-    /** Raw chance in 1/10000 for the fluid output at {@code index}; 10000 when unset. */
     public int fluidOutputChance(int index) {
         if (index < 0 || index >= fluidOutputChances.size()) return FULL_CHANCE;
         return fluidOutputChances.get(index)
@@ -252,7 +246,6 @@ public final class RecipeDef {
         return KIND_MACHINE.equals(kind);
     }
 
-    /** True when any item input option matches the target item identity (meta -1 is a wildcard on either side). */
     public boolean uses(ItemStackData target, ItemLookup lookup) {
         if (target == null) return false;
         for (Ingredient ingredient : inputs) {
@@ -271,7 +264,6 @@ public final class RecipeDef {
         return false;
     }
 
-    /** True when any input accepts the given ore dictionary name. */
     public boolean usesOre(String oreName) {
         if (oreName == null || oreName.isEmpty()) return false;
         for (Ingredient ingredient : inputs) {

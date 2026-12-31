@@ -8,30 +8,22 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.koracan.tea.mc.NbtJson;
 
-/**
- * AE package aliases for the canonical typed NBT JSON/digest helpers in {@link NbtJson}. Delegating keeps item NBT
- * digests identical between AE storage resources and world container resources.
- */
 public final class AeNbtJson {
 
     private AeNbtJson() {}
 
-    /** Converts a compound tag to its typed JSON form, or null when the tag is null. */
     public static JsonObject toJson(NBTTagCompound tag) {
         return tag == null ? null : NbtJson.toJson(tag);
     }
 
-    /** SHA-1 hex of canonical JSON for a typed NBT tag, or empty string when tag is null. */
     public static String digest(NBTTagCompound tag) {
         return tag == null ? "" : NbtJson.digest(toJson(tag));
     }
 
-    /** SHA-1 hex of canonical JSON for an already converted typed NBT JSON object. */
     public static String digest(JsonObject typedJson) {
         return typedJson == null ? "" : NbtJson.digest(typedJson);
     }
 
-    /** Renders JSON deterministically: compact, object keys sorted recursively, same format as NbtJson. */
     public static String canonicalJson(JsonElement element) {
         if (element == null || element.isJsonNull()) return "null";
         if (element.isJsonObject()) return NbtJson.canonicalJson(element.getAsJsonObject());

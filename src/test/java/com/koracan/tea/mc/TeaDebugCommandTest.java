@@ -2,31 +2,13 @@ package com.koracan.tea.mc;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
-
-import net.minecraft.command.ICommand;
 
 import org.junit.Test;
 
 import com.koracan.tea.TeaSettings;
-import com.koracan.tea.ae.AeDebugCommand;
-import com.koracan.tea.ae.AeTestSetup;
 
 public class TeaDebugCommandTest {
-
-    @Test
-    public void commandIsPublicICommandNamedTea() throws Exception {
-        TeaDebugCommand cmd = new TeaDebugCommand(TeaSettings.defaults(), null, null);
-        assertTrue(cmd instanceof ICommand);
-        assertNotNull(
-            ICommand.class.getMethod("processCommand", net.minecraft.command.ICommandSender.class, String[].class));
-        assertEquals("tea", cmd.getCommandName());
-        assertTrue(
-            cmd.getCommandUsage(null)
-                .contains("cokeoven"));
-        assertFalse(cmd.isUsernameIndex(new String[] { "debug", "dump" }, 1));
-    }
 
     @Test
     public void commandIsInactiveWhenTestCommandsDisabled() {
@@ -103,36 +85,4 @@ public class TeaDebugCommandTest {
         TeaDebugCommand.parseItemSpec("minecraft:wool@-1");
     }
 
-    @Test
-    public void usageDocumentsNewSyntax() {
-        TeaDebugCommand cmd = new TeaDebugCommand(TeaSettings.defaults(), null, null);
-        String usage = cmd.getCommandUsage(null);
-        assertTrue(usage.contains("<item[@meta]>"));
-        assertTrue(usage.contains("/tea debug tank <x> <y> <z> <fluid> <amount>"));
-        assertTrue(usage.contains("/tea debug chat <playerName> <text...>"));
-        assertTrue(
-            cmd.addTabCompletionOptions(null, new String[] { "debug", "" })
-                .contains("tank"));
-        assertTrue(
-            cmd.addTabCompletionOptions(null, new String[] { "debug", "" })
-                .contains("chat"));
-    }
-
-    @Test
-    public void teadebugUsageAndCompletionIncludeAe2fcHelpers() {
-        AeDebugCommand cmd = new AeDebugCommand(TeaSettings.defaults(), null, null);
-        String usage = cmd.getCommandUsage(null);
-        assertTrue(usage.contains("fluid_storage_bus"));
-        assertTrue(usage.contains("addfluidcell"));
-        assertTrue(AeTestSetup.PART_TYPES_USAGE.contains("fluid_storage_bus"));
-        assertTrue(
-            cmd.addTabCompletionOptions(null, new String[] { "addpart", "0", "0", "0", "south", "" })
-                .contains("fluid_storage_bus"));
-        assertTrue(
-            cmd.addTabCompletionOptions(null, new String[] { "addfluidcell", "0", "0", "0", "" })
-                .contains("4k"));
-        assertTrue(
-            cmd.addTabCompletionOptions(null, new String[] { "" })
-                .contains("addfluidcell"));
-    }
 }

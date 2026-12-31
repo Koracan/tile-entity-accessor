@@ -16,7 +16,6 @@ import appeng.api.storage.data.IItemList;
 import appeng.util.item.AEFluidStackType;
 import appeng.util.item.AEItemStackType;
 
-/** AE2 adapter reading item and fluid storage monitors through the shared {@link AeNetworkIndex}. */
 public final class Ae2StorageReadAccess implements AeStorageReadAccess {
 
     private final AeNetworkIndex index;

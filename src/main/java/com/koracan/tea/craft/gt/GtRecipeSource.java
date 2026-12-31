@@ -32,18 +32,11 @@ import gregtech.api.recipe.RecipeMap;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
 
-/**
- * Recipe catalog sourced from live GT5u {@link RecipeMap}s. By default every registered recipe map is indexed lazily on
- * first use so machine recipes can be browsed and favorited without requiring a matching machine to be loaded. Item
- * and fluid inputs/outputs, item/fluid output chances, ore-dictionary alternatives (as ingredient options), catalysts
- * (non-consumed inputs) and durations are preserved. Hidden, fake and disabled recipes are skipped.
- */
 public final class GtRecipeSource implements RecipeCatalog {
 
     private static final java.util.concurrent.ConcurrentHashMap<String, String> FLUID_DISPLAY_CACHE = new java.util.concurrent.ConcurrentHashMap<String, String>();
     private static final ThrottledLog GT_API_WARN = new ThrottledLog();
 
-    /** Supplies recipe map ids; called on the thread using the catalog. */
     public interface MapIdSupplier {
 
         Collection<String> get();
@@ -57,7 +50,6 @@ public final class GtRecipeSource implements RecipeCatalog {
     private final Set<String> unresolvedIds = new LinkedHashSet<String>();
     private final Map<String, Integer> skipCounts = new LinkedHashMap<String, Integer>();
 
-    /** Indexes every recipe map currently registered in {@link RecipeMap#ALL_RECIPE_MAPS}. */
     public GtRecipeSource(ItemLookup lookup) {
         this((MapIdSupplier) null, lookup);
     }
@@ -84,7 +76,6 @@ public final class GtRecipeSource implements RecipeCatalog {
         return ids;
     }
 
-    /** Resolves a GT recipe map id or old unique identifier to a live {@link RecipeMap}, or null. */
     public static RecipeMap<?> findRecipeMap(String id) {
         if (id == null || id.isEmpty()) return null;
         try {
@@ -101,7 +92,6 @@ public final class GtRecipeSource implements RecipeCatalog {
         }
     }
 
-    /** Indexes recipes for any newly available recipe map ids. Safe to call repeatedly. */
     public synchronized void ensureIndexed() {
         Collection<String> ids = mapIdSupplier == null ? allRecipeMapIds() : mapIdSupplier.get();
         if (ids == null) return;
@@ -424,12 +414,10 @@ public final class GtRecipeSource implements RecipeCatalog {
         return Collections.unmodifiableList(new ArrayList<String>(indexedIds));
     }
 
-    /** Map ids that could not be resolved to a GT RecipeMap. */
     public synchronized List<String> unresolvedMapIds() {
         return new ArrayList<String>(unresolvedIds);
     }
 
-    /** Counts of skipped recipe conversion categories, for diagnostics. */
     public synchronized Map<String, Integer> skipCounts() {
         return new LinkedHashMap<String, Integer>(skipCounts);
     }

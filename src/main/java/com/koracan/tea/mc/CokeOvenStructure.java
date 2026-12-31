@@ -5,19 +5,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Pure layout math for the 3x3x3 coke oven structure used by {@code /tea debug cokeoven}. Kept free of Minecraft/GT
- * classes so it can be unit tested without bootstrapping the game.
- *
- * <p>
- * The controller sits at the front center of the middle layer. The structure extends two blocks behind the controller
- * (opposite its front facing), one block up/down and one block left/right. Of the 27 positions one is the controller,
- * one is the air interior cell and 25 are brick cells; one brick cell (the back center) is replaced by the coke oven
- * hatch.
- */
 public final class CokeOvenStructure {
 
-    /** Horizontal direction the controller's front face points to. */
     public enum Facing {
 
         NORTH(0, -1),
@@ -33,7 +22,6 @@ public final class CokeOvenStructure {
             this.dz = dz;
         }
 
-        /** Parses north/south/east/west (case-insensitive, also accepts the first letter). */
         public static Facing parse(String text) {
             if (text == null) throw new IllegalArgumentException("Facing must not be null");
             String s = text.trim()
@@ -46,7 +34,6 @@ public final class CokeOvenStructure {
         }
     }
 
-    /** A dimension-less block coordinate. */
     public static final class Coord {
 
         public final int x;
@@ -81,15 +68,14 @@ public final class CokeOvenStructure {
         }
     }
 
-    /** Computed structure positions. */
     public static final class Layout {
 
         public final Facing facing;
         public final Coord controller;
         public final Coord hatch;
-        /** The center interior cell that must be air. */
+
         public final Coord air;
-        /** Brick positions excluding the hatch position (24 entries). */
+
         public final List<Coord> bricks;
 
         Layout(Facing facing, Coord controller, Coord hatch, Coord air, List<Coord> bricks) {
@@ -103,10 +89,9 @@ public final class CokeOvenStructure {
 
     private CokeOvenStructure() {}
 
-    /** Computes the structure layout for a controller at (cx, cy, cz) facing the given direction. */
     public static Layout layout(int cx, int cy, int cz, Facing facing) {
         if (facing == null) throw new IllegalArgumentException("facing must not be null");
-        // Back = opposite of front facing; right = perpendicular horizontal axis (shape is symmetric left/right).
+
         int bx = -facing.dx;
         int bz = -facing.dz;
         int rx = bz;
@@ -119,10 +104,10 @@ public final class CokeOvenStructure {
         for (int ly = -1; ly <= 1; ly++) {
             for (int lz = 0; lz <= 2; lz++) {
                 for (int lx = -1; lx <= 1; lx++) {
-                    if (lx == 0 && ly == 0 && lz == 0) continue; // controller
-                    if (lx == 0 && ly == 0 && lz == 1) continue; // air interior
+                    if (lx == 0 && ly == 0 && lz == 0) continue;
+                    if (lx == 0 && ly == 0 && lz == 1) continue;
                     Coord p = new Coord(cx + bx * lz + rx * lx, cy + ly, cz + bz * lz + rz * lx);
-                    if (p.equals(hatch)) continue; // hatch replaces this brick
+                    if (p.equals(hatch)) continue;
                     bricks.add(p);
                 }
             }

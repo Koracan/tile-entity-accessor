@@ -6,7 +6,6 @@ import net.minecraft.item.ItemStack;
 import com.koracan.tea.ThrottledLog;
 import com.koracan.tea.model.ItemRegistryLookup;
 
-/** Live Minecraft item registry lookup used by {@code items.resolve} as a fallback for rows missing from the CSV. */
 public final class McItemRegistryLookup implements ItemRegistryLookup {
 
     public static final McItemRegistryLookup INSTANCE = new McItemRegistryLookup();

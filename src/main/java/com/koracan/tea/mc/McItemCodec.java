@@ -10,7 +10,6 @@ import com.google.gson.JsonObject;
 import com.koracan.tea.TeaMod;
 import com.koracan.tea.model.ItemStackData;
 
-/** Converts between live Minecraft {@link ItemStack}s and the pure-data {@link ItemStackData} model. */
 public final class McItemCodec {
 
     private static final ConcurrentHashMap<String, String> NO_NBT_DISPLAY_CACHE = new ConcurrentHashMap<String, String>();
@@ -18,15 +17,10 @@ public final class McItemCodec {
 
     private McItemCodec() {}
 
-    /** Converts a live stack to data. Returns null for null/invalid stacks. */
     public static ItemStackData toData(ItemStack stack) {
         return toData(stack, true);
     }
 
-    /**
-     * Converts a live stack to data. When {@code includeNbt} is false a tagged stack carries its NBT digest but not
-     * the full JSON tree, which avoids the expensive full NBT -> JSON conversion for read-only views.
-     */
     public static ItemStackData toData(ItemStack stack, boolean includeNbt) {
         if (stack == null) return null;
         Item item = stack.getItem();
@@ -56,11 +50,6 @@ public final class McItemCodec {
         return new ItemStackData(name, stack.getItemDamage(), stack.stackSize, display, nbtJson, digest, tagged);
     }
 
-    /**
-     * Cheap metadata for matching (item/meta/count/display) without touching NBT at all. The result reports
-     * {@link ItemStackData#hasNbt} when the live stack is tagged so callers can materialize the full stack only when
-     * they actually need its identity or payload.
-     */
     public static ItemStackData toDataLight(ItemStack stack) {
         if (stack == null) return null;
         Item item = stack.getItem();
@@ -109,10 +98,6 @@ public final class McItemCodec {
         return display;
     }
 
-    /**
-     * Builds a fresh {@link ItemStack} from data, copying NBT. Returns null when the stack is empty (count &lt;= 0) or
-     * the registry name cannot be resolved to a registered item.
-     */
     public static ItemStack toStack(ItemStackData data) {
         if (data == null || data.count <= 0) return null;
         if (data.item == null || data.item.isEmpty()) return null;
@@ -126,7 +111,6 @@ public final class McItemCodec {
         return stack;
     }
 
-    /** Digest for a raw NBT JSON object, or empty string when there is no NBT. */
     public static String digest(JsonObject nbtJson) {
         return nbtJson == null ? "" : NbtJson.digest(nbtJson);
     }

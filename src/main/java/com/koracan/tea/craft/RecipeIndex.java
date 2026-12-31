@@ -19,7 +19,6 @@ import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 
-/** Indexes recipe definitions by output/input item and ore dictionary with cached per-target lookups. */
 public final class RecipeIndex {
 
     private final Map<String, List<RecipeDef>> byItem;
@@ -271,11 +270,6 @@ public final class RecipeIndex {
         return new ArrayList<ItemStackData>(knownInputs.values());
     }
 
-    /**
-     * True when a prototype matches the recipe query. For output queries a wildcard-meta prototype also matches
-     * {@code item@meta}; for input queries an explicit meta selects only that input meta (wildcard input patterns are
-     * matched per recipe through the input meta indexes).
-     */
     public static boolean matchesPrototype(ItemQuery.Compiled query, ItemStackData proto, boolean usesInputs) {
         if (query == null || proto == null) return false;
         if (query.matches(proto)) return true;
@@ -286,10 +280,6 @@ public final class RecipeIndex {
         return q.equals(item) || q.startsWith(item + "@");
     }
 
-    /**
-     * Prototypes whose recipe query matches, resolved through item/display/ore indexes instead of scanning every
-     * known prototype. Results keep the known-map insertion order.
-     */
     public List<ItemStackData> findMatchingPrototypes(ItemQuery.Compiled query, boolean inputs) {
         if (query == null) return Collections.emptyList();
         QueryIndex index = ensureQueryIndex(inputs);
@@ -447,9 +437,6 @@ public final class RecipeIndex {
         return Collections.unmodifiableList(new ArrayList<RecipeDef>(direct));
     }
 
-    /**
-     * Union of recipes using any of the prototypes, resolved from the input/ore indexes in recipe insertion order.
-     */
     public List<RecipeDef> findRecipesUsingPrototypes(List<ItemStackData> targets) {
         if (targets == null || targets.isEmpty()) return Collections.emptyList();
         BitSet used = new BitSet(ordered.size());

@@ -19,11 +19,6 @@ final class FakeStorageAccess implements AeStorageAccess {
     final Map<String, AeStoredResource> stored = new LinkedHashMap<String, AeStoredResource>();
     final Map<String, Long> injectLimits = new HashMap<String, Long>();
     final java.util.Set<String> notLoaded = new java.util.HashSet<String>();
-    int checkNetworkCalls;
-    int simulateExtractCalls;
-    int extractCalls;
-    int simulateInjectCalls;
-    int injectCalls;
     RuntimeException failNextExtract;
     RuntimeException failNextInject;
 
@@ -73,7 +68,6 @@ final class FakeStorageAccess implements AeStorageAccess {
     }
 
     private void validate(String networkHandle) {
-        checkNetworkCalls++;
         if (notLoaded.contains(networkHandle)) {
             throw new TeaException(ErrorCodes.NOT_LOADED, "AE network not loaded: " + networkHandle);
         }
@@ -90,7 +84,6 @@ final class FakeStorageAccess implements AeStorageAccess {
     @Override
     public AeStoredResource simulateExtract(String networkHandle, ResourceRef key, long maxAmount) {
         validate(networkHandle);
-        simulateExtractCalls++;
         if (key == null || maxAmount <= 0L) return null;
         AeStoredResource resource = stored.get(key.key());
         if (resource == null || resource.count <= 0) return null;
@@ -102,7 +95,6 @@ final class FakeStorageAccess implements AeStorageAccess {
     @Override
     public AeStoredResource extract(String networkHandle, AeStoredResource stack, long amount) {
         validate(networkHandle);
-        extractCalls++;
         if (failNextExtract != null) {
             RuntimeException failure = failNextExtract;
             failNextExtract = null;
@@ -127,14 +119,12 @@ final class FakeStorageAccess implements AeStorageAccess {
     @Override
     public long simulateInject(String networkHandle, AeStoredResource stack, long amount) {
         validate(networkHandle);
-        simulateInjectCalls++;
         return capacity(stack, amount);
     }
 
     @Override
     public long inject(String networkHandle, AeStoredResource stack, long amount) {
         validate(networkHandle);
-        injectCalls++;
         if (failNextInject != null) {
             RuntimeException failure = failNextInject;
             failNextInject = null;

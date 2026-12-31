@@ -6,12 +6,11 @@ import java.util.List;
 
 import com.koracan.tea.model.Pos;
 
-/** Pure-data description of one AE topology node for scoping, filtering, paging and JSON rendering. */
 public final class AeTopologyNode {
 
     public final String handle;
     public final Pos pos;
-    /** ForgeDirection ordinal for cable-bus parts, or -1 for a block tile. */
+
     public final int side;
     public final String type;
     public final String name;
@@ -35,7 +34,6 @@ public final class AeTopologyNode {
             : Collections.unmodifiableList(new ArrayList<AeTopologyLink>(links));
     }
 
-    /** Direction name for ForgeDirection ordinals 0..5 (down/up/north/south/west/east), or null otherwise. */
     public static String sideName(int side) {
         switch (side) {
             case 0:
@@ -55,7 +53,6 @@ public final class AeTopologyNode {
         }
     }
 
-    /** Parses a direction name to its ForgeDirection ordinal, or null when unknown. */
     public static Integer sideOrdinal(String name) {
         if (name == null) return null;
         String s = name.trim()

@@ -6,14 +6,13 @@ import java.util.List;
 
 import com.koracan.tea.model.ItemStackData;
 
-/** One planned craft: execute {@link #recipe} {@link #crafts} times. */
 public final class CraftStep {
 
     public final RecipeDef recipe;
     public final int crafts;
-    /** Concrete items consumed by this step (counts already multiplied by crafts). */
+
     public final List<ItemStackData> consumes;
-    /** Concrete items produced by this step (counts already multiplied by crafts). */
+
     public final List<ItemStackData> produces;
 
     public CraftStep(RecipeDef recipe, int crafts, List<ItemStackData> consumes, List<ItemStackData> produces) {

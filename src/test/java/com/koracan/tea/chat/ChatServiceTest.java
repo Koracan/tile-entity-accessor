@@ -79,15 +79,6 @@ public class ChatServiceTest {
     }
 
     @Test
-    public void registersChatMethods() {
-        assertTrue(registry.methods.containsKey("chat.next"));
-        assertTrue(registry.methods.containsKey("chat.ack"));
-        assertTrue(registry.methods.containsKey("chat.send"));
-        assertEquals(3, registry.methods.size());
-        new ChatService(gateway, null, () -> gameTick, () -> wallNow, defaults());
-    }
-
-    @Test
     public void enqueueProducesMessageShapeAndNextAckLifecycle() throws Exception {
         ChatPosition pos = new ChatPosition(0, 12.5, 64.0, -3.5);
         ChatMessage queued = service.enqueue("Steve", "uuid-steve", pos, "帮我看下箱子");

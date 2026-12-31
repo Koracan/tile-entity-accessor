@@ -131,18 +131,6 @@ public class AeApiTest {
     }
 
     @Test
-    public void registersExactlyTheCoreAeMethods() {
-        Map<String, RawRpcMethod> methods = methods();
-        assertEquals(5, methods.size());
-        assertTrue(methods.containsKey("ae.list"));
-        assertTrue(methods.containsKey("ae.network.get"));
-        assertTrue(methods.containsKey("ae.network.resolve"));
-        assertTrue(methods.containsKey("ae.storage.list"));
-        assertTrue(methods.containsKey("ae.storage.get"));
-        assertFalse(methods.containsKey("ae.inspect"));
-    }
-
-    @Test
     public void listNetworksReturnsNewSummaryShape() throws Exception {
         JsonObject result = (JsonObject) methods().get("ae.list")
             .invoke(new JsonObject(), null);

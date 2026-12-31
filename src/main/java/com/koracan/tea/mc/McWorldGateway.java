@@ -34,23 +34,10 @@ import gregtech.api.metatileentity.MetaPipeEntity;
 import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 
-/**
- * {@link WorldGateway} over the live MinecraftServer worlds. All methods run on the server tick thread.
- *
- * <p>
- * Discovery walks {@code World.loadedTileEntityList} of every loaded dimension. Top-level containers are vanilla
- * {@link IInventory} tile entities (kind chest/container) and GT meta tile entities (kind machine/multiblock). GT
- * pipes,
- * cables, hatches/buses and AE tiles are not listed top-level; hatches/buses are reachable through their multiblock's
- * physical part handles.
- */
 public class McWorldGateway implements WorldGateway, ChatGateway {
 
-    /**
-     * How often the loaded tile index is rebuilt; explicit invalidation makes world-mutating debug commands immediate.
-     */
     private static final long STRUCTURE_REFRESH_TICKS = 20L;
-    /** Machine state (progress/fluids) is refreshed on the watcher's 5 tick cadence without rescanning the world. */
+
     private static final long MACHINE_STATE_REFRESH_TICKS = 5L;
 
     private final McHandleRegistry registry;
@@ -180,11 +167,6 @@ public class McWorldGateway implements WorldGateway, ChatGateway {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Scanning
-    // ---------------------------------------------------------------------
-
-    /** Discards the cached loaded-tile index so the next listing/open rebuilds it immediately. */
     public void invalidate() {
         cachedTiles = null;
         cachedRefs = null;
@@ -323,10 +305,6 @@ public class McWorldGateway implements WorldGateway, ChatGateway {
         return new ArrayList<TileEntity>(all);
     }
 
-    /**
-     * Registers a tile entity in the handle registry and returns its listing entry when it is a top-level container or
-     * machine. Returns null for tiles that are not listed top-level (parts, pipes, AE tiles, unsupported tiles).
-     */
     private ContainerRef scanTile(TileEntity te, Pos pos) {
         if (te == null || te.isInvalid() || !te.hasWorldObj()) return null;
         if (te instanceof BaseMetaPipeEntity) return null;

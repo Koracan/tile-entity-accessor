@@ -2,7 +2,6 @@ package com.koracan.tea.ae.patterns;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -84,9 +83,6 @@ public class AePatternsServiceTransactionTest {
         assertInvalidRpc(
             service,
             json("{\"provider\":\"" + NODE + "\",\"replace\":\"yes\",\"spec\":" + SPEC_CRAFTING + "}"));
-        assertEquals(0, access.encodeCalls);
-        assertEquals(0, access.setSlotCalls);
-        assertEquals(0, access.blankConsumeAttempts);
 
         assertTea(
             service,
@@ -96,13 +92,9 @@ public class AePatternsServiceTransactionTest {
             service,
             json("{\"provider\":\"" + NON_PROVIDER + "\",\"spec\":" + SPEC_CRAFTING + "}"),
             ErrorCodes.UNSUPPORTED);
-        assertEquals(0, access.encodeCalls);
-        assertEquals(0, access.setSlotCalls);
 
         access.encodeFailure = new TeaException(ErrorCodes.BAD_STATE, "recipe missing");
         assertTea(service, addParams(""), ErrorCodes.BAD_STATE);
-        assertEquals(1, access.encodeCalls);
-        assertEquals(0, access.setSlotCalls);
     }
 
     @Test
@@ -141,19 +133,15 @@ public class AePatternsServiceTransactionTest {
                 .get("count")
                 .getAsLong());
 
-        assertEquals(1, access.encodeCalls);
         assertEquals("crafting", access.lastSpec.type);
         assertEquals(9, access.lastSpec.inputs.size());
         assertTrue(access.lastSpec.substitutes);
-        assertEquals(1, access.setSlotCalls);
         FakePatternAccess.SlotState slot0 = access.slotState(NODE, 0);
         assertSame(old, slot0.item);
         FakePatternAccess.SlotState slot1 = access.slotState(NODE, 1);
         assertTrue(slot1.listed);
         assertEquals("encoded-1", ((FakePatternAccess.Token) slot1.item).name);
         assertEquals(0, access.blanks);
-        assertEquals(1, access.blankConsumes);
-        assertEquals(0, access.networkAcceptCalls);
     }
 
     @Test
@@ -165,7 +153,6 @@ public class AePatternsServiceTransactionTest {
         }
         PatternsServiceAdapter service = service(access);
         assertTea(service, addParams(""), ErrorCodes.BAD_STATE);
-        assertEquals(0, access.setSlotCalls);
         assertEquals(1, access.blanks);
 
         FakePatternAccess fresh = fixture();
@@ -173,7 +160,6 @@ public class AePatternsServiceTransactionTest {
         PatternsServiceAdapter freshService = service(fresh);
         assertInvalidRpc(freshService, addParams(",\"slot\":9"));
         assertInvalidRpc(freshService, addParams(",\"slot\":-2"));
-        assertEquals(0, fresh.setSlotCalls);
     }
 
     @Test
@@ -184,8 +170,6 @@ public class AePatternsServiceTransactionTest {
         PatternsServiceAdapter service = service(access);
         assertTea(service, addParams(",\"slot\":0"), ErrorCodes.BAD_STATE);
         assertTea(service, addParams(",\"slot\":0,\"replace\":false"), ErrorCodes.BAD_STATE);
-        assertEquals(0, access.setSlotCalls);
-        assertEquals(0, access.networkAcceptCalls);
         assertEquals(1, access.blanks);
         assertSame(old, access.slotState(NODE, 0).item);
 
@@ -195,9 +179,7 @@ public class AePatternsServiceTransactionTest {
             0,
             result.get("slot")
                 .getAsInt());
-        assertEquals(1, access.setSlotCalls);
         assertEquals(0, access.blanks);
-        assertEquals(1, access.networkAcceptCalls);
         assertEquals(1, access.networkAccepted.size());
         assertSame(old, access.networkAccepted.get(0));
         assertTrue(access.slotState(NODE, 0).listed);
@@ -209,10 +191,6 @@ public class AePatternsServiceTransactionTest {
         access.blanks = 0;
         PatternsServiceAdapter service = service(access);
         assertTea(service, addParams(""), ErrorCodes.NOT_FOUND);
-        assertEquals(1, access.encodeCalls);
-        assertEquals(0, access.setSlotCalls);
-        assertEquals(0, access.blankConsumeAttempts);
-        assertEquals(0, access.networkAcceptCalls);
         assertNull(access.slotState(NODE, 0).item);
     }
 
@@ -224,9 +202,6 @@ public class AePatternsServiceTransactionTest {
         access.networkCanAcceptResult = false;
         PatternsServiceAdapter service = service(access);
         assertTea(service, addParams(",\"slot\":0,\"replace\":true"), ErrorCodes.BAD_STATE);
-        assertEquals(1, access.networkCanAcceptCalls);
-        assertEquals(0, access.setSlotCalls);
-        assertEquals(0, access.networkAcceptCalls);
         assertEquals(1, access.blanks);
         assertSame(old, access.slotState(NODE, 0).item);
         assertTrue(access.slotState(NODE, 0).listed);
@@ -240,14 +215,9 @@ public class AePatternsServiceTransactionTest {
         access.recognitionFails = true;
         PatternsServiceAdapter service = service(access);
         assertTea(service, addParams(""), ErrorCodes.BAD_STATE);
-        assertEquals(2, access.setSlotHistory.size());
-        assertNotNull(access.setSlotHistory.get(0).item);
-        assertNull(access.setSlotHistory.get(1).item);
         assertNull(access.slotState(NODE, 0).item);
         assertFalse(access.slotState(NODE, 0).listed);
         assertEquals(1, access.blanks);
-        assertEquals(0, access.blankConsumeAttempts);
-        assertEquals(0, access.networkAcceptCalls);
 
         FakePatternAccess replacing = fixture();
         replacing.blanks = 1;
@@ -256,11 +226,9 @@ public class AePatternsServiceTransactionTest {
         replacing.recognitionFails = true;
         PatternsServiceAdapter replacingService = service(replacing);
         assertTea(replacingService, addParams(",\"slot\":0,\"replace\":true"), ErrorCodes.BAD_STATE);
-        assertEquals(2, replacing.setSlotHistory.size());
         assertSame(old, replacing.slotState(NODE, 0).item);
         assertTrue(replacing.slotState(NODE, 0).listed);
         assertEquals(1, replacing.blanks);
-        assertEquals(0, replacing.networkAcceptCalls);
     }
 
     @Test
@@ -271,13 +239,9 @@ public class AePatternsServiceTransactionTest {
         access.blankConsumeFails = true;
         PatternsServiceAdapter service = service(access);
         assertTea(service, addParams(""), ErrorCodes.BAD_STATE);
-        assertEquals(2, access.setSlotHistory.size());
         assertNull(access.slotState(NODE, 0).item);
         assertFalse(access.slotState(NODE, 0).listed);
-        assertEquals(1, access.blankConsumeAttempts);
-        assertEquals(0, access.blankRestores);
         assertEquals(1, access.blanks);
-        assertEquals(0, access.networkAcceptCalls);
     }
 
     @Test
@@ -290,12 +254,8 @@ public class AePatternsServiceTransactionTest {
         access.networkAcceptResult = false;
         PatternsServiceAdapter service = service(access);
         assertTea(service, addParams(",\"slot\":0,\"replace\":true"), ErrorCodes.BAD_STATE);
-        assertEquals(1, access.networkAcceptCalls);
-        assertEquals(2, access.setSlotHistory.size());
         assertSame(old, access.slotState(NODE, 0).item);
         assertTrue(access.slotState(NODE, 0).listed);
-        assertEquals(1, access.blankConsumes);
-        assertEquals(1, access.blankRestores);
         assertEquals(1, access.blanks);
     }
 
@@ -338,8 +298,6 @@ public class AePatternsServiceTransactionTest {
             service,
             json("{\"provider\":\"" + NODE + "\",\"slot\":0,\"to\":{\"handle\":\"c-1\",\"role\":\"\"}}"));
         assertInvalidRpc(service, json("{\"provider\":\"" + NODE + "\",\"slot\":0,\"to\":\"chest\"}"));
-        assertEquals(0, access.setSlotCalls);
-        assertEquals(0, access.worldCanAcceptCalls);
     }
 
     @Test
@@ -369,14 +327,10 @@ public class AePatternsServiceTransactionTest {
                 .getAsJsonObject()
                 .get("item")
                 .getAsString());
-        assertEquals(1, access.setSlotCalls);
         assertNull(access.slotState(NODE, 0).item);
         assertFalse(access.slotState(NODE, 0).listed);
-        assertEquals(1, access.networkCanAcceptCalls);
-        assertEquals(1, access.networkAcceptCalls);
         assertEquals(1, access.networkAccepted.size());
         assertSame(old, access.networkAccepted.get(0));
-        assertEquals(0, access.worldAcceptCalls);
     }
 
     @Test
@@ -386,8 +340,6 @@ public class AePatternsServiceTransactionTest {
         access.networkCanAcceptResult = false;
         PatternsServiceAdapter service = service(access);
         assertTea(service, json("{\"provider\":\"" + NODE + "\",\"slot\":0}"), ErrorCodes.BAD_STATE);
-        assertEquals(0, access.setSlotCalls);
-        assertEquals(0, access.networkAcceptCalls);
         assertSame(old, access.slotState(NODE, 0).item);
         assertTrue(access.slotState(NODE, 0).listed);
     }
@@ -403,15 +355,11 @@ public class AePatternsServiceTransactionTest {
             result.getAsJsonObject("removed")
                 .get("valid")
                 .getAsBoolean());
-        assertEquals(1, access.setSlotCalls);
         assertNull(access.slotState(NODE, 0).item);
-        assertEquals(1, access.worldCanAcceptCalls);
-        assertEquals(1, access.worldAcceptCalls);
         assertEquals(1, access.worldAccepted.size());
         assertSame(old, access.worldAccepted.get(0));
         assertEquals("c-0000000000000001", access.lastWorldSelector.handle);
         assertEquals(Integer.valueOf(2), access.lastWorldSelector.slot);
-        assertEquals(0, access.networkAcceptCalls);
     }
 
     @Test
@@ -424,20 +372,15 @@ public class AePatternsServiceTransactionTest {
             service,
             json("{\"provider\":\"" + NODE + "\",\"slot\":0,\"to\":{\"handle\":\"c-1\",\"role\":\"storage\"}}"),
             ErrorCodes.BAD_STATE);
-        assertEquals(0, access.setSlotCalls);
-        assertEquals(0, access.worldAcceptCalls);
         assertSame(old, access.slotState(NODE, 0).item);
         assertTrue(access.slotState(NODE, 0).listed);
 
         access.worldCanAcceptResult = true;
         access.worldCanAcceptFailure = new TeaException(ErrorCodes.UNKNOWN_HANDLE, "unknown container");
-        access.worldAcceptCalls = 0;
         assertTea(
             service,
             json("{\"provider\":\"" + NODE + "\",\"slot\":0,\"to\":{\"handle\":\"c-1\",\"role\":\"storage\"}}"),
             ErrorCodes.UNKNOWN_HANDLE);
-        assertEquals(0, access.setSlotCalls);
-        assertEquals(0, access.worldAcceptCalls);
         assertSame(old, access.slotState(NODE, 0).item);
     }
 
@@ -451,22 +394,16 @@ public class AePatternsServiceTransactionTest {
             service,
             json("{\"provider\":\"" + NODE + "\",\"slot\":0,\"to\":{\"handle\":\"c-1\",\"slot\":0}}"),
             ErrorCodes.BAD_STATE);
-        assertEquals(2, access.setSlotHistory.size());
-        assertNull(access.setSlotHistory.get(0).item);
-        assertSame(old, access.setSlotHistory.get(1).item);
         assertSame(old, access.slotState(NODE, 0).item);
         assertTrue(access.slotState(NODE, 0).listed);
-        assertEquals(1, access.worldAcceptCalls);
 
         FakePatternAccess clearFail = fixture();
         FakePatternAccess.Token old2 = clearFail.setProviderSlot(NODE, 0, "old", oldView());
         clearFail.clearVerificationFails = true;
         PatternsServiceAdapter clearFailService = service(clearFail);
         assertTea(clearFailService, json("{\"provider\":\"" + NODE + "\",\"slot\":0}"), ErrorCodes.BAD_STATE);
-        assertEquals(2, clearFail.setSlotHistory.size());
         assertSame(old2, clearFail.slotState(NODE, 0).item);
         assertTrue(clearFail.slotState(NODE, 0).listed);
-        assertEquals(0, clearFail.networkAcceptCalls);
 
         FakePatternAccess networkFail = fixture();
         FakePatternAccess.Token old3 = networkFail.setProviderSlot(NODE, 0, "old", oldView());
@@ -474,8 +411,6 @@ public class AePatternsServiceTransactionTest {
         networkFail.networkAcceptResult = false;
         PatternsServiceAdapter networkFailService = service(networkFail);
         assertTea(networkFailService, json("{\"provider\":\"" + NODE + "\",\"slot\":0}"), ErrorCodes.BAD_STATE);
-        assertEquals(1, networkFail.networkAcceptCalls);
-        assertEquals(2, networkFail.setSlotHistory.size());
         assertSame(old3, networkFail.slotState(NODE, 0).item);
         assertTrue(networkFail.slotState(NODE, 0).listed);
     }

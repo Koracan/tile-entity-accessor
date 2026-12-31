@@ -10,17 +10,11 @@ import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.TeaException;
 
-/**
- * Pure GT meta-tool to GigaGramFab single-use tool redemption rules. Every accepted tool is consumed as a whole:
- * the number of single-use tool items returned is the tool's remaining durability divided by the tool type's
- * crafting durability cost (floor), and any remainder below one crafting use is discarded and reported.
- */
 public final class ToolRedemption {
 
     public static final String GT_TOOL_ITEM = "gregtech:gt.metatool.01";
     public static final String SINGLE_USE_TOOL_ITEM = "ggfab:gt.ggfab.d1";
 
-    /** GT meta tool types that have a GigaGramFab single-use equivalent. */
     public enum ToolType {
 
         FILE(18, 0, 400),
@@ -78,7 +72,6 @@ public final class ToolRedemption {
 
     private ToolRedemption() {}
 
-    /** Validates a tool stack and computes its single-use tool conversion. */
     public static Redemption prepare(ItemStackData tool) throws TeaException {
         if (tool == null) throw new TeaException(ErrorCodes.BAD_STATE, "Source slot is empty");
         if (!GT_TOOL_ITEM.equals(tool.item)) {

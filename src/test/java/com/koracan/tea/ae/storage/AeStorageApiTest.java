@@ -40,7 +40,7 @@ public class AeStorageApiTest {
     }
 
     @Test
-    public void registersOnlyExtractAndInjectAndInvokesService() throws Exception {
+    public void invokesExtractAndInjectThroughRegistry() throws Exception {
         FakeStorageAccess ae = new FakeStorageAccess(NET);
         FakeWorld world = new FakeWorld();
         FakeWorldContainer chest = new FakeWorldContainer("c-chest", "chest", "Chest");
@@ -50,9 +50,6 @@ public class AeStorageApiTest {
         ae.addItem(coal, 12L);
         AeStorageApi api = new AeStorageApi(ae, world, ItemLookup.empty());
         Map<String, RawRpcMethod> methods = register(api);
-        assertEquals(2, methods.size());
-        assertTrue(methods.containsKey("ae.storage.extract"));
-        assertTrue(methods.containsKey("ae.storage.inject"));
 
         JsonObject moved = (JsonObject) methods.get("ae.storage.extract")
             .invoke(

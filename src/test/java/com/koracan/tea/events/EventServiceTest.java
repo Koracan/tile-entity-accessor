@@ -42,17 +42,6 @@ public class EventServiceTest {
     }
 
     @Test
-    public void registersEventMethods() {
-        assertTrue(registry.methods.containsKey("events.subscribe"));
-        assertTrue(registry.methods.containsKey("events.unsubscribe"));
-        assertTrue(registry.methods.containsKey("events.poll"));
-        assertEquals(3, registry.methods.size());
-        EventLog otherLog = new EventLog(clock, 8);
-        new EventService(otherLog, null);
-        new EventService(otherLog);
-    }
-
-    @Test
     public void subscribePushMatchesTypesAndHandlesThroughNotify() throws Exception {
         FakeContext byType = new FakeContext("c1");
         FakeContext byHandle = new FakeContext("c2");

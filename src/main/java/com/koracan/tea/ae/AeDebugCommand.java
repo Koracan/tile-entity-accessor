@@ -15,12 +15,6 @@ import com.koracan.tea.TeaRuntime;
 import com.koracan.tea.TeaSettings;
 import com.koracan.tea.mc.DebugChunkLoader;
 
-/**
- * Debug command {@code /teadebug setup <x> <y> <z>} (builds the AE2 test network via {@link AeTestSetup}) and
- * {@code /teadebug addpart <x> <y> <z> <side> <part>} (adds/replaces an AE2/AE2FC part on a cable bus), plus
- * {@code /teadebug addfluidcell <x> <y> <z> [tier]} (inserts an AE2FC fluid storage cell into an ME Drive). Inactive
- * unless {@link TeaSettings#enableTestCommands} is true.
- */
 public final class AeDebugCommand extends CommandBase {
 
     public static final String NAME = "teadebug";

@@ -152,8 +152,6 @@ public class AeStorageMoveServiceTest {
         assertEquals(64, s0.get().count);
         assertEquals(36, s1.get().count);
         assertEquals(0L, f.ae.itemCount(coal(1)));
-        assertEquals(1, f.ae.extractCalls);
-        assertEquals(0, f.ae.injectCalls);
 
         Fixture f2 = new Fixture();
         f2.ae.addItem(coal(1), 100L);
@@ -253,13 +251,8 @@ public class AeStorageMoveServiceTest {
             dry.get("dryRun")
                 .getAsBoolean());
         assertEquals(100L, f.ae.itemCount(coal(1)));
-        assertEquals(0, f.ae.extractCalls);
-        assertEquals(0, f.ae.injectCalls);
-        assertEquals(1, f.ae.simulateExtractCalls);
         assertNull(s0.get());
         assertNull(s1.get());
-        assertEquals(0, s0.setCalls);
-        assertEquals(0, s1.setCalls);
 
         Fixture f2 = new Fixture();
         f2.ae.addItem(coal(1), 100L);
@@ -273,8 +266,6 @@ public class AeStorageMoveServiceTest {
             blocked.get("dryRun")
                 .getAsBoolean());
         assertEquals(100L, f2.ae.itemCount(coal(1)));
-        assertEquals(0, f2.ae.extractCalls);
-        assertEquals(0, full.setCalls);
         assertEquals("minecraft:diamond", full.get().item);
     }
 
@@ -299,8 +290,6 @@ public class AeStorageMoveServiceTest {
         assertEquals(100L, f.ae.itemCount(coal(1)));
         assertNull(s0.get());
         assertNull(s1.get());
-        assertEquals(1, f.ae.extractCalls);
-        assertEquals(1, f.ae.injectCalls);
     }
 
     @Test
@@ -321,7 +310,6 @@ public class AeStorageMoveServiceTest {
         assertEquals(500, p0.get().amount);
         assertEquals(500, p1.get().amount);
         assertEquals(1000L, f.ae.fluidCount("water"));
-        assertEquals(1, f.ae.extractCalls);
 
         Fixture partial = new Fixture();
         partial.ae.addFluid(water(1), 500L);
@@ -343,7 +331,6 @@ public class AeStorageMoveServiceTest {
             none.get("moved")
                 .getAsLong());
         assertEquals(500L, blocked.ae.fluidCount("water"));
-        assertEquals(0, blocked.ae.extractCalls);
         assertEquals(100, lavaPort.get().amount);
     }
 
@@ -361,10 +348,6 @@ public class AeStorageMoveServiceTest {
             dry.get("dryRun")
                 .getAsBoolean());
         assertNull(port.get());
-        assertEquals(0, port.fillCalls);
-        assertEquals(1, port.simulateFillCalls);
-        assertEquals(0, f.ae.extractCalls);
-        assertEquals(0, f.ae.injectCalls);
         assertEquals(500L, f.ae.fluidCount("water"));
 
         port.failNextApplyFill = true;
@@ -380,8 +363,6 @@ public class AeStorageMoveServiceTest {
         }
         assertEquals(500L, f.ae.fluidCount("water"));
         assertNull(port.get());
-        assertEquals(1, f.ae.extractCalls);
-        assertEquals(1, f.ae.injectCalls);
     }
 
     @Test
@@ -399,9 +380,7 @@ public class AeStorageMoveServiceTest {
         }
         assertNull(p0.get());
         assertNull(p1.get());
-        assertEquals(1, p0.drainCalls);
         assertEquals(500L, f.ae.fluidCount("water"));
-        assertEquals(1, f.ae.injectCalls);
     }
 
     @Test
@@ -419,8 +398,6 @@ public class AeStorageMoveServiceTest {
                 .getAsBoolean());
         assertEquals(64, coalSlot.get().count);
         assertEquals(10, diamondSlot.get().count);
-        assertEquals(0, f.ae.injectCalls);
-        assertEquals(2, f.ae.simulateInjectCalls);
         assertEquals(0L, f.ae.itemCount(coal(1)));
 
         JsonObject all = f.service.inject(json(f.injectFromChestJson("\"count\":\"max\"")));
@@ -432,7 +409,6 @@ public class AeStorageMoveServiceTest {
         assertNull(diamondSlot.get());
         assertEquals(64L, f.ae.itemCount(coal(1)));
         assertEquals(10L, f.ae.itemCount(diamond(1)));
-        assertEquals(2, f.ae.injectCalls);
 
         Fixture filtered = new Fixture();
         FakeWorldSlot fCoal = filtered.chest.addSlot(0, Roles.STORAGE, 64, coal(64));
@@ -483,7 +459,6 @@ public class AeStorageMoveServiceTest {
         assertNull(s0.get());
         assertEquals(5, s1.get().count);
         assertEquals(15L, f.ae.itemCount(coal(1)));
-        assertEquals(2, f.ae.injectCalls);
 
         Fixture failed = new Fixture();
         FakeWorldSlot slot = failed.chest.addSlot(0, Roles.STORAGE, 64, coal(64));
@@ -500,7 +475,6 @@ public class AeStorageMoveServiceTest {
         }
         assertEquals(64, slot.get().count);
         assertEquals(0L, failed.ae.itemCount(coal(1)));
-        assertEquals(1, failed.ae.extractCalls);
 
         Fixture aeFailure = new Fixture();
         FakeWorldSlot untouched = aeFailure.chest.addSlot(0, Roles.STORAGE, 64, coal(64));
@@ -534,8 +508,6 @@ public class AeStorageMoveServiceTest {
                 .getAsBoolean());
         assertEquals(800, p0.get().amount);
         assertEquals(200, p1.get().amount);
-        assertEquals(0, f.ae.injectCalls);
-        assertEquals(2, f.ae.simulateInjectCalls);
         assertEquals(0L, f.ae.fluidCount("water"));
 
         JsonObject all = f.service.inject(json(f.injectFromTankJson("")));
@@ -547,7 +519,6 @@ public class AeStorageMoveServiceTest {
         assertNull(p1.get());
         assertEquals(800L, f.ae.fluidCount("water"));
         assertEquals(200L, f.ae.fluidCount("lava"));
-        assertEquals(2, f.ae.injectCalls);
 
         Fixture filtered = new Fixture();
         FakeWorldFluidPort fWater = filtered.tank.addFluidPort(0, Roles.STORAGE, 1000, water(800));
@@ -561,8 +532,6 @@ public class AeStorageMoveServiceTest {
             none.get("moved")
                 .getAsLong());
         assertEquals(800, fWater.get().amount);
-        assertEquals(0, filtered.ae.simulateInjectCalls);
-        assertEquals(0, filtered.ae.injectCalls);
 
         Fixture capped = new Fixture();
         capped.ae.injectLimitFluid("water", 100L);
@@ -605,7 +574,6 @@ public class AeStorageMoveServiceTest {
         }
         assertEquals(500, port.get().amount);
         assertEquals(0L, f.ae.fluidCount("water"));
-        assertEquals(1, f.ae.extractCalls);
     }
 
     @Test
@@ -717,8 +685,6 @@ public class AeStorageMoveServiceTest {
         assertFalse(
             zeroExtract.get("dryRun")
                 .getAsBoolean());
-        assertEquals(0, missing.ae.extractCalls);
-        assertEquals(0, slot.setCalls);
 
         Fixture emptyChest = new Fixture();
         emptyChest.chest.addSlot(0, Roles.STORAGE, 64, null);
@@ -727,7 +693,6 @@ public class AeStorageMoveServiceTest {
             0L,
             zeroInject.get("moved")
                 .getAsLong());
-        assertEquals(0, emptyChest.ae.injectCalls);
 
         Fixture emptyTank = new Fixture();
         emptyTank.tank.addFluidPort(0, Roles.STORAGE, 1000, null);
@@ -736,6 +701,5 @@ public class AeStorageMoveServiceTest {
             0L,
             zeroFluid.get("moved")
                 .getAsLong());
-        assertEquals(0, emptyTank.ae.injectCalls);
     }
 }

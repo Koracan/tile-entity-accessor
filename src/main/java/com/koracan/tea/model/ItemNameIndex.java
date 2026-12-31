@@ -16,11 +16,6 @@ import java.util.Set;
 
 import com.google.gson.JsonObject;
 
-/**
- * Immutable item-name index backed exclusively by an NEI "Item Panel" CSV dump (columns: Item Name, Item ID, Item
- * meta, Has NBT, Display Name). The CSV is the single authoritative source for localized item display names; no
- * other language files are merged in.
- */
 public final class ItemNameIndex {
 
     public static final String MATCH_ITEM = "item";
@@ -30,7 +25,6 @@ public final class ItemNameIndex {
 
     private static final ItemNameIndex EMPTY = new ItemNameIndex(Collections.<Entry>emptyList(), false);
 
-    /** One unique row from the item panel CSV. */
     public static final class Entry {
 
         public final String item;
@@ -61,7 +55,6 @@ public final class ItemNameIndex {
         }
     }
 
-    /** One ranked query match. */
     public static final class Match {
 
         public final Entry entry;
@@ -109,7 +102,6 @@ public final class ItemNameIndex {
         return EMPTY;
     }
 
-    /** Loads an item panel CSV file. Missing or malformed files raise IOException. */
     public static ItemNameIndex load(File file) throws IOException {
         if (file == null) throw new IOException("item panel CSV path is null");
         if (!file.isFile()) throw new IOException("item panel CSV not found: " + file.getPath());
@@ -119,7 +111,6 @@ public final class ItemNameIndex {
         return parse(text);
     }
 
-    /** Parses CSV text in NEI ItemPanelDumper format. */
     public static ItemNameIndex parse(String csv) throws IOException {
         if (csv == null) throw new IOException("item panel CSV is null");
         String text = csv;
@@ -190,10 +181,6 @@ public final class ItemNameIndex {
         return entries;
     }
 
-    /**
-     * Returns the single unambiguous Chinese display name for an item stack identity, or an empty string when the CSV
-     * has no entry or several different names for that identity.
-     */
     public String displayZhFor(String item, int meta, boolean hasNbt) {
         List<Entry> list = byItemMetaNbt.get(itemMetaNbtKey(item, meta, hasNbt));
         if (list == null || list.isEmpty()) list = byItemMeta.get(itemMetaKey(item, meta));
@@ -209,7 +196,6 @@ public final class ItemNameIndex {
         return only == null ? "" : only;
     }
 
-    /** True when query equals or is contained in any Chinese display name for the item/meta. */
     public boolean matchesDisplay(String item, int meta, String query) {
         return matchesDisplayNormalized(item, meta, normalize(query));
     }
@@ -224,7 +210,6 @@ public final class ItemNameIndex {
         return false;
     }
 
-    /** True when query equals a Chinese display name for the item/meta. */
     public boolean matchesExactDisplay(String item, int meta, String query) {
         return matchesExactDisplayNormalized(item, meta, normalize(query));
     }
@@ -239,7 +224,6 @@ public final class ItemNameIndex {
         return false;
     }
 
-    /** All matching rows sorted by match tier (exact registry/meta, exact name, prefix name, substring name). */
     public List<Match> search(String query) {
         String q = normalize(query);
         if (q.isEmpty()) return Collections.emptyList();
@@ -264,10 +248,6 @@ public final class ItemNameIndex {
         return matches;
     }
 
-    /**
-     * Best-tier matches for resolving a single item spec. When metaFilter is non-null only rows with that meta are
-     * considered. Results keep CSV order within the same tier.
-     */
     public List<Match> bestMatches(String query, Integer metaFilter) {
         String q = normalize(query);
         List<Match> best = new ArrayList<Match>();
@@ -286,7 +266,6 @@ public final class ItemNameIndex {
         return best;
     }
 
-    /** Rows whose normalized Chinese display name contains the normalized query, in CSV order. */
     List<Entry> matchingDisplayEntries(String query) {
         String q = normalize(query);
         if (q.isEmpty()) return Collections.emptyList();

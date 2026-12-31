@@ -2,22 +2,20 @@ package com.koracan.tea.model;
 
 import com.google.gson.JsonObject;
 
-/** Snapshot of a machine's run state. Value object with equality for change detection. */
 public final class MachineState {
 
-    /** Structure formed / machine usable. */
     public final boolean formed;
-    /** Currently processing a recipe. */
+
     public final boolean running;
-    /** GT base tile "active" flag. */
+
     public final boolean active;
     public final int progress;
     public final int maxProgress;
-    /** Machine error text, empty when none. */
+
     public final String error;
-    /** Stop / idle reason, empty when unknown or none. */
+
     public final String reason;
-    /** Optional extra data, e.g. fluids. Never null. */
+
     public final JsonObject extra;
 
     public MachineState(boolean formed, boolean running, boolean active, int progress, int maxProgress, String error,

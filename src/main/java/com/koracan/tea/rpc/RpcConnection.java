@@ -12,11 +12,6 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 
-/**
- * Per-connection {@link RpcContext} implementation. Outgoing frames are handed to a transport sink that must be
- * thread-safe (the WebSocket server uses a per-connection outbox + writer thread), so {@link #notify} may be called
- * from any thread. Close callbacks are queued to the server tick thread.
- */
 public class RpcConnection implements RpcContext {
 
     private static final Logger LOG = LogManager.getLogger("tea");
@@ -64,7 +59,6 @@ public class RpcConnection implements RpcContext {
         send(message);
     }
 
-    /** Sends a JSON-RPC message object to this connection. Thread-safe and silently ignored after close. */
     void send(JsonObject message) {
         if (message == null) {
             return;
@@ -97,9 +91,6 @@ public class RpcConnection implements RpcContext {
         }
     }
 
-    /**
-     * Marks the connection closed and schedules its close callbacks on the tick thread. Idempotent.
-     */
     public void markClosed() {
         List<Runnable> callbacks;
         synchronized (this) {

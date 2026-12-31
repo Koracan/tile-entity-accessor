@@ -2,7 +2,6 @@ package com.koracan.tea.ae;
 
 import com.koracan.tea.model.Pos;
 
-/** Pure node reference returned by {@code ae.network.resolve}. */
 public final class AeResolvedNode {
 
     public final String handle;

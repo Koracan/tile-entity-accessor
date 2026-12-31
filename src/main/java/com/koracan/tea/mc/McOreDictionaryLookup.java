@@ -18,7 +18,6 @@ import com.koracan.tea.ThrottledLog;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.OreDictionaryLookup;
 
-/** Live Forge OreDictionary lookup used for recipe conversion, planning and item queries. */
 public final class McOreDictionaryLookup implements OreDictionaryLookup {
 
     public static final McOreDictionaryLookup INSTANCE = new McOreDictionaryLookup();

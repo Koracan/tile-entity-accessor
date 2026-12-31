@@ -48,7 +48,6 @@ import gregtech.api.recipe.RecipeMap;
 import gregtech.common.tileentities.machines.multi.MTECokeOven;
 import gtPlusPlus.xmod.gregtech.api.metatileentity.implementations.base.MTESteamMultiBlockBase;
 
-/** Builds live {@link ContainerAccess} views from Minecraft/GT tile entities. Tick thread only. */
 final class McAccessBuilder {
 
     private static final ThrottledLog ACCESS_WARN = new ThrottledLog();
@@ -56,10 +55,6 @@ final class McAccessBuilder {
     private static volatile boolean cokeHatchesFieldResolved;
 
     private McAccessBuilder() {}
-
-    // ---------------------------------------------------------------------
-    // Open / classify
-    // ---------------------------------------------------------------------
 
     static ContainerAccess buildOpenAccess(String handle, Pos pos, TileEntity te) {
         if (te == null || handle == null) return null;
@@ -122,10 +117,6 @@ final class McAccessBuilder {
         return name.startsWith("appeng.");
     }
 
-    // ---------------------------------------------------------------------
-    // Plain containers
-    // ---------------------------------------------------------------------
-
     static ContainerAccess buildPlain(String handle, String kind, String name, Pos pos, IInventory inv) {
         return McContainerAccess.plain(handle, kind, name, pos, inv);
     }
@@ -137,10 +128,6 @@ final class McAccessBuilder {
         }
         return McContainerAccess.plain(handle, kind, name, pos, inv, ports);
     }
-
-    // ---------------------------------------------------------------------
-    // GT single block machines
-    // ---------------------------------------------------------------------
 
     static ContainerAccess buildGtMachine(String handle, Pos pos, IGregTechTileEntity base, IMetaTileEntity mte) {
         String name = gtName(mte);
@@ -206,10 +193,6 @@ final class McAccessBuilder {
             fluidPorts,
             circuits);
     }
-
-    // ---------------------------------------------------------------------
-    // GT multiblocks
-    // ---------------------------------------------------------------------
 
     static ContainerAccess buildMultiBlock(String handle, Pos pos, IGregTechTileEntity base, MTEMultiBlockBase mb) {
         String name = gtName(mb);
@@ -543,10 +526,6 @@ final class McAccessBuilder {
         parts.add(part);
     }
 
-    // ---------------------------------------------------------------------
-    // Machine state
-    // ---------------------------------------------------------------------
-
     static MachineState multiBlockState(IGregTechTileEntity base, MTEMultiBlockBase mb) {
         boolean formed = mb.mMachine;
         int progress = mb.mProgresstime;
@@ -639,10 +618,6 @@ final class McAccessBuilder {
         if (capacity > 0) o.addProperty("capacity", capacity);
         fluids.add(o);
     }
-
-    // ---------------------------------------------------------------------
-    // Misc helpers
-    // ---------------------------------------------------------------------
 
     static List<String> recipeMapIds(IMetaTileEntity mte) {
         RecipeMap<?> map = null;

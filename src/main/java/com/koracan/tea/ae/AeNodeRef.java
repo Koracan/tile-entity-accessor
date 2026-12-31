@@ -6,7 +6,6 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
 
-/** Resolved reference to one AE grid node, including its stable handle and location. */
 public final class AeNodeRef {
 
     public final String handle;

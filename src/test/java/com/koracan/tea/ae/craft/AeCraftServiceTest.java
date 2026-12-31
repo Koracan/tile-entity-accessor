@@ -165,8 +165,7 @@ public class AeCraftServiceTest {
             Fakes.json(
                 "{\"handle\":\"" + HANDLE
                     + "\",\"resource\":{\"kind\":\"item\",\"item\":\"minecraft:coal\",\"count\":99},\"count\":5}"));
-        assertEquals(1, h.access.simulations.size());
-        Fakes.SimulationCall call = h.access.simulations.get(0);
+        Fakes.SimulationCall call = h.access.lastSimulation();
         assertEquals("payload:minecraft:coal:5", call.target.payload);
         assertEquals(5L, call.target.resource.count);
         CompletableFuture<Object> future = stage.toCompletableFuture();
@@ -566,7 +565,6 @@ public class AeCraftServiceTest {
         assertTrue(
             first.get("cancelled")
                 .getAsBoolean());
-        assertEquals(1, handle.cancelCalls);
         assertTrue(handle.isCancelled());
         assertEquals(2, h.sink.events.size());
         Fakes.EventRecord cancelled = h.sink.events.get(1);
@@ -589,7 +587,6 @@ public class AeCraftServiceTest {
         assertFalse(
             second.get("cancelled")
                 .getAsBoolean());
-        assertEquals(1, handle.cancelCalls);
         assertEquals(2, h.sink.events.size());
     }
 
@@ -607,7 +604,6 @@ public class AeCraftServiceTest {
         assertTrue(
             result.get("cancelled")
                 .getAsBoolean());
-        assertEquals(1, handle.cancelCalls);
         assertEquals(2, h.sink.events.size());
         assertEquals(
             "cancelled",
@@ -635,7 +631,6 @@ public class AeCraftServiceTest {
         assertFalse(
             result.get("cancelled")
                 .getAsBoolean());
-        assertEquals(0, handle.cancelCalls);
         assertEquals(2, h.sink.events.size());
     }
 

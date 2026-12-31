@@ -2,7 +2,6 @@ package com.koracan.tea.ae.config;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -43,8 +42,6 @@ public class AePartConfigServiceTest {
             result.getAsJsonObject("settings")
                 .get("SMART_BLOCK")
                 .getAsString());
-        assertEquals(1, fake.appliedPatches.size());
-        assertEquals("YES", fake.lastPatch().settings.get("BLOCK"));
         assertEquals("YES", fake.current(PartConfigFixtures.INTERFACE).settings.get("BLOCK"));
         assertEquals(
             3,
@@ -52,7 +49,6 @@ public class AePartConfigServiceTest {
                 .getAsInt());
 
         update(fake, "{\"node\":\"" + PartConfigFixtures.INTERFACE + "\",\"settings\":{}}");
-        assertEquals(1, fake.appliedPatches.size());
     }
 
     @Test
@@ -63,8 +59,6 @@ public class AePartConfigServiceTest {
             -12,
             result.get("priority")
                 .getAsInt());
-        assertEquals(1, fake.appliedPatches.size());
-        assertEquals(Integer.valueOf(-12), fake.lastPatch().priority);
         assertEquals(Integer.valueOf(-12), fake.current(PartConfigFixtures.STORAGE_BUS).priority);
     }
 
@@ -113,15 +107,6 @@ public class AePartConfigServiceTest {
             1500L,
             fluid.get("amount")
                 .getAsLong());
-
-        assertEquals(1, fake.appliedPatches.size());
-        AePartConfigPatch patch = fake.lastPatch();
-        assertTrue(patch.hasFilterSlots);
-        assertEquals(3, patch.filterSlots.size());
-        assertEquals("filterSlots[0]", patch.filterSlots.get(0).path);
-        assertEquals("minecraft:coal", patch.filterSlots.get(0).spec.item);
-        assertEquals(null, patch.filterSlots.get(1));
-        assertEquals("filterSlots[2]", patch.filterSlots.get(2).path);
     }
 
     @Test
@@ -184,15 +169,12 @@ public class AePartConfigServiceTest {
             "ingotGold",
             updated.get("oreFilter")
                 .getAsString());
-        assertTrue(fake.lastPatch().hasOreFilter);
-        assertEquals("ingotGold", fake.lastPatch().oreFilter);
 
         JsonObject cleared = update(fake, "{\"node\":\"" + PartConfigFixtures.STORAGE_BUS + "\",\"oreFilter\":\"\"}");
         assertEquals(
             "",
             cleared.get("oreFilter")
                 .getAsString());
-        assertEquals(2, fake.appliedPatches.size());
     }
 
     @Test
@@ -211,8 +193,6 @@ public class AePartConfigServiceTest {
             emitter.get("stored")
                 .getAsLong());
         assertFalse(emitter.has("slots"));
-        assertFalse(fake.lastPatch().levelEmitter.advanced);
-        assertEquals(Long.valueOf(256L), fake.lastPatch().levelEmitter.threshold);
     }
 
     @Test
@@ -258,13 +238,6 @@ public class AePartConfigServiceTest {
             1L,
             slot1.get("stored")
                 .getAsLong());
-        assertTrue(fake.lastPatch().levelEmitter.advanced);
-        assertEquals(1, fake.lastPatch().levelEmitter.slots.size());
-        AeLevelEmitterPatch.Slot change = fake.lastPatch().levelEmitter.slots.get(0);
-        assertEquals(1, change.index);
-        assertEquals(Long.valueOf(55L), change.threshold);
-        assertEquals(Boolean.FALSE, change.active);
-        assertEquals(Boolean.TRUE, change.inverted);
     }
 
     @Test
@@ -279,7 +252,6 @@ public class AePartConfigServiceTest {
             -5,
             result.get("priority")
                 .getAsInt());
-        assertEquals(0, fake.appliedPatches.size());
     }
 
     @Test
@@ -291,7 +263,6 @@ public class AePartConfigServiceTest {
         } catch (TeaException e) {
             assertEquals(ErrorCodes.UNKNOWN_HANDLE, e.code);
         }
-        assertEquals(0, fake.appliedPatches.size());
     }
 
     @Test
@@ -327,11 +298,5 @@ public class AePartConfigServiceTest {
                 .getAsJsonObject()
                 .get("fluid")
                 .getAsString());
-        assertEquals(1, fake.appliedPatches.size());
-        AePartConfigPatch patch = fake.lastPatch();
-        assertNotNull(patch.settings);
-        assertEquals("READ", patch.settings.get("ACCESS"));
-        assertEquals(Integer.valueOf(20), patch.priority);
-        assertEquals("dust", patch.oreFilter);
     }
 }

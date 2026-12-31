@@ -27,7 +27,6 @@ import appeng.api.util.IReadOnlyCollection;
 import appeng.util.item.AEFluidStackType;
 import appeng.util.item.AEItemStackType;
 
-/** AE2 adapter for the pure {@link AeNetworkService}, backed by the cached {@link AeNetworkIndex}. */
 public final class Ae2NetworkReadAccess implements AeNetworkReadAccess {
 
     private final AeNetworkIndex index;

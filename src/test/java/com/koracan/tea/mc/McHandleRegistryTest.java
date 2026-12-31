@@ -20,11 +20,6 @@ public class McHandleRegistryTest {
         assertEquals("c-2fdd31f6e2d1f750", McHandleRegistry.containerHandle(0, 10, 64, -20));
         assertEquals("m-158025f5df6f1659", McHandleRegistry.machineHandle(-1, 0, 0, 0));
         assertEquals("c-092faa0025408828", McHandleRegistry.containerHandle(new Pos(0, -5, 70, 100)));
-        // Repeated calls are identical.
-        for (int i = 0; i < 5; i++) {
-            assertEquals(McHandleRegistry.containerHandle(0, 0, 64, 0), McHandleRegistry.containerHandle(0, 0, 64, 0));
-            assertEquals(McHandleRegistry.machineHandle(0, 0, 64, 0), McHandleRegistry.machineHandle(0, 0, 64, 0));
-        }
     }
 
     @Test

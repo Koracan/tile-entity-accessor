@@ -14,7 +14,6 @@ final class FakePartConfigAccess implements AePartConfigAccess {
 
     private final Map<String, List<String>> networkNodes = new LinkedHashMap<String, List<String>>();
     private final Map<String, AePartSnapshot> snapshots = new LinkedHashMap<String, AePartSnapshot>();
-    final List<AePartConfigPatch> appliedPatches = new ArrayList<AePartConfigPatch>();
 
     void addPart(String networkHandle, AePartSnapshot snapshot) {
         List<String> nodes = networkNodes.get(networkHandle);
@@ -24,10 +23,6 @@ final class FakePartConfigAccess implements AePartConfigAccess {
         }
         nodes.add(snapshot.identity.handle);
         snapshots.put(snapshot.identity.handle, snapshot);
-    }
-
-    AePartConfigPatch lastPatch() {
-        return appliedPatches.isEmpty() ? null : appliedPatches.get(appliedPatches.size() - 1);
     }
 
     AePartSnapshot current(String nodeHandle) {
@@ -60,7 +55,6 @@ final class FakePartConfigAccess implements AePartConfigAccess {
     @Override
     public void applyPatch(AePartConfigPatch patch) {
         AePartSnapshot current = readPart(patch.node);
-        appliedPatches.add(patch);
         snapshots.put(patch.node, apply(current, patch));
     }
 

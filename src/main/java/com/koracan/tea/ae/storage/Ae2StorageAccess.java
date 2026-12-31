@@ -34,11 +34,6 @@ import appeng.util.item.AEFluidStackType;
 import appeng.util.item.AEItemStack;
 import appeng.util.item.AEItemStackType;
 
-/**
- * AE2 adapter for {@link AeStorageAccess}: reads and mutates the item/fluid storage monitors of a network through
- * AE's own {@link IMEInventory} SIMULATE/MODULATE API with the unrestricted system action source. Never touches cell
- * NBT directly.
- */
 public final class Ae2StorageAccess implements AeStorageAccess {
 
     private final AeNetworkIndex index;

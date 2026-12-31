@@ -2,7 +2,6 @@ package com.koracan.tea.ae.config;
 
 import com.koracan.tea.model.Pos;
 
-/** Stable identity of one AE grid node exposed by the part configuration methods. */
 public final class AePartIdentity {
 
     public final String handle;

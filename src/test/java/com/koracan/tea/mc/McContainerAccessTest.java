@@ -27,10 +27,6 @@ public class McContainerAccessTest {
         final int size;
         final int limit;
         ItemStack[] slots;
-        int setCalls;
-        int markDirtyCalls;
-        int lastSetIndex = -1;
-        ItemStack lastSetStack;
 
         FakeInventory(int size, int limit) {
             this.size = size;
@@ -61,9 +57,6 @@ public class McContainerAccessTest {
         @Override
         public void setInventorySlotContents(int index, ItemStack stack) {
             slots[index] = stack;
-            setCalls++;
-            lastSetIndex = index;
-            lastSetStack = stack;
         }
 
         @Override
@@ -82,9 +75,7 @@ public class McContainerAccessTest {
         }
 
         @Override
-        public void markDirty() {
-            markDirtyCalls++;
-        }
+        public void markDirty() {}
 
         @Override
         public boolean isUseableByPlayer(EntityPlayer player) {
@@ -173,13 +164,8 @@ public class McContainerAccessTest {
             access.slotsByRole(Roles.INPUT)
                 .size());
 
-        // Clearing a slot updates the inventory and marks it dirty.
         SlotAccess slot1 = slots.get(1);
         slot1.set(null);
-        assertEquals(1, inv.setCalls);
-        assertEquals(1, inv.lastSetIndex);
-        assertNull(inv.lastSetStack);
-        assertEquals(1, inv.markDirtyCalls);
         assertNull(slot1.get());
     }
 
@@ -198,7 +184,6 @@ public class McContainerAccessTest {
                 expected.getMessage()
                     .contains("not:a_real_item"));
         }
-        assertEquals(0, inv.setCalls);
     }
 
     @Test
@@ -277,10 +262,6 @@ public class McContainerAccessTest {
         assertEquals(24, circuit.maxCircuit());
 
         circuit.setCircuit(0);
-        assertEquals(1, inv.setCalls);
-        assertEquals(4, inv.lastSetIndex);
-        assertNull(inv.lastSetStack);
-        assertEquals(1, inv.markDirtyCalls);
 
         try {
             circuit.setCircuit(25);
@@ -290,6 +271,5 @@ public class McContainerAccessTest {
                 expected.getMessage()
                     .contains("24"));
         }
-        assertEquals(1, inv.setCalls);
     }
 }

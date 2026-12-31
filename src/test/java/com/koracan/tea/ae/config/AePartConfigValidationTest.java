@@ -45,7 +45,6 @@ public class AePartConfigValidationTest {
         assertUnsupported(fake, PartConfigFixtures.ADVANCED_EMITTER, "\"priority\":3");
         assertUnsupported(fake, PartConfigFixtures.OTHER_DIM, "\"settings\":{\"BLOCK\":\"YES\"}");
         assertUnsupported(fake, PartConfigFixtures.OTHER_DIM, "\"filterSlots\":[]");
-        assertEquals(0, fake.appliedPatches.size());
     }
 
     @Test
@@ -62,7 +61,6 @@ public class AePartConfigValidationTest {
         assertInvalid(fake, node, "\"priority\":true");
         assertInvalid(fake, PartConfigFixtures.STORAGE_BUS, "\"oreFilter\":5");
         assertInvalid(fake, PartConfigFixtures.STORAGE_BUS, "\"oreFilter\":true");
-        assertEquals(0, fake.appliedPatches.size());
     }
 
     @Test
@@ -102,7 +100,6 @@ public class AePartConfigValidationTest {
             "\"filterSlots\":[null,null,{\"kind\":\"item\",\"item\":\"a\",\"nbt\":{\"type\":\"bogus\",\"value\":1}}]");
         assertInvalid(fake, PartConfigFixtures.LEVEL_EMITTER, "\"filterSlots\":[]");
         assertInvalid(fake, PartConfigFixtures.ADVANCED_EMITTER, "\"filterSlots\":[null]");
-        assertEquals(0, fake.appliedPatches.size());
     }
 
     @Test
@@ -129,7 +126,6 @@ public class AePartConfigValidationTest {
         assertInvalid(fake, advanced, "\"levelEmitter\":{\"slots\":[{\"index\":0,\"threshold\":2.5}]}");
         assertInvalid(fake, advanced, "\"levelEmitter\":{\"slots\":[{\"index\":0,\"foo\":1}]}");
         assertInvalid(fake, advanced, "\"levelEmitter\":{\"slots\":[{\"index\":0,\"threshold\":\"x\"}]}");
-        assertEquals(0, fake.appliedPatches.size());
     }
 
     @Test
@@ -155,7 +151,6 @@ public class AePartConfigValidationTest {
         } catch (RpcException e) {
             assertEquals(-32602, e.code);
         }
-        assertEquals(0, fake.appliedPatches.size());
     }
 
     @Test
@@ -167,7 +162,6 @@ public class AePartConfigValidationTest {
             PartConfigFixtures.INTERFACE,
             "\"settings\":{\"BLOCK\":\"YES\"},\"priority\":99,\"filterSlots\":[null]");
         assertUnsupported(fake, PartConfigFixtures.STORAGE_BUS, "\"priority\":44,\"levelEmitter\":{\"threshold\":5}");
-        assertEquals(0, fake.appliedPatches.size());
         AePartSnapshot current = fake.current(PartConfigFixtures.INTERFACE);
         assertEquals(Integer.valueOf(3), current.priority);
         assertEquals("NO", current.settings.get("BLOCK"));

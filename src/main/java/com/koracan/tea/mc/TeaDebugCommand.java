@@ -43,23 +43,6 @@ import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.common.tileentities.machines.multi.MTECokeOven;
 import gregtech.common.tileentities.storage.MTEDigitalTankBase;
 
-/**
- * Debug/test world setup command registered under name {@code tea}. Only active when
- * {@link TeaSettings#enableTestCommands} is true.
- *
- * <pre>
- * /tea debug cokeoven &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;facing&gt;
- * /tea debug chest &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;item[@meta]&gt; &lt;count&gt;
- * /tea debug fill &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;item[@meta]&gt; &lt;count&gt;
- * /tea debug tank &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;fluid&gt; &lt;amount&gt;
- * /tea debug dump &lt;x&gt; &lt;y&gt; &lt;z&gt;
- * /tea debug clear &lt;x&gt; &lt;y&gt; &lt;z&gt;
- * /tea debug finish &lt;x&gt; &lt;y&gt; &lt;z&gt;
- * /tea debug chat &lt;playerName&gt; &lt;text...&gt;
- * </pre>
- * 
- * Item arguments accept an optional {@code @meta} suffix (for example {@code minecraft:wool@14}).
- */
 public class TeaDebugCommand extends CommandBase {
 
     private final TeaSettings settings;
@@ -96,7 +79,7 @@ public class TeaDebugCommand extends CommandBase {
 
     @Override
     public boolean canCommandSenderUseCommand(ICommandSender sender) {
-        // Personal-server test helper: gate solely on the config flag; when disabled the command is inactive.
+
         return settings.enableTestCommands;
     }
 
@@ -170,10 +153,6 @@ public class TeaDebugCommand extends CommandBase {
             }
         }
     }
-
-    // ---------------------------------------------------------------------
-    // debug cokeoven
-    // ---------------------------------------------------------------------
 
     private void commandCokeOven(ICommandSender sender, String[] args) {
         if (args.length != 6) {
@@ -259,7 +238,6 @@ public class TeaDebugCommand extends CommandBase {
         sendInfo(sender, msg);
     }
 
-    /** Shared helper for debug/test commands that place a top-level GregTech meta tile entity programmatically. */
     public static IGregTechTileEntity placeMetaTile(World world, int x, int y, int z, ItemStack stack,
         ForgeDirection facing, String what) {
         if (stack == null || stack.getItem() == null) {
@@ -273,8 +251,8 @@ public class TeaDebugCommand extends CommandBase {
         }
         IMetaTileEntity proto = GregTechAPI.METATILEENTITIES[metaId];
         int blockMeta = proto.getTileEntityBaseType();
-        // Replace any existing block/tile entity so repeated setup runs are idempotent (world.setBlock returns false
-        // when the block and meta are already identical).
+        // Replace any existing block/tile entity so repeated setup runs are idempotent (world.setBlock returns
+        // false when the block and meta are already identical).
         if (!world.isAirBlock(x, y, z)) {
             clearBlock(world, x, y, z);
         }
@@ -328,10 +306,6 @@ public class TeaDebugCommand extends CommandBase {
                 throw new IllegalArgumentException("Unsupported facing: " + facing);
         }
     }
-
-    // ---------------------------------------------------------------------
-    // debug chest / fill
-    // ---------------------------------------------------------------------
 
     private void commandChest(ICommandSender sender, String[] args) {
         if (args.length != 7) {
@@ -460,14 +434,6 @@ public class TeaDebugCommand extends CommandBase {
         sendInfo(sender, msg);
     }
 
-    // ---------------------------------------------------------------------
-    // debug tank
-    // ---------------------------------------------------------------------
-
-    /**
-     * Places a GregTech Super Tank (LV, 4,000,000 mB) at x/y/z and fills it with the requested Forge fluid amount.
-     * Example: {@code /tea debug tank 100 64 100 water 1000}.
-     */
     private void commandTank(ICommandSender sender, String[] args) {
         if (args.length != 7) {
             throw new IllegalArgumentException("Usage: /tea debug tank <x> <y> <z> <fluid> <amount>");
@@ -589,7 +555,6 @@ public class TeaDebugCommand extends CommandBase {
         return new ItemStack((Item) obj, count, spec.meta);
     }
 
-    /** Parses {@code registryName} or {@code registryName@meta} into its two parts (pure helper for tests). */
     static ItemSpec parseItemSpec(String itemSpec) {
         if (itemSpec == null) {
             throw new IllegalArgumentException("Item name must not be null (use <item[@meta]>)");
@@ -666,10 +631,6 @@ public class TeaDebugCommand extends CommandBase {
         if (remaining != count) inv.markDirty();
         return count - remaining;
     }
-
-    // ---------------------------------------------------------------------
-    // debug dump
-    // ---------------------------------------------------------------------
 
     private void commandDump(ICommandSender sender, String[] args) {
         if (args.length != 5) {
@@ -811,10 +772,6 @@ public class TeaDebugCommand extends CommandBase {
         sendInfo(sender, msg);
     }
 
-    // ---------------------------------------------------------------------
-    // Helpers
-    // ---------------------------------------------------------------------
-
     private void commandChat(ICommandSender sender, String[] args) {
         if (args.length < 4) {
             throw new IllegalArgumentException("Usage: /tea debug chat <playerName> <text...>");
@@ -871,7 +828,6 @@ public class TeaDebugCommand extends CommandBase {
         }
     }
 
-    /** Test helper: moves a running GT multiblock to its last progress tick so it completes on the next tick. */
     private void commandFinish(ICommandSender sender, String[] args) {
         if (args.length != 5) {
             throw new IllegalArgumentException("Usage: /tea debug finish <x> <y> <z>");

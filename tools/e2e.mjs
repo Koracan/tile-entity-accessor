@@ -152,7 +152,7 @@ async function main() {
     log('chat bridge debug chat/next/ack/send OK');
 
     // =====================================================================
-    // Existing v1 flows: coke oven, transfers, recipe-pool crafting
+    // Coke oven, transfers, recipe-pool crafting
     // =====================================================================
     await call('recipe.pool.clear', {});
     for (const p of [CHEST_A, CHEST_B]) await cmd('/tea debug clear ' + p.join(' '));
@@ -244,10 +244,10 @@ async function main() {
     await call('recipe.pool.clear', {});
     const emptyPlan = await call('craft.plan', { item: 'minecraft:stick', count: 4 }).catch((e) => ({ error: e.message }));
     check(emptyPlan && emptyPlan.error, 'craft.plan should fail with an empty favorite pool');
-    log('v1 oven + recipe-pool crafting OK');
+    log('oven + recipe-pool crafting OK');
 
     // =====================================================================
-    // AE v2: setup, topology, storage (items + fluids), patterns, crafting, config
+    // AE: setup, topology, storage (items + fluids), patterns, crafting, config
     // =====================================================================
     await cmd('/teadebug setup ' + AE_POS.join(' '));
     for (const p of [EXT_COAL, EXT_LOG, EXT_BULK, TANK1, TANK2, TANK3]) await cmd('/tea debug clear ' + p.join(' '));
