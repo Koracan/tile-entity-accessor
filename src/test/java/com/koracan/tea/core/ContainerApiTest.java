@@ -114,9 +114,21 @@ public class ContainerApiTest {
 
         Object inspect = registry.methods.get("inspect")
             .invoke(TestData.json("{\"handle\":\"c-src\"}"), ctx);
+        JsonObject inspectJson = (JsonObject) inspect;
         assertEquals(
             "c-src",
-            ((JsonObject) inspect).get("handle")
+            inspectJson.get("handle")
+                .getAsString());
+        assertEquals(
+            2,
+            inspectJson.get("slotCount")
+                .getAsInt());
+        assertEquals(
+            "minecraft:coal*10",
+            inspectJson.getAsJsonArray("slots")
+                .get(0)
+                .getAsJsonObject()
+                .get("item")
                 .getAsString());
 
         Object transfer = registry.methods.get("transfer")

@@ -437,60 +437,32 @@ public class FluidTransferTest {
         JsonObject p0 = fluidPorts.get(0)
             .getAsJsonObject();
         assertEquals(
-            "c-tank",
-            p0.get("owner")
-                .getAsString());
+            "{\"i\":0,\"r\":\"storage\",\"l\":\"tank\",\"cap\":8000,\"fluid\":\"~water*4000\"}",
+            p0.toString());
         assertEquals(
-            0,
-            p0.get("index")
-                .getAsInt());
-        assertEquals(
-            "storage",
-            p0.get("role")
-                .getAsString());
-        assertEquals(
-            "tank",
-            p0.get("label")
-                .getAsString());
-        assertEquals(
-            8000,
-            p0.get("capacity")
-                .getAsInt());
-        assertTrue(
-            p0.get("canInsert")
-                .getAsBoolean());
-        assertTrue(
-            p0.get("canExtract")
-                .getAsBoolean());
-        JsonObject f0 = p0.getAsJsonObject("fluid");
-        assertEquals(
-            "water",
-            f0.get("fluid")
-                .getAsString());
-        assertEquals(
-            4000,
-            f0.get("amount")
-                .getAsInt());
-        assertEquals(
-            "Water",
-            f0.get("display")
-                .getAsString());
+            "{\"~water\":\"Water\"}",
+            inspect.getAsJsonObject("names")
+                .toString());
         JsonObject p1 = fluidPorts.get(1)
             .getAsJsonObject();
-        assertFalse(p1.has("fluid"));
-        assertFalse(
-            p1.get("canInsert")
-                .getAsBoolean());
-        assertEquals(
-            1,
-            p1.get("index")
-                .getAsInt());
+        assertEquals("{\"i\":1,\"r\":\"output\",\"l\":\"out\",\"cap\":1000,\"io\":\"r\"}", p1.toString());
 
         JsonObject chestInspect = service.inspect(TestData.json("{\"handle\":\"c-chest\"}"));
         assertEquals(
             0,
             chestInspect.getAsJsonArray("fluidPorts")
                 .size());
+        assertEquals(
+            1,
+            chestInspect.get("slotCount")
+                .getAsInt());
+        assertEquals(
+            "minecraft:coal",
+            chestInspect.getAsJsonArray("slots")
+                .get(0)
+                .getAsJsonObject()
+                .get("item")
+                .getAsString());
 
         JsonObject fluidSearch = service.search(TestData.json("{\"kind\":\"fluid\"}"));
         JsonArray results = fluidSearch.getAsJsonArray("results");
@@ -576,11 +548,9 @@ public class FluidTransferTest {
         JsonArray fluidPorts = inspect.getAsJsonArray("fluidPorts");
         assertEquals(1, fluidPorts.size());
         assertEquals(
-            1,
+            "{\"i\":1,\"r\":\"storage\",\"l\":\"ok\",\"cap\":100,\"fluid\":\"~water*1\"}",
             fluidPorts.get(0)
-                .getAsJsonObject()
-                .get("index")
-                .getAsInt());
+                .toString());
     }
 
 }
