@@ -8,6 +8,7 @@ import net.minecraft.nbt.NBTTagCompound;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.TeaMod;
+import com.koracan.tea.mc.NbtJson;
 import com.koracan.tea.model.ItemStackData;
 
 public final class McItemCodec {
@@ -67,8 +68,8 @@ public final class McItemCodec {
         try {
             tag = stack.getTagCompound();
             if (tag != null && !tag.hasNoTags()) {
-                nbt = CraftNbtCodec.toJson(tag);
-                digest = CraftNbtCodec.digest(nbt);
+                nbt = NbtJson.toJson(tag);
+                digest = NbtJson.digest(nbt);
             }
         } catch (Throwable e) {
             TeaMod.LOG.debug("item codec: failed to encode item NBT", e);
@@ -120,7 +121,7 @@ public final class McItemCodec {
             int meta = data.meta < 0 ? 0 : data.meta;
             ItemStack stack = new ItemStack((Item) obj, data.count, meta);
             if (data.nbt != null) {
-                NBTTagCompound tag = CraftNbtCodec.fromJson(data.nbt);
+                NBTTagCompound tag = NbtJson.toNbt(data.nbt);
                 if (tag != null) stack.setTagCompound(tag);
             }
             return stack;
