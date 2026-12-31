@@ -24,6 +24,10 @@ import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.Roles;
 
 import cpw.mods.fml.common.registry.RegistryDelegate;
+import gregtech.api.interfaces.ITexture;
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 
 public class McFluidPortsTest {
 
@@ -154,6 +158,71 @@ public class McFluidPortsTest {
             }
             return out;
         }
+    }
+
+    private static final class TestBasicMachine extends MTEBasicMachine {
+
+        private static final sun.misc.Unsafe UNSAFE;
+
+        static {
+            try {
+                Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+                unsafeField.setAccessible(true);
+                UNSAFE = (sun.misc.Unsafe) unsafeField.get(null);
+            } catch (ReflectiveOperationException ex) {
+                throw new RuntimeException(ex);
+            }
+        }
+
+        TestBasicMachine() {
+            super("test", 1, 1, null, null, 0, 0);
+        }
+
+        static TestBasicMachine allocate() {
+            try {
+                return (TestBasicMachine) UNSAFE.allocateInstance(TestBasicMachine.class);
+            } catch (InstantiationException ex) {
+                throw new RuntimeException(ex);
+            }
+        }
+
+        @Override
+        public ITexture[][][] getTextureSet(ITexture[] aTextures) {
+            return new ITexture[0][][];
+        }
+
+        @Override
+        public boolean doesFillContainers() {
+            return false;
+        }
+
+        @Override
+        public boolean doesEmptyContainers() {
+            return false;
+        }
+
+        @Override
+        public boolean canTankBeFilled() {
+            return true;
+        }
+
+        @Override
+        public boolean canTankBeEmptied() {
+            return true;
+        }
+
+        @Override
+        public IMetaTileEntity newMetaEntity(IGregTechTileEntity aTileEntity) {
+            return null;
+        }
+
+        @Override
+        public int getCapacity() {
+            return 1000;
+        }
+
+        @Override
+        public void markDirty() {}
     }
 
     /** Fake IFluidHandler with one or more FakeTanks, optional single direction and failure injection. */
@@ -513,5 +582,32 @@ public class McFluidPortsTest {
         assertNull(McFluidPorts.toStack(new FluidStackData("water", 0, "")));
         assertNull(McFluidPorts.toStack(new FluidStackData("", 10, "")));
         assertEquals(ForgeDirection.UNKNOWN, McFluidPorts.resolveDirection(new FakeHandler()));
+    }
+
+    @Test
+    public void basicMachineInputPortCanBeExtracted() {
+        TestBasicMachine machine = TestBasicMachine.allocate();
+        machine.setFillableStack(FluidStacks.create(WATER, 500));
+        List<FluidPortAccess> ports = new ArrayList<FluidPortAccess>();
+        McMteFluidPorts.appendMtePorts(ports, "c-machine", null, "fluid", machine);
+
+        assertEquals(2, ports.size());
+        FluidPortAccess input = ports.get(0);
+        assertEquals(Roles.INPUT, input.role());
+        assertEquals("fluid input", input.label());
+        assertTrue(input.canInsert());
+        assertTrue(input.canExtract());
+        assertEquals("water", input.get().fluid);
+
+        FluidStackData simulated = input.drain(200, true);
+        assertEquals(200, simulated.amount);
+        assertEquals(500, input.get().amount);
+
+        assertEquals(300, input.drain(300, false).amount);
+        assertEquals(200, input.get().amount);
+
+        assertEquals(200, input.drain(1000, false).amount);
+        assertNull(input.get());
+        assertNull(machine.getFillableStack());
     }
 }

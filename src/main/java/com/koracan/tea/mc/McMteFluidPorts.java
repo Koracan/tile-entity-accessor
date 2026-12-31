@@ -161,7 +161,7 @@ final class McMteFluidPorts {
                     cap,
                     true,
                     canFill,
-                    false));
+                    canEmpty));
         }
         if (cap > 0 || drainable != null) {
             out.add(
@@ -262,7 +262,7 @@ final class McMteFluidPorts {
 
         @Override
         protected boolean extractAllowed() {
-            return !input && canExtract;
+            return canExtract;
         }
 
         @Override
@@ -275,7 +275,24 @@ final class McMteFluidPorts {
 
         @Override
         protected FluidStackData rawDrain(int maxAmount, boolean simulate) {
-            if (input) return null;
+            if (input) {
+                FluidStack current = machine.getFillableStack();
+                if (current == null || current.amount <= 0) return null;
+                int amount = Math.min(maxAmount, current.amount);
+                if (amount <= 0) return null;
+                FluidStackData data = McFluidPorts.toData(current);
+                if (data == null) return null;
+                if (!simulate) {
+                    if (amount >= current.amount) {
+                        machine.setFillableStack(null);
+                    } else {
+                        current.amount -= amount;
+                        machine.setFillableStack(current);
+                    }
+                    machine.markDirty();
+                }
+                return data.withAmount(amount);
+            }
             return McFluidPorts.toData(machine.drain(ForgeDirection.UNKNOWN, maxAmount, !simulate));
         }
     }
