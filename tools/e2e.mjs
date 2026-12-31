@@ -413,8 +413,19 @@ async function main() {
     const oreResolve = await call('items.resolve', { query: 'plankWood', limit: 200 });
     const plankOre = (oreResolve.candidates || []).find((c) => c.match === 'ore' && Array.isArray(c.ores) && c.ores.includes('plankWood'));
     check(plankOre, 'items.resolve ore query failed: ' + JSON.stringify(oreResolve).slice(0, 500));
-    const sticksByOre = await call('recipe.find', { item: 'plankWood', direction: 'uses', limit: 200 });
-    check((sticksByOre.recipes || []).some((r) => recipeParts(r).id === sticksRecipe.id), 'recipe.find uses by ore name did not find stick recipe');
+    const sticksByOre = await call('recipe.find', { item: 'plankWood', direction: 'uses', kind: 'vanilla', limit: 200 });
+    const oreRecipes = (sticksByOre.recipes || []).map(recipeParts);
+    check(oreRecipes.length >= 1, 'recipe.find uses by ore name returned no recipes');
+    check(Number.isInteger(sticksByOre.total) && sticksByOre.total >= oreRecipes.length && sticksByOre.limit === 200,
+      'recipe.find uses by ore name paging mismatch: ' + JSON.stringify({ total: sticksByOre.total, limit: sticksByOre.limit }));
+    const hasPlankWoodOre = (recipe) => recipeKind(recipe.id) === 'vanilla' && recipe.inputs.some((input) =>
+      normalizeIngredient(input).options.some((token) => parseOptionToken(token).ore === 'plankWood'));
+    const oreRecipe = oreRecipes.find(hasPlankWoodOre);
+    check(oreRecipe, 'recipe.find uses by ore name returned no recipe with #plankWood input');
+    const oreRecipeGet = await call('recipe.get', { recipeId: oreRecipe.id });
+    const fetchedOreRecipe = recipeParts(oreRecipeGet && oreRecipeGet.recipe);
+    check(fetchedOreRecipe.id === oreRecipe.id, 'recipe.get id mismatch: ' + JSON.stringify(fetchedOreRecipe.id));
+    check(hasPlankWoodOre(fetchedOreRecipe), 'recipe.get did not preserve #plankWood input for ' + oreRecipe.id);
     log('favorite recipes: ' + planksRecipe.id + ', ' + sticksRecipe.id);
     const add1 = await call('recipe.pool.add', { recipeId: planksRecipe.id });
     const add2 = await call('recipe.pool.add', { recipeId: sticksRecipe.id });
