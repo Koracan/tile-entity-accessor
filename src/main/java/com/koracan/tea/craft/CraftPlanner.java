@@ -67,7 +67,7 @@ public final class CraftPlanner {
                 Collections.<MissingItem>emptyList(),
                 normalizedTarget,
                 count,
-                ref.s.initialStock);
+                Collections.<ItemStackData>emptyList());
         }
         List<MissingItem> merged = mergeMissing(missing);
         if (merged.isEmpty()) merged = singleMissing(rootPattern, count);
@@ -84,13 +84,15 @@ public final class CraftPlanner {
         List<ItemStackData> satisfied, List<MissingItem> missingOut) {
         int need = amount;
 
-        // Existing stock always counts toward the need first.
-        List<ItemStackData> fromStock = ref.s.stock.takeDetailed(pattern, need);
-        int taken = sum(fromStock);
-        if (taken > 0) {
-            satisfied.addAll(fromStock);
-            if (root) ref.s.initialStock.addAll(fromStock);
-            need -= taken;
+        // Non-root requirements use existing stock first; the root requirement is incremental and always crafts the
+        // full requested count without consuming existing stock of the target item.
+        if (!root) {
+            List<ItemStackData> fromStock = ref.s.stock.takeDetailed(pattern, need);
+            int taken = sum(fromStock);
+            if (taken > 0) {
+                satisfied.addAll(fromStock);
+                need -= taken;
+            }
         }
         if (need <= 0) return true;
 
@@ -397,7 +399,6 @@ public final class CraftPlanner {
         StockSnapshot stock;
         final List<CraftStep> steps = new ArrayList<CraftStep>();
         final Set<String> active = new LinkedHashSet<String>();
-        final List<ItemStackData> initialStock = new ArrayList<ItemStackData>();
 
         PlanState(StockSnapshot stock) {
             this.stock = stock;
@@ -407,7 +408,6 @@ public final class CraftPlanner {
             PlanState c = new PlanState(stock.copy());
             c.steps.addAll(steps);
             c.active.addAll(active);
-            c.initialStock.addAll(initialStock);
             return c;
         }
     }

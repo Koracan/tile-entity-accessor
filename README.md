@@ -13,7 +13,7 @@ GTNH 1.7.10 服务端附属模组：在 `127.0.0.1:25580` 提供一个 WebSocket
   - 样板：列出样板供应器与编码样板（`ae.providers.list`、`ae.patterns.list`），用空白样板添加/替换/移除工作台或处理样板（`ae.patterns.add/remove`）；
   - 合成：用 AE 合成 CPU 规划、下单、查看、取消合成任务（`ae.craft.plan/order/list/status/cancel`），产物回到同一 AE 网络；
   - 部件配置：列出/读取/修改 AE 部件或机器的设置、优先级、过滤槽、矿辞过滤和等级发射器阈值（`ae.part.list/get/update`）。
-- **配方浏览与工作台递归合成**：`recipe.find`/`recipe.get` 可按产物（类似 NEI R）或按用途（类似 NEI U）查询工作台与 GT 机器配方；配方可收藏到 `config/tea-pool.json`，但递归合成仍只使用收藏的工作台配方，在虚拟工作台执行；带 GT 工具的配方可用一次性工具制作，并可通过 `tool.redeem` 显式把普通 GT 工具按剩余耐久整把兑换为一次性工具；不支持机器配方自动化。
+- **配方浏览与工作台递归合成**：`recipe.find`/`recipe.get` 可按产物（类似 NEI R）或按用途（类似 NEI U）查询工作台与 GT 机器配方；GT 机器配方显示电压等级需求（`voltageTier`）及 `euPerTick`/`amperage`；配方可收藏到 `config/tea-pool.json`，但递归合成仍只使用收藏的工作台配方，在虚拟工作台执行；带 GT 工具的配方可用一次性工具制作，并可通过 `tool.redeem` 显式把普通 GT 工具按剩余耐久整把兑换为一次性工具；不支持机器配方自动化。
 - **观察**：推送/长轮询 `machine.state`、`job.state` 与 `ae.craft.state` 事件。
 - **玩家聊天桥**：玩家用 `/teabot <消息>` 显式入队（不捕获普通聊天），外部 agent 通过 `chat.next`（长轮询 + 租约）/`chat.ack`/`chat.send` 消费并广播格式化回复到公共聊天；队列与消息仅内存保存。
 - **中文物品名**：加载 NEI 物品面板导出的 `itempanel.csv`（`config/itempanel.csv`，不进仓库）后，`items.resolve` 与各类物品查询/规格支持中文名，物品 JSON 可带 `displayZh`；取法见 [docs/server-setup.md](docs/server-setup.md)。

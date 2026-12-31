@@ -138,9 +138,9 @@ public class CraftPlannerTest {
     }
 
     @Test
-    public void existingStockCountsTowardNeedAndRootStockIsRecorded() {
+    public void rootIsIncrementalWhileIngredientsUseExistingStock() {
         CraftPlanner planner = new CraftPlanner();
-        StockSnapshot stock = StockSnapshot.of(stack(STICKS, 0, 2), stack(PLANKS, 0, 2));
+        StockSnapshot stock = StockSnapshot.of(stack(STICKS, 0, 6), stack(PLANKS, 0, 2));
         CraftPlan plan = planner.plan(stack(STICKS, 0, 1), 4, stock, vanillaChain().catalog);
 
         assertTrue(plan.feasible);
@@ -149,9 +149,8 @@ public class CraftPlannerTest {
         assertEquals(1, plan.steps.get(0).crafts);
         assertEquals(PLANKS, plan.steps.get(0).consumes.get(0).item);
         assertEquals(2, plan.steps.get(0).consumes.get(0).count);
-        assertEquals(1, plan.initialStock.size());
-        assertEquals(STICKS, plan.initialStock.get(0).item);
-        assertEquals(2, plan.initialStock.get(0).count);
+        assertEquals(4, plan.steps.get(0).produces.get(0).count);
+        assertTrue(plan.initialStock.isEmpty());
     }
 
     @Test
@@ -256,20 +255,27 @@ public class CraftPlannerTest {
     }
 
     @Test
-    public void missingAccountsForPartialStock() {
+    public void missingAccountsForPartialIngredientStockButRootIsIncremental() {
         Fakes.TestCatalog catalog = new Fakes.TestCatalog()
             .add(recipe("a", Collections.singletonList(ing(pat("item:x", 0), 1)), stack("item:a", 0, 1)));
         CraftPlan plan = new CraftPlanner()
             .plan(stack("item:a", 0, 1), 5, StockSnapshot.of(stack("item:a", 0, 2), stack("item:x", 0, 3)), catalog);
-        assertTrue(plan.feasible);
-        assertEquals(2, plan.initialStock.get(0).count);
-        assertEquals(3, plan.steps.get(0).crafts);
+        assertFalse(plan.feasible);
+        assertEquals(1, plan.missing.size());
+        assertEquals("item:x", plan.missing.get(0).item.item);
+        assertEquals(2, plan.missing.get(0).count);
+
+        CraftPlan enoughIngredients = new CraftPlanner()
+            .plan(stack("item:a", 0, 1), 5, StockSnapshot.of(stack("item:a", 0, 2), stack("item:x", 0, 5)), catalog);
+        assertTrue(enoughIngredients.feasible);
+        assertEquals(5, enoughIngredients.steps.get(0).crafts);
+        assertTrue(enoughIngredients.initialStock.isEmpty());
 
         CraftPlan infeasible = new CraftPlanner()
             .plan(stack("item:a", 0, 1), 5, StockSnapshot.of(stack("item:a", 0, 2)), new Fakes.TestCatalog());
         assertFalse(infeasible.feasible);
         assertEquals(1, infeasible.missing.size());
-        assertEquals(3, infeasible.missing.get(0).count);
+        assertEquals(5, infeasible.missing.get(0).count);
     }
 
     @Test

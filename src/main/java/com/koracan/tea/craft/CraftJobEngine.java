@@ -661,6 +661,9 @@ public final class CraftJobEngine implements ApiModule {
         o.addProperty("kind", recipe.kind);
         if (recipe.mapId != null) o.addProperty("mapId", recipe.mapId);
         o.addProperty("durationTicks", recipe.durationTicks);
+        if (recipe.voltageTier != null) o.addProperty("voltageTier", recipe.voltageTier);
+        if (recipe.euPerTick > 0) o.addProperty("euPerTick", recipe.euPerTick);
+        if (recipe.amperage > 0) o.addProperty("amperage", recipe.amperage);
         JsonArray inputs = new JsonArray();
         for (Ingredient ingredient : recipe.inputs) {
             JsonObject ing = new JsonObject();

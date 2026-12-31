@@ -20,8 +20,8 @@ public final class CraftPlan {
     public final ItemStackData target;
     public final int count;
     /**
-     * Existing target stock consumed at the root requirement (not produced by a step). Execution withdraws these
-     * items from stock into the job buffer so they can be delivered like crafted outputs.
+     * Legacy field kept for API compatibility. The root requirement is incremental, so existing target stock is never
+     * consumed and this list is always empty.
      */
     public final List<ItemStackData> initialStock;
 

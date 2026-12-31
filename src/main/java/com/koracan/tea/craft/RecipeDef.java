@@ -34,6 +34,12 @@ public final class RecipeDef {
     /** Raw fluid output chances in 1/10000, same order as {@link #fluidOutputs}; 10000 means guaranteed. */
     public final List<Integer> fluidOutputChances;
     public final int durationTicks;
+    /** Minimum GT voltage tier name required by a machine recipe (for example {@code LV}); null when not applicable. */
+    public final String voltageTier;
+    /** GT recipe EU/t consumption (including recipe map amperage); 0 when not applicable. */
+    public final int euPerTick;
+    /** Recipe map amperage; 0 when no EU/t consumption applies. */
+    public final int amperage;
 
     public RecipeDef(String id, String kind, String mapId, List<Ingredient> inputs, List<ItemStackData> outputs,
         int durationTicks) {
@@ -89,7 +95,10 @@ public final class RecipeDef {
             outputChances,
             fluidOutputChances,
             durationTicks,
-            true);
+            true,
+            null,
+            0,
+            0);
     }
 
     /** Internal fast constructor for catalogs that hand over freshly built lists they will not mutate. */
@@ -114,6 +123,28 @@ public final class RecipeDef {
         List<ItemStackData> outputs, List<ItemStackData> byproducts, List<FluidStackData> fluidInputs,
         List<FluidStackData> fluidOutputs, List<Integer> outputChances, List<Integer> fluidOutputChances,
         int durationTicks) {
+        return trusted(
+            id,
+            kind,
+            mapId,
+            inputs,
+            outputs,
+            byproducts,
+            fluidInputs,
+            fluidOutputs,
+            outputChances,
+            fluidOutputChances,
+            durationTicks,
+            null,
+            0,
+            0);
+    }
+
+    /** Internal fast constructor including GT machine recipe power metadata. */
+    public static RecipeDef trusted(String id, String kind, String mapId, List<Ingredient> inputs,
+        List<ItemStackData> outputs, List<ItemStackData> byproducts, List<FluidStackData> fluidInputs,
+        List<FluidStackData> fluidOutputs, List<Integer> outputChances, List<Integer> fluidOutputChances,
+        int durationTicks, String voltageTier, int euPerTick, int amperage) {
         return new RecipeDef(
             id,
             kind,
@@ -126,12 +157,16 @@ public final class RecipeDef {
             outputChances,
             fluidOutputChances,
             durationTicks,
-            false);
+            false,
+            voltageTier,
+            euPerTick,
+            amperage);
     }
 
     private RecipeDef(String id, String kind, String mapId, List<Ingredient> inputs, List<ItemStackData> outputs,
         List<ItemStackData> byproducts, List<FluidStackData> fluidInputs, List<FluidStackData> fluidOutputs,
-        List<Integer> outputChances, List<Integer> fluidOutputChances, int durationTicks, boolean copyLists) {
+        List<Integer> outputChances, List<Integer> fluidOutputChances, int durationTicks, boolean copyLists,
+        String voltageTier, int euPerTick, int amperage) {
         if (id == null || id.isEmpty()) throw new IllegalArgumentException("id must not be empty");
         if (kind == null) throw new IllegalArgumentException("kind must not be null");
         this.id = id;
@@ -145,6 +180,9 @@ public final class RecipeDef {
         this.outputChances = normalizeChances(outputChances, this.outputs.size());
         this.fluidOutputChances = normalizeChances(fluidOutputChances, this.fluidOutputs.size());
         this.durationTicks = Math.max(0, durationTicks);
+        this.voltageTier = voltageTier == null || voltageTier.isEmpty() ? null : voltageTier;
+        this.euPerTick = Math.max(0, euPerTick);
+        this.amperage = Math.max(0, amperage);
     }
 
     private static <T> List<T> copyList(List<T> source, boolean copy, List<T> empty) {

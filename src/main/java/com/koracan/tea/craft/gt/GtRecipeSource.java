@@ -25,8 +25,10 @@ import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.OreDictionaryLookup;
 
+import gregtech.api.enums.GTValues;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.util.GTRecipe;
+import gregtech.api.util.GTUtility;
 
 /**
  * Recipe catalog sourced from live GT5u {@link RecipeMap}s. By default every registered recipe map is indexed lazily on
@@ -111,11 +113,18 @@ public final class GtRecipeSource implements RecipeCatalog {
                 continue;
             }
             if (recipes == null) continue;
+            int amperage;
+            try {
+                amperage = map.getAmperage();
+            } catch (Throwable t) {
+                amperage = 1;
+            }
+            if (amperage < 1) amperage = 1;
             int recipeIndex = 0;
             for (GTRecipe recipe : recipes) {
                 RecipeDef def;
                 try {
-                    def = convert(id, recipeIndex, recipe);
+                    def = convert(id, amperage, recipeIndex, recipe);
                 } catch (Throwable t) {
                     skip("error");
                     def = null;
@@ -128,7 +137,7 @@ public final class GtRecipeSource implements RecipeCatalog {
         }
     }
 
-    private RecipeDef convert(String mapId, int recipeIndex, GTRecipe recipe) {
+    private RecipeDef convert(String mapId, int mapAmperage, int recipeIndex, GTRecipe recipe) {
         if (recipe == null) return null;
         if (!recipe.mEnabled || recipe.mHidden || recipe.mFakeRecipe) {
             skip("hidden_or_fake");
@@ -234,6 +243,13 @@ public final class GtRecipeSource implements RecipeCatalog {
             skip("no_outputs");
             return null;
         }
+        int euPerTick = Math.max(0, recipe.mEUt);
+        String voltageTier = null;
+        int amperage = 0;
+        if (euPerTick > 0) {
+            amperage = mapAmperage;
+            voltageTier = voltageTierName(euPerTick, amperage);
+        }
         return RecipeDef.trusted(
             "gt:" + mapId + ":" + recipeIndex,
             RecipeDef.KIND_MACHINE,
@@ -245,7 +261,23 @@ public final class GtRecipeSource implements RecipeCatalog {
             fluidOutputs,
             outputChances,
             fluidOutputChances,
-            recipe.mDuration);
+            recipe.mDuration,
+            voltageTier,
+            euPerTick,
+            amperage);
+    }
+
+    /**
+     * Minimum machine voltage tier for a GT recipe. GT stores EU/t with recipe map amperage included, so divide by
+     * amperage first. Like GT's NEI display, low-voltage recipes are shown as LV (ULV is not a machine tier).
+     */
+    private static String voltageTierName(int euPerTick, int amperage) {
+        int divisor = amperage > 0 ? amperage : 1;
+        long voltage = euPerTick / divisor;
+        int tier = GTUtility.getTier(voltage);
+        if (tier < 1) tier = 1;
+        if (tier >= GTValues.VN.length) tier = GTValues.VN.length - 1;
+        return GTValues.VN[tier];
     }
 
     private static int normalizeChance(int chance) {

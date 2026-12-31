@@ -281,7 +281,7 @@ public class CraftJobEngineVanillaTest {
     }
 
     @Test
-    public void existingTargetStockIsWithdrawnAndDeliveredWithCraftedOutput() throws Exception {
+    public void rootTargetStockIsLeftUntouchedAndFullCountIsCrafted() throws Exception {
         Harness h = new Harness(vanillaChainCatalog());
         h.source.slot(0)
             .set(stack(STICK, 0, 2));
@@ -293,15 +293,16 @@ public class CraftJobEngineVanillaTest {
             "done",
             done.get("state")
                 .getAsString());
-        assertNull(
+        assertEquals(
+            2,
             h.source.slot(0)
-                .get());
+                .get().count);
         assertNull(
             h.source.slot(1)
                 .get());
-        // 2 sticks from stock + 4 crafted sticks = 6 delivered (2 crafted sticks are leftovers).
+        // Existing target stock is not reused: all 4 requested sticks are crafted.
         assertEquals(
-            6,
+            4,
             h.dest.slot(0)
                 .get().count);
         assertEquals(
@@ -690,24 +691,34 @@ public class CraftJobEngineVanillaTest {
     }
 
     @Test
-    public void stockChangeForInitialTargetStockFailsJob() throws Exception {
+    public void rootTargetStockDoesNotMakeOrderFeasible() throws Exception {
         Harness h = new Harness(vanillaChainCatalog());
         h.source.slot(0)
             .set(stack(STICK, 0, 4));
-        String jobId = h.order("minecraft:stick", 4, "c-dest");
-        h.tick(1); // running
-        h.source.slot(0)
-            .set(null);
-        h.tick(1); // init phase cannot withdraw initial stock
-        JsonObject failed = h.status(jobId);
+        try {
+            h.order("minecraft:stick", 4, "c-dest");
+            fail("expected craft failed");
+        } catch (RpcException e) {
+            assertEquals(ErrorCodes.CRAFT_FAILED, e.code);
+            assertTrue(e.data instanceof JsonObject);
+            JsonArray missing = ((JsonObject) e.data).getAsJsonArray("missing");
+            assertEquals(1, missing.size());
+            JsonObject missingItem = missing.get(0)
+                .getAsJsonObject();
+            assertEquals(
+                LOG,
+                missingItem.getAsJsonObject("item")
+                    .get("item")
+                    .getAsString());
+            assertEquals(
+                1,
+                missingItem.get("count")
+                    .getAsInt());
+        }
         assertEquals(
-            "failed",
-            failed.get("state")
-                .getAsString());
-        assertTrue(
-            failed.get("error")
-                .getAsString()
-                .contains("Stock changed"));
+            4,
+            h.source.slot(0)
+                .get().count);
     }
 
     @Test

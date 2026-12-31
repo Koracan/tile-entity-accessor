@@ -652,7 +652,7 @@ public class CraftJobEngineApiTest {
                 Collections.singletonList(new Ingredient(new ItemPattern("item:x", 0), 1)),
                 Collections.singletonList(stack("item:z", 0, 1)),
                 0),
-            new RecipeDef(
+            RecipeDef.trusted(
                 "gt:press:0",
                 RecipeDef.KIND_MACHINE,
                 "gt.recipe.press",
@@ -660,9 +660,15 @@ public class CraftJobEngineApiTest {
                     new Ingredient(new ItemPattern("item:x", 0), 2),
                     new Ingredient(new ItemPattern("item:mold", 0), 1, false)),
                 Collections.singletonList(stack("item:y", 0, 1)),
+                Collections.<com.koracan.tea.model.ItemStackData>emptyList(),
                 Collections.singletonList(new FluidStackData("water", 100, "Water")),
                 Collections.singletonList(new FluidStackData("steam", 100, "Steam")),
-                20));
+                null,
+                null,
+                20,
+                "LV",
+                30,
+                1));
         Harness h = new Harness(catalog, new RecipePool(catalog, null));
 
         JsonObject usesParams = new JsonObject();
@@ -686,6 +692,10 @@ public class CraftJobEngineApiTest {
                 .getAsJsonObject()
                 .get("id")
                 .getAsString());
+        assertFalse(
+            usedRecipes.get(0)
+                .getAsJsonObject()
+                .has("voltageTier"));
 
         JsonObject machineUsesParams = new JsonObject();
         machineUsesParams.addProperty("item", "item:x");
@@ -746,6 +756,18 @@ public class CraftJobEngineApiTest {
         assertEquals(
             20,
             recipe.get("durationTicks")
+                .getAsInt());
+        assertEquals(
+            "LV",
+            recipe.get("voltageTier")
+                .getAsString());
+        assertEquals(
+            30,
+            recipe.get("euPerTick")
+                .getAsInt());
+        assertEquals(
+            1,
+            recipe.get("amperage")
                 .getAsInt());
         assertEquals(
             "water",

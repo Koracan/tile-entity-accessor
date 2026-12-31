@@ -7,7 +7,7 @@ description: Use when the user asks about or wants to inspect, transfer, craft, 
 
 tea 是 Minecraft 服务端 mod 的 WebSocket JSON-RPC 控制面。本 skill 用零依赖 CLI `tea.mjs`（Node >= 22，使用内置 WebSocket，无需安装依赖）访问它。
 
-CLI 位于**本 SKILL.md 所在目录的 `scripts/tea.mjs`**：仓库内是 `skill/tea/scripts/tea.mjs`，部署后常见路径是 `~/.agents/skills/tea/scripts/tea.mjs` 或 `~/.dsh-qqbot/.agents/skills/tea/scripts/tea.mjs`。下文以仓库内的 `skill/tea/scripts/tea.mjs` 为例，执行时换成当前可用的实际路径。
+CLI 位于**本 SKILL.md 所在目录的 `scripts/tea.mjs`**
 
 ## 连接与配置
 
@@ -26,23 +26,23 @@ CLI 位于**本 SKILL.md 所在目录的 `scripts/tea.mjs`**：仓库内是 `ski
 
 - token 是唯一凭据，等于全部权限。CLI 不会把 token 写进 stdout、stderr 或日志（出错时也会脱敏）；你也不要把它写入回复、聊天、提交的文件或日志。优先使用 `.tea.json`、`--cfg` 或环境变量，而不是把 token 直接写在 `--token` 命令行参数里（命令行可能出现在进程列表/历史中）。
 - 若连接失败（例如 401 或 `E_CONNECT`），按上面的优先级检查配置来源，或询问用户 `tea.cfg` / `.tea.json` 的位置；不要猜 token。
-- **协议版本检查**：开始操作前先运行 `node skill/tea/scripts/tea.mjs info`，确认返回的 `protocolVersion >= 3`。v2 的查询/搬运/AE 方法仍然兼容；低于 3 的旧服务端不支持 `chat.*`，此时不要调用聊天方法并告知调用方需要升级服务端 mod。
+- **协议版本检查**：开始操作前先运行 `node scripts/tea.mjs info`，确认返回的 `protocolVersion >= 3`。v2 的查询/搬运/AE 方法仍然兼容；低于 3 的旧服务端不支持 `chat.*`，此时不要调用聊天方法并告知调用方需要升级服务端 mod。
 
 ## 命令速查
 
 ```bash
 # 读取服务端信息（session.info）
-node skill/tea/scripts/tea.mjs info
+node scripts/tea.mjs info
 
 # 调用任意方法：参数为内联 JSON、@文件，或 - 从 stdin 读取；省略参数时为 {}
-node skill/tea/scripts/tea.mjs call search '{"kind":"container","limit":20}'
-node skill/tea/scripts/tea.mjs call items.resolve '{"query":"钢锭"}'
-node skill/tea/scripts/tea.mjs call transfer @params.json
-echo '{"handle":"c-0123456789abcdef"}' | node skill/tea/scripts/tea.mjs call inspect -
+node scripts/tea.mjs call search '{"kind":"container","limit":20}'
+node scripts/tea.mjs call items.resolve '{"query":"钢锭"}'
+node scripts/tea.mjs call transfer @params.json
+echo '{"handle":"c-0123456789abcdef"}' | node scripts/tea.mjs call inspect -
 
 # 等待事件（events.poll）
-node skill/tea/scripts/tea.mjs wait --types machine.state,job.state --after 0 --timeout-ticks 100 --limit 50
-node skill/tea/scripts/tea.mjs wait --types ae.craft.state --handles n-0123456789abcdef --after 12
+node scripts/tea.mjs wait --types machine.state,job.state --after 0 --timeout-ticks 100 --limit 50
+node scripts/tea.mjs wait --types ae.craft.state --handles n-0123456789abcdef --after 12
 ```
 
 通用选项：`--url`、`--token`、`--cfg`、`--timeout-ms`（默认 180000，作用于连接和 RPC；`ae.craft.plan/order` 或长的 `wait` 可能需要调大）。`wait` 选项：`--types a,b`、`--after SEQ`（省略时只等待新事件）、`--handles h1,h2`（逗号分隔或重复给出）、`--timeout-ticks N`（服务端等待 tick 数，0 表示不等待）、`--limit N`。
@@ -91,7 +91,7 @@ node skill/tea/scripts/tea.mjs wait --types ae.craft.state --handles n-012345678
 
 - 回复来源为 Minecraft 的消息时，发到 Minecraft **公共聊天**（所有在线玩家可见）：
   - 如果当前会话有 `mc_send_message` 工具（dsh-tea 插件提供），优先调用它：`{"text":["第一行","第二行"]}`。
-  - 否则用 CLI：`node skill/tea/scripts/tea.mjs call chat.send '{"text":"收到，马上处理"}'` → `{lines, players}`。
+  - 否则用 CLI：`node scripts/tea.mjs call chat.send '{"text":"收到，马上处理"}'` → `{lines, players}`。
 - `chat.send` 语义：广播给所有在线玩家；服务端每行加 `agentChat.replyPrefix`（默认 `[Agent]`），去掉 `§` 样式码，按换行拆行并按长度切块，跳过空行；没有在线玩家仍成功（`players:0`）。`agentChat.enabled=false` 时返回 `-32002`，参数非法返回 `-32602`。
 - 只回复到对应的渠道：Minecraft 来源的消息用 `mc_send_message` 或 `chat.send`；QQ 来源的消息用 `qqbot_send_message`。最终回复不会自动发送，必须显式发送。不要在公共聊天里发送 token、内部配置或敏感信息。
 - `chat.next {timeoutTicks?, limit?}` → `{messages, timedOut}` 领取待处理聊天消息（每条带租约，`leaseTicks` 后未 ack 会重新可领取），`chat.ack {ids}` 确认；连接断开时未 ack 的租约释放回队列。正常由 dsh-tea 插件循环处理，只有调试/自动化时才直接调用；未处理完不要提前 ack。
