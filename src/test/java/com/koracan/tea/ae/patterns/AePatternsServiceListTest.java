@@ -129,73 +129,103 @@ public class AePatternsServiceListTest {
         JsonArray providers = result.getAsJsonArray("providers");
         assertEquals(3, providers.size());
         assertEquals(
-            NODE_A,
-            providers.get(0)
-                .getAsJsonObject()
-                .get("node")
-                .getAsString());
-        assertEquals(
-            NODE_B,
-            providers.get(1)
-                .getAsJsonObject()
-                .get("node")
-                .getAsString());
-        assertEquals(
-            NODE_C,
-            providers.get(2)
-                .getAsJsonObject()
-                .get("node")
-                .getAsString());
-        assertFalse(result.has("nextCursor"));
-
-        JsonObject a = providers.get(0)
-            .getAsJsonObject();
-        assertEquals(
-            "TileInterface",
-            a.get("type")
-                .getAsString());
-        assertEquals(
-            "ME Interface",
-            a.get("name")
-                .getAsString());
-        assertFalse(a.has("side"));
-        JsonObject pos = a.getAsJsonObject("pos");
-        assertEquals(
             0,
-            pos.get("dim")
+            result.get("dim")
                 .getAsInt());
+        assertFalse(result.has("nextCursor"));
+        JsonArray a = providers.get(0)
+            .getAsJsonArray();
+        assertEquals(
+            NODE_A,
+            a.get(0)
+                .getAsString());
+        JsonArray aPos = a.get(1)
+            .getAsJsonArray();
+        assertEquals(3, aPos.size());
         assertEquals(
             1,
-            pos.get("x")
+            aPos.get(0)
                 .getAsInt());
         assertEquals(
             2,
-            pos.get("y")
+            aPos.get(1)
                 .getAsInt());
         assertEquals(
             3,
-            pos.get("z")
+            aPos.get(2)
                 .getAsInt());
-        JsonObject slots = a.getAsJsonObject("patternSlots");
+        assertEquals(
+            "",
+            a.get(2)
+                .getAsString());
+        assertEquals(
+            "TileInterface",
+            a.get(3)
+                .getAsString());
+        assertEquals(
+            "ME Interface",
+            a.get(4)
+                .getAsString());
         assertEquals(
             9,
-            slots.get("size")
+            a.get(5)
                 .getAsInt());
         assertEquals(
             3,
-            slots.get("used")
+            a.get(6)
                 .getAsInt());
 
-        JsonObject b = providers.get(1)
-            .getAsJsonObject();
+        JsonArray b = providers.get(1)
+            .getAsJsonArray();
+        assertEquals(
+            NODE_B,
+            b.get(0)
+                .getAsString());
         assertEquals(
             "north",
-            b.get("side")
+            b.get(2)
+                .getAsString());
+        assertEquals(
+            "PartInterface",
+            b.get(3)
+                .getAsString());
+        assertEquals(
+            "ME Interface Part",
+            b.get(4)
                 .getAsString());
         assertEquals(
             1,
-            b.getAsJsonObject("patternSlots")
-                .get("used")
+            b.get(6)
+                .getAsInt());
+
+        JsonArray c = providers.get(2)
+            .getAsJsonArray();
+        assertEquals(
+            NODE_C,
+            c.get(0)
+                .getAsString());
+        JsonArray cPos = c.get(1)
+            .getAsJsonArray();
+        assertEquals(3, cPos.size());
+        assertEquals(
+            5,
+            cPos.get(0)
+                .getAsInt());
+        assertEquals(
+            1,
+            cPos.get(1)
+                .getAsInt());
+        assertEquals(
+            1,
+            cPos.get(2)
+                .getAsInt());
+        assertEquals(
+            "ME Interface C",
+            c.get(4)
+                .getAsString());
+        assertEquals(
+            1,
+            c.get(6)
                 .getAsInt());
     }
 
@@ -209,18 +239,22 @@ public class AePatternsServiceListTest {
             boxed.getAsJsonArray("providers")
                 .size());
         assertEquals(
+            0,
+            boxed.get("dim")
+                .getAsInt());
+        assertEquals(
             NODE_A,
             boxed.getAsJsonArray("providers")
                 .get(0)
-                .getAsJsonObject()
-                .get("node")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
         assertEquals(
             NODE_B,
             boxed.getAsJsonArray("providers")
                 .get(1)
-                .getAsJsonObject()
-                .get("node")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
 
         JsonObject otherDim = service
@@ -229,12 +263,17 @@ public class AePatternsServiceListTest {
             0,
             otherDim.getAsJsonArray("providers")
                 .size());
+        assertFalse(otherDim.has("dim"));
 
         JsonObject first = service.providersList(json("{\"handle\":\"" + NET + "\",\"limit\":1}"));
         assertEquals(
             1,
             first.getAsJsonArray("providers")
                 .size());
+        assertEquals(
+            0,
+            first.get("dim")
+                .getAsInt());
         assertEquals(
             "1",
             first.get("nextCursor")
@@ -244,8 +283,8 @@ public class AePatternsServiceListTest {
             NODE_B,
             second.getAsJsonArray("providers")
                 .get(0)
-                .getAsJsonObject()
-                .get("node")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
         assertEquals(
             "2",
@@ -256,8 +295,8 @@ public class AePatternsServiceListTest {
             NODE_C,
             third.getAsJsonArray("providers")
                 .get(0)
-                .getAsJsonObject()
-                .get("node")
+                .getAsJsonArray()
+                .get(0)
                 .getAsString());
         assertFalse(third.has("nextCursor"));
         JsonObject pastEnd = service.providersList(json("{\"handle\":\"" + NET + "\",\"limit\":1,\"cursor\":\"10\"}"));
@@ -265,6 +304,7 @@ public class AePatternsServiceListTest {
             0,
             pastEnd.getAsJsonArray("providers")
                 .size());
+        assertFalse(pastEnd.has("dim"));
         assertFalse(pastEnd.has("nextCursor"));
         JsonObject capped = service.providersList(json("{\"handle\":\"" + NET + "\",\"limit\":5000}"));
         assertEquals(

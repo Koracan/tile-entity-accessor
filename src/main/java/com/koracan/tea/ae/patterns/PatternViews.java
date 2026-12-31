@@ -1,12 +1,13 @@
 package com.koracan.tea.ae.patterns;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.koracan.tea.ae.AeResourceViews;
 import com.koracan.tea.ae.AeStoredResource;
-import com.koracan.tea.ae.AeTopologyNode;
 import com.koracan.tea.ae.AeViews;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.Pos;
@@ -17,28 +18,34 @@ public final class PatternViews {
 
     public static JsonObject providerList(ProviderListResponse response) {
         JsonObject out = new JsonObject();
+        List<PatternProviderSnapshot> providers = new ArrayList<PatternProviderSnapshot>();
+        if (response.providers != null) {
+            for (PatternProviderSnapshot provider : response.providers) {
+                if (provider != null) providers.add(provider);
+            }
+        }
+        List<Pos> positions = new ArrayList<Pos>();
+        for (PatternProviderSnapshot provider : providers) {
+            positions.add(provider.pos == null ? new Pos(0, 0, 0, 0) : provider.pos);
+        }
+        Integer sharedDim = AeViews.sharedDim(positions);
         JsonArray array = new JsonArray();
-        for (PatternProviderSnapshot provider : response.providers) {
-            if (provider != null) array.add(providerJson(provider));
+        for (PatternProviderSnapshot provider : providers) {
+            Pos pos = provider.pos == null ? new Pos(0, 0, 0, 0) : provider.pos;
+            JsonArray tuple = new JsonArray();
+            tuple.add(new JsonPrimitive(provider.node));
+            tuple.add(AeViews.compactPos(pos, sharedDim));
+            tuple.add(new JsonPrimitive(AeViews.sideText(provider.side)));
+            tuple.add(new JsonPrimitive(provider.type));
+            tuple.add(new JsonPrimitive(provider.name));
+            tuple.add(new JsonPrimitive(provider.slotCount));
+            tuple.add(new JsonPrimitive(provider.usedCount()));
+            array.add(tuple);
         }
         out.add("providers", array);
+        if (sharedDim != null) out.addProperty("dim", sharedDim.intValue());
         if (response.nextOffset != null) out.addProperty("nextCursor", String.valueOf(response.nextOffset));
         return out;
-    }
-
-    private static JsonObject providerJson(PatternProviderSnapshot provider) {
-        JsonObject o = new JsonObject();
-        o.addProperty("node", provider.node);
-        o.add("pos", AeViews.pos(provider.pos == null ? new Pos(0, 0, 0, 0) : provider.pos));
-        String sideName = AeTopologyNode.sideName(provider.side);
-        if (sideName != null) o.addProperty("side", sideName);
-        o.addProperty("type", provider.type);
-        o.addProperty("name", provider.name);
-        JsonObject patternSlots = new JsonObject();
-        patternSlots.addProperty("size", provider.slotCount);
-        patternSlots.addProperty("used", provider.usedCount());
-        o.add("patternSlots", patternSlots);
-        return o;
     }
 
     public static JsonObject patternList(PatternListResponse response, ItemLookup lookup) {

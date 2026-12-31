@@ -46,11 +46,35 @@ public class AePartConfigApiTest {
         for (int i = 0; i < parts.size(); i++) {
             handles.add(
                 parts.get(i)
-                    .getAsJsonObject()
-                    .get("node")
+                    .getAsJsonArray()
+                    .get(0)
                     .getAsString());
         }
         return handles;
+    }
+
+    private static List<String> stringList(JsonArray array) {
+        List<String> out = new ArrayList<String>();
+        for (int i = 0; i < array.size(); i++) {
+            out.add(
+                array.get(i)
+                    .getAsString());
+        }
+        return out;
+    }
+
+    private static void assertStringArray(JsonArray actual, String... expected) {
+        assertEquals(Arrays.asList(expected), stringList(actual));
+    }
+
+    private static void assertIntArray(JsonArray actual, int... expected) {
+        assertEquals(expected.length, actual.size());
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(
+                expected[i],
+                actual.get(i)
+                    .getAsInt());
+        }
     }
 
     private static void assertInvalidParams(Runnable action) {
@@ -102,7 +126,7 @@ public class AePartConfigApiTest {
     }
 
     @Test
-    public void listReturnsOnlyCapableNodesInDeterministicOrderWithCapabilities() {
+    public void listReturnsCompactTypesPartsCapabilitiesAndOmitsMixedDim() {
         PartConfigServiceAdapter service = service();
         JsonObject result = service
             .list(PartConfigFixtures.json("{\"handle\":\"" + PartConfigFixtures.NETWORK + "\"}"));
@@ -115,80 +139,212 @@ public class AePartConfigApiTest {
                 PartConfigFixtures.ADVANCED_EMITTER,
                 PartConfigFixtures.OTHER_DIM),
             listedHandles(result));
+        assertFalse(result.has("dim"));
         assertFalse(result.has("nextCursor"));
 
-        JsonObject first = result.getAsJsonArray("parts")
-            .get(0)
-            .getAsJsonObject();
+        JsonArray types = result.getAsJsonArray("types");
+        assertEquals(5, types.size());
+        assertStringArray(
+            types.get(0)
+                .getAsJsonArray(),
+            "PartInterface",
+            "ME Interface");
+        assertStringArray(
+            types.get(1)
+                .getAsJsonArray(),
+            "PartStorageBus",
+            "Storage Bus");
+        assertStringArray(
+            types.get(2)
+                .getAsJsonArray(),
+            "PartLevelEmitter",
+            "Level Emitter");
+        assertStringArray(
+            types.get(3)
+                .getAsJsonArray(),
+            "TileInterface",
+            "ME Interface");
+        assertStringArray(
+            types.get(4)
+                .getAsJsonArray(),
+            "PartAdvancedLevelEmitter",
+            "Advanced Level Emitter");
+
+        JsonArray parts = result.getAsJsonArray("parts");
+        assertEquals(6, parts.size());
+        JsonArray first = parts.get(0)
+            .getAsJsonArray();
+        assertEquals(5, first.size());
         assertEquals(
             PartConfigFixtures.INTERFACE,
-            first.get("node")
+            first.get(0)
                 .getAsString());
-        JsonObject pos = first.getAsJsonObject("pos");
+        assertIntArray(
+            first.get(1)
+                .getAsJsonArray(),
+            0,
+            10,
+            64,
+            20);
         assertEquals(
             0,
-            pos.get("dim")
-                .getAsInt());
-        assertEquals(
-            10,
-            pos.get("x")
-                .getAsInt());
-        assertEquals(
-            64,
-            pos.get("y")
-                .getAsInt());
-        assertEquals(
-            20,
-            pos.get("z")
+            first.get(2)
                 .getAsInt());
         assertEquals(
             "up",
-            first.get("side")
+            first.get(3)
                 .getAsString());
-        assertEquals(
-            "PartInterface",
-            first.get("type")
-                .getAsString());
-        assertEquals(
-            "ME Interface",
-            first.get("name")
-                .getAsString());
-        JsonObject caps = first.getAsJsonObject("capabilities");
-        assertEquals(
-            6,
-            caps.entrySet()
-                .size());
-        assertTrue(
-            caps.get("settings")
-                .getAsBoolean());
-        assertTrue(
-            caps.get("priority")
-                .getAsBoolean());
-        assertTrue(
-            caps.get("filter")
-                .getAsBoolean());
-        assertFalse(
-            caps.get("oreFilter")
-                .getAsBoolean());
-        assertFalse(
-            caps.get("levelEmitter")
-                .getAsBoolean());
-        assertTrue(
-            caps.get("patternProvider")
-                .getAsBoolean());
+        assertStringArray(
+            first.get(4)
+                .getAsJsonArray(),
+            "settings",
+            "priority",
+            "filter",
+            "patternProvider");
 
-        JsonObject levelEmitter = result.getAsJsonArray("parts")
-            .get(2)
-            .getAsJsonObject();
-        assertFalse(levelEmitter.has("side"));
-        assertTrue(
-            levelEmitter.getAsJsonObject("capabilities")
-                .get("levelEmitter")
-                .getAsBoolean());
+        JsonArray storageBus = parts.get(1)
+            .getAsJsonArray();
+        assertEquals(
+            PartConfigFixtures.STORAGE_BUS,
+            storageBus.get(0)
+                .getAsString());
+        assertIntArray(
+            storageBus.get(1)
+                .getAsJsonArray(),
+            0,
+            10,
+            64,
+            21);
+        assertEquals(
+            1,
+            storageBus.get(2)
+                .getAsInt());
+        assertEquals(
+            "north",
+            storageBus.get(3)
+                .getAsString());
+        assertStringArray(
+            storageBus.get(4)
+                .getAsJsonArray(),
+            "settings",
+            "priority",
+            "filter",
+            "oreFilter");
+
+        JsonArray levelEmitter = parts.get(2)
+            .getAsJsonArray();
+        assertEquals(
+            PartConfigFixtures.LEVEL_EMITTER,
+            levelEmitter.get(0)
+                .getAsString());
+        assertIntArray(
+            levelEmitter.get(1)
+                .getAsJsonArray(),
+            0,
+            10,
+            64,
+            22);
+        assertEquals(
+            2,
+            levelEmitter.get(2)
+                .getAsInt());
+        assertEquals(
+            "",
+            levelEmitter.get(3)
+                .getAsString());
+        assertStringArray(
+            levelEmitter.get(4)
+                .getAsJsonArray(),
+            "settings",
+            "filter",
+            "levelEmitter");
+
+        JsonArray tileInterface = parts.get(3)
+            .getAsJsonArray();
+        assertEquals(
+            PartConfigFixtures.TILE_INTERFACE,
+            tileInterface.get(0)
+                .getAsString());
+        assertIntArray(
+            tileInterface.get(1)
+                .getAsJsonArray(),
+            0,
+            10,
+            64,
+            25);
+        assertEquals(
+            3,
+            tileInterface.get(2)
+                .getAsInt());
+        assertEquals(
+            "",
+            tileInterface.get(3)
+                .getAsString());
+        assertStringArray(
+            tileInterface.get(4)
+                .getAsJsonArray(),
+            "settings",
+            "priority",
+            "filter",
+            "patternProvider");
+
+        JsonArray advanced = parts.get(4)
+            .getAsJsonArray();
+        assertEquals(
+            PartConfigFixtures.ADVANCED_EMITTER,
+            advanced.get(0)
+                .getAsString());
+        assertIntArray(
+            advanced.get(1)
+                .getAsJsonArray(),
+            0,
+            10,
+            65,
+            20);
+        assertEquals(
+            4,
+            advanced.get(2)
+                .getAsInt());
+        assertEquals(
+            "down",
+            advanced.get(3)
+                .getAsString());
+        assertStringArray(
+            advanced.get(4)
+                .getAsJsonArray(),
+            "settings",
+            "filter",
+            "levelEmitter");
+
+        JsonArray otherDim = parts.get(5)
+            .getAsJsonArray();
+        assertEquals(
+            PartConfigFixtures.OTHER_DIM,
+            otherDim.get(0)
+                .getAsString());
+        assertIntArray(
+            otherDim.get(1)
+                .getAsJsonArray(),
+            1,
+            10,
+            64,
+            20);
+        assertEquals(
+            1,
+            otherDim.get(2)
+                .getAsInt());
+        assertEquals(
+            "up",
+            otherDim.get(3)
+                .getAsString());
+        assertStringArray(
+            otherDim.get(4)
+                .getAsJsonArray(),
+            "priority");
     }
 
     @Test
-    public void listSupportsBoxScopeAndDecimalCursorPaging() {
+    public void listSupportsBoxScopeDimCompactionAndDecimalCursorPaging() {
         PartConfigServiceAdapter service = service();
         JsonObject boxed = service.list(
             PartConfigFixtures.json(
@@ -198,16 +354,70 @@ public class AePartConfigApiTest {
             Arrays
                 .asList(PartConfigFixtures.INTERFACE, PartConfigFixtures.STORAGE_BUS, PartConfigFixtures.LEVEL_EMITTER),
             listedHandles(boxed));
+        assertEquals(
+            0,
+            boxed.get("dim")
+                .getAsInt());
+        JsonArray boxedParts = boxed.getAsJsonArray("parts");
+        assertIntArray(
+            boxedParts.get(0)
+                .getAsJsonArray()
+                .get(1)
+                .getAsJsonArray(),
+            10,
+            64,
+            20);
+        assertIntArray(
+            boxedParts.get(1)
+                .getAsJsonArray()
+                .get(1)
+                .getAsJsonArray(),
+            10,
+            64,
+            21);
+        assertIntArray(
+            boxedParts.get(2)
+                .getAsJsonArray()
+                .get(1)
+                .getAsJsonArray(),
+            10,
+            64,
+            22);
+        assertEquals(
+            3,
+            boxed.getAsJsonArray("types")
+                .size());
 
         JsonObject otherDim = service.list(
             PartConfigFixtures.json(
                 "{\"handle\":\"" + PartConfigFixtures.NETWORK
                     + "\",\"box\":{\"dim\":1,\"min\":[10,64,20],\"max\":[10,64,20]}}"));
         assertEquals(Arrays.asList(PartConfigFixtures.OTHER_DIM), listedHandles(otherDim));
+        assertEquals(
+            1,
+            otherDim.get("dim")
+                .getAsInt());
+        assertIntArray(
+            otherDim.getAsJsonArray("parts")
+                .get(0)
+                .getAsJsonArray()
+                .get(1)
+                .getAsJsonArray(),
+            10,
+            64,
+            20);
 
         JsonObject page1 = service
             .list(PartConfigFixtures.json("{\"handle\":\"" + PartConfigFixtures.NETWORK + "\",\"limit\":2}"));
         assertEquals(Arrays.asList(PartConfigFixtures.INTERFACE, PartConfigFixtures.STORAGE_BUS), listedHandles(page1));
+        assertEquals(
+            0,
+            page1.get("dim")
+                .getAsInt());
+        assertEquals(
+            2,
+            page1.getAsJsonArray("types")
+                .size());
         assertEquals(
             "2",
             page1.get("nextCursor")
@@ -219,6 +429,10 @@ public class AePartConfigApiTest {
             Arrays.asList(PartConfigFixtures.LEVEL_EMITTER, PartConfigFixtures.TILE_INTERFACE),
             listedHandles(page2));
         assertEquals(
+            0,
+            page2.get("dim")
+                .getAsInt());
+        assertEquals(
             "4",
             page2.get("nextCursor")
                 .getAsString());
@@ -228,6 +442,21 @@ public class AePartConfigApiTest {
         assertEquals(
             Arrays.asList(PartConfigFixtures.ADVANCED_EMITTER, PartConfigFixtures.OTHER_DIM),
             listedHandles(page3));
+        assertFalse(page3.has("dim"));
+        JsonArray page3Types = page3.getAsJsonArray("types");
+        assertEquals(2, page3Types.size());
+        assertStringArray(
+            page3Types.get(0)
+                .getAsJsonArray(),
+            "PartAdvancedLevelEmitter",
+            "Advanced Level Emitter");
+        assertStringArray(
+            page3Types.get(1)
+                .getAsJsonArray(),
+            "PartStorageBus",
+            "Storage Bus");
+        assertIntArray(page3TypesPos(page3, 0), 0, 10, 65, 20);
+        assertIntArray(page3TypesPos(page3, 1), 1, 10, 64, 20);
         assertFalse(page3.has("nextCursor"));
 
         JsonObject limited = service
@@ -242,7 +471,20 @@ public class AePartConfigApiTest {
             0,
             pastEnd.getAsJsonArray("parts")
                 .size());
+        assertEquals(
+            0,
+            pastEnd.getAsJsonArray("types")
+                .size());
+        assertFalse(pastEnd.has("dim"));
         assertFalse(pastEnd.has("nextCursor"));
+    }
+
+    private static JsonArray page3TypesPos(JsonObject page, int index) {
+        return page.getAsJsonArray("parts")
+            .get(index)
+            .getAsJsonArray()
+            .get(1)
+            .getAsJsonArray();
     }
 
     @Test
