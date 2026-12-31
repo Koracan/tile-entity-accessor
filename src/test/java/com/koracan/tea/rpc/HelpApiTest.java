@@ -16,6 +16,7 @@ import java.util.Set;
 import org.junit.Test;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.koracan.tea.model.ErrorCodes;
@@ -29,7 +30,7 @@ public class HelpApiTest {
     }
 
     @Test
-    public void listDescribesCapabilitiesAndErrorTable() {
+    public void listReturnsCompactTuplesByDefault() {
         Harness harness = new Harness();
         JsonObject result = harness.result("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"help.list\"}");
         assertEquals(
@@ -38,67 +39,68 @@ public class HelpApiTest {
                 .getAsInt());
 
         Set<String> methodNames = new HashSet<String>();
-        for (JsonObject method : objects(result, "methods")) {
+        Set<String> methodGroups = new HashSet<String>();
+        for (JsonArray method : tuples(result, "methods")) {
+            assertEquals(3, method.size());
             methodNames.add(
-                method.get("name")
+                method.get(0)
                     .getAsString());
-            assertNotNull(method.get("group"));
+            methodGroups.add(
+                method.get(1)
+                    .getAsString());
             assertFalse(
-                method.get("summary")
+                method.get(2)
                     .getAsString()
                     .isEmpty());
-            assertFalse(
-                method.get("brief")
-                    .getAsString()
-                    .isEmpty());
-            assertEquals(
-                method.get("brief")
-                    .getAsString(),
-                briefOf(
-                    method.get("summary")
-                        .getAsString()));
         }
         assertTrue(methodNames.contains("help.list"));
         assertTrue(methodNames.contains("help.get"));
         assertTrue(methodNames.contains("transfer"));
+        assertTrue(methodGroups.contains("help"));
         assertEquals(contractMethodCount(), methodNames.size());
 
         Set<String> groupIds = new HashSet<String>();
-        for (JsonObject group : objects(result, "groups")) {
+        for (JsonArray group : tuples(result, "groups")) {
+            assertEquals(2, group.size());
             groupIds.add(
-                group.get("id")
+                group.get(0)
                     .getAsString());
+            assertFalse(
+                group.get(1)
+                    .getAsString()
+                    .isEmpty());
         }
         assertTrue(groupIds.contains("help"));
 
         Set<String> typeNames = new HashSet<String>();
-        for (JsonObject type : objects(result, "types")) {
-            typeNames.add(
-                type.get("name")
-                    .getAsString());
-            assertFalse(
-                type.get("description")
-                    .getAsString()
-                    .isEmpty());
+        for (JsonElement type : result.getAsJsonArray("types")) {
+            assertTrue(type.isJsonPrimitive());
+            typeNames.add(type.getAsString());
         }
         assertTrue(typeNames.contains("Select"));
         assertTrue(typeNames.contains("ResourceSpec"));
 
         Set<String> conceptIds = new HashSet<String>();
-        for (JsonObject concept : objects(result, "concepts")) {
+        for (JsonArray concept : tuples(result, "concepts")) {
+            assertEquals(2, concept.size());
             conceptIds.add(
-                concept.get("id")
+                concept.get(0)
                     .getAsString());
+            assertFalse(
+                concept.get(1)
+                    .getAsString()
+                    .isEmpty());
         }
         assertTrue(conceptIds.contains("select-rules"));
 
         boolean sawNotFound = false;
-        for (JsonObject error : objects(result, "errors")) {
-            if (error.get("code")
+        for (JsonArray error : tuples(result, "errors")) {
+            assertEquals(2, error.size());
+            if (error.get(0)
                 .getAsInt() == ErrorCodes.NOT_FOUND) {
                 sawNotFound = true;
                 assertFalse(
-                    error.get("description")
+                    error.get(1)
                         .getAsString()
                         .isEmpty());
             }
@@ -107,7 +109,50 @@ public class HelpApiTest {
     }
 
     @Test
-    public void getMethodReturnsParamsTypesErrorsAndConcepts() {
+    public void listDetailsIncludesTypeAndErrorDescriptions() {
+        Harness harness = new Harness();
+        JsonObject result = harness
+            .result("{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"help.list\",\"params\":{\"details\":true}}");
+        assertEquals(
+            SessionApi.PROTOCOL_VERSION,
+            result.get("protocolVersion")
+                .getAsInt());
+
+        for (JsonArray method : tuples(result, "methods")) {
+            assertEquals(3, method.size());
+        }
+
+        Set<String> typeNames = new HashSet<String>();
+        for (JsonArray type : tuples(result, "types")) {
+            assertEquals(2, type.size());
+            typeNames.add(
+                type.get(0)
+                    .getAsString());
+            assertFalse(
+                type.get(1)
+                    .getAsString()
+                    .isEmpty());
+        }
+        assertTrue(typeNames.contains("Select"));
+        assertTrue(typeNames.contains("ResourceSpec"));
+
+        Set<String> errorNames = new HashSet<String>();
+        for (JsonArray error : tuples(result, "errors")) {
+            assertEquals(3, error.size());
+            errorNames.add(
+                error.get(1)
+                    .getAsString());
+            assertFalse(
+                error.get(2)
+                    .getAsString()
+                    .isEmpty());
+        }
+        assertTrue(errorNames.contains("not_found"));
+        assertTrue(errorNames.contains("invalid_params"));
+    }
+
+    @Test
+    public void getMethodReturnsParamsErrorsAndConcepts() {
         Harness harness = new Harness();
         JsonObject result = harness
             .result("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"help.get\",\"params\":{\"name\":\"transfer\"}}");
@@ -174,6 +219,32 @@ public class HelpApiTest {
         assertTrue(
             result.getAsJsonArray("notes")
                 .size() > 0);
+        assertFalse(result.has("types"));
+
+        Set<String> conceptIds = new HashSet<String>();
+        for (JsonObject concept : objects(result, "concepts")) {
+            conceptIds.add(
+                concept.get("id")
+                    .getAsString());
+        }
+        assertTrue(conceptIds.contains("select-rules"));
+        assertTrue(conceptIds.contains("item-queries"));
+    }
+
+    @Test
+    public void getMethodIncludeTypesExpandsReferencedTypes() {
+        Harness harness = new Harness();
+        JsonObject result = harness.result(
+            "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"help.get\",\"params\":{\"name\":\"transfer\",\"includeTypes\":true}}");
+        assertEquals(
+            "method",
+            result.get("kind")
+                .getAsString());
+        assertEquals(
+            "transfer",
+            result.get("name")
+                .getAsString());
+
         boolean sawSelect = false;
         for (JsonObject type : objects(result, "types")) {
             if ("Select".equals(
@@ -190,26 +261,18 @@ public class HelpApiTest {
         for (JsonObject type : objects(result, "types")) {
             if ("StackView".equals(
                 type.get("name")
-                    .getAsString()))
+                    .getAsString())) {
                 sawStackView = true;
+            }
         }
         assertTrue(sawStackView);
-
-        Set<String> conceptIds = new HashSet<String>();
-        for (JsonObject concept : objects(result, "concepts")) {
-            conceptIds.add(
-                concept.get("id")
-                    .getAsString());
-        }
-        assertTrue(conceptIds.contains("select-rules"));
-        assertTrue(conceptIds.contains("item-queries"));
     }
 
     @Test
     public void getTypeExpandsTransitiveReferencedTypes() {
         Harness harness = new Harness();
-        JsonObject result = harness
-            .result("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"help.get\",\"params\":{\"name\":\"Scope\"}}");
+        JsonObject result = harness.result(
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"help.get\",\"params\":{\"name\":\"Scope\",\"includeTypes\":true}}");
         assertEquals(
             "type",
             result.get("kind")
@@ -242,6 +305,22 @@ public class HelpApiTest {
     }
 
     @Test
+    public void getTypeOmitsTypesByDefault() {
+        Harness harness = new Harness();
+        JsonObject result = harness
+            .result("{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"help.get\",\"params\":{\"name\":\"Scope\"}}");
+        assertEquals(
+            "type",
+            result.get("kind")
+                .getAsString());
+        assertEquals(
+            "Scope",
+            result.get("name")
+                .getAsString());
+        assertFalse(result.has("types"));
+    }
+
+    @Test
     public void getConceptReturnsMarkdown() {
         Harness harness = new Harness();
         JsonObject result = harness
@@ -261,6 +340,7 @@ public class HelpApiTest {
         assertTrue(
             result.getAsJsonArray("markdown")
                 .size() > 0);
+        assertFalse(result.has("types"));
     }
 
     @Test
@@ -280,7 +360,7 @@ public class HelpApiTest {
     }
 
     @Test
-    public void getRequiresNameAndListRejectsUnknownParams() {
+    public void getRequiresNameAndUnknownOrInvalidParamsRejected() {
         Harness harness = new Harness();
         JsonObject missing = harness.request("{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"help.get\",\"params\":{}}")
             .getAsJsonObject("error");
@@ -300,6 +380,34 @@ public class HelpApiTest {
             unknown.get("message")
                 .getAsString()
                 .contains("bogus"));
+
+        JsonObject unknownGet = harness.request(
+            "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"help.get\",\"params\":{\"name\":\"transfer\",\"bogus\":1}}")
+            .getAsJsonObject("error");
+        assertEquals(
+            ErrorCodes.INVALID_PARAMS,
+            unknownGet.get("code")
+                .getAsInt());
+        assertTrue(
+            unknownGet.get("message")
+                .getAsString()
+                .contains("bogus"));
+
+        JsonObject wrongDetails = harness
+            .request("{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"help.list\",\"params\":{\"details\":\"yes\"}}")
+            .getAsJsonObject("error");
+        assertEquals(
+            ErrorCodes.INVALID_PARAMS,
+            wrongDetails.get("code")
+                .getAsInt());
+
+        JsonObject wrongIncludeTypes = harness.request(
+            "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"help.get\",\"params\":{\"name\":\"transfer\",\"includeTypes\":\"yes\"}}")
+            .getAsJsonObject("error");
+        assertEquals(
+            ErrorCodes.INVALID_PARAMS,
+            wrongIncludeTypes.get("code")
+                .getAsInt());
     }
 
     private static int contractMethodCount() {
@@ -308,23 +416,19 @@ public class HelpApiTest {
             .size();
     }
 
-    private static String briefOf(String summary) {
-        int cut = summary.length();
-        for (int i = 0; i < summary.length(); i++) {
-            char c = summary.charAt(i);
-            if (c == '，' || c == '；' || c == '。' || c == '：') {
-                cut = i;
-                break;
-            }
-        }
-        return summary.substring(0, cut)
-            .trim();
-    }
-
     private static List<JsonObject> objects(JsonObject parent, String key) {
         List<JsonObject> out = new ArrayList<JsonObject>();
-        for (com.google.gson.JsonElement element : parent.getAsJsonArray(key)) {
+        for (JsonElement element : parent.getAsJsonArray(key)) {
             out.add(element.getAsJsonObject());
+        }
+        return out;
+    }
+
+    private static List<JsonArray> tuples(JsonObject parent, String key) {
+        List<JsonArray> out = new ArrayList<JsonArray>();
+        for (JsonElement element : parent.getAsJsonArray(key)) {
+            assertTrue(element.isJsonArray());
+            out.add(element.getAsJsonArray());
         }
         return out;
     }
