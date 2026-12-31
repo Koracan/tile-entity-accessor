@@ -24,9 +24,9 @@ import com.google.gson.JsonPrimitive;
 import com.koracan.tea.TeaSettings;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcException;
-import com.koracan.tea.rpc.RpcMethod;
 import com.koracan.tea.rpc.TickQueue;
 
 public class ChatServiceTest {
@@ -748,15 +748,15 @@ public class ChatServiceTest {
 
     private static final class FakeRegistry implements ApiRegistry {
 
-        final Map<String, RpcMethod> methods = new LinkedHashMap<>();
+        final Map<String, RawRpcMethod> methods = new LinkedHashMap<>();
 
         @Override
-        public void register(String method, RpcMethod implementation) {
+        public void register(String method, RawRpcMethod implementation) {
             methods.put(method, implementation);
         }
 
-        RpcMethod get(String method) {
-            RpcMethod m = methods.get(method);
+        RawRpcMethod get(String method) {
+            RawRpcMethod m = methods.get(method);
             if (m == null) throw new AssertionError("method not registered: " + method);
             return m;
         }

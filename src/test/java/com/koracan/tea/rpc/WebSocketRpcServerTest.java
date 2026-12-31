@@ -68,7 +68,7 @@ public class WebSocketRpcServerTest {
             .toPath()
             .resolve("logs")
             .resolve("tea-audit.log");
-        dispatcher = new RpcDispatcher(queue, auditFile, () -> true);
+        dispatcher = new RpcDispatcher(queue, auditFile, () -> true, ProtocolContract.permissive());
         server = new WebSocketRpcServer(settings(0, TOKEN), dispatcher);
         server.start();
         assertTrue(server.isRunning());
@@ -183,7 +183,7 @@ public class WebSocketRpcServerTest {
         String weirdToken = "a+b/c=d";
         WebSocketRpcServer custom = new WebSocketRpcServer(
             settings(0, weirdToken),
-            new RpcDispatcher(new FakeTickQueue(), null, () -> false));
+            new RpcDispatcher(new FakeTickQueue(), null, () -> false, ProtocolContract.permissive()));
         custom.start();
         try {
             String encoded = URLEncoder.encode(weirdToken, "UTF-8");

@@ -5,8 +5,8 @@ import com.koracan.tea.ae.AeNetworkIndex;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
-import com.koracan.tea.rpc.RpcMethod;
 
 /**
  * AE part configuration API module registering {@code ae.part.list}, {@code ae.part.get} and
@@ -31,21 +31,21 @@ public final class AePartConfigApi implements ApiModule {
 
     @Override
     public void register(ApiRegistry registry) {
-        registry.register("ae.part.list", new RpcMethod() {
+        registry.register("ae.part.list", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return service.list(params);
             }
         });
-        registry.register("ae.part.get", new RpcMethod() {
+        registry.register("ae.part.get", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return service.get(params);
             }
         });
-        registry.register("ae.part.update", new RpcMethod() {
+        registry.register("ae.part.update", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {

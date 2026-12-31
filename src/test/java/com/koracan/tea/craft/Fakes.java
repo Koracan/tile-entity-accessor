@@ -22,8 +22,8 @@ import com.koracan.tea.model.SlotAccess;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.model.WorldGateway;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
-import com.koracan.tea.rpc.RpcMethod;
 
 /** Shared fakes for craft package unit tests. */
 final class Fakes {
@@ -271,10 +271,10 @@ final class Fakes {
 
     static final class TestApiRegistry implements ApiRegistry {
 
-        final Map<String, RpcMethod> methods = new LinkedHashMap<String, RpcMethod>();
+        final Map<String, RawRpcMethod> methods = new LinkedHashMap<String, RawRpcMethod>();
 
         @Override
-        public void register(String method, RpcMethod implementation) {
+        public void register(String method, RawRpcMethod implementation) {
             methods.put(method, implementation);
         }
 

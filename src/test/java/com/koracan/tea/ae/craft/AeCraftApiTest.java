@@ -16,8 +16,8 @@ import org.junit.Test;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcException;
-import com.koracan.tea.rpc.RpcMethod;
 
 public class AeCraftApiTest {
 
@@ -28,13 +28,13 @@ public class AeCraftApiTest {
         final long[] tick = { 7L };
         final AeCraftService service = new AeCraftService(access, sink, () -> tick[0], Fakes.PARSER);
         final AeCraftApi api = new AeCraftApi(service);
-        final Map<String, RpcMethod> methods = new LinkedHashMap<String, RpcMethod>();
+        final Map<String, RawRpcMethod> methods = new LinkedHashMap<String, RawRpcMethod>();
 
         Fixture() {
             api.register(new ApiRegistry() {
 
                 @Override
-                public void register(String method, RpcMethod implementation) {
+                public void register(String method, RawRpcMethod implementation) {
                     methods.put(method, implementation);
                 }
             });

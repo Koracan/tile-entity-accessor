@@ -22,7 +22,7 @@ public class SessionApiTest {
 
     @Test
     public void registerProvidesSessionInfoFields() throws Exception {
-        Map<String, RpcMethod> methods = new HashMap<>();
+        Map<String, RawRpcMethod> methods = new HashMap<>();
         ApiRegistry registry = (name, method) -> methods.put(name, method);
         new SessionApi(() -> 12345L, () -> 3, TeaSettings.defaults()).register(registry);
         assertTrue(methods.containsKey("session.info"));
@@ -55,10 +55,10 @@ public class SessionApiTest {
     public void suppliersAreQueriedPerRequest() throws Exception {
         AtomicLong gameTime = new AtomicLong(0L);
         AtomicInteger connections = new AtomicInteger(0);
-        Map<String, RpcMethod> methods = new HashMap<>();
+        Map<String, RawRpcMethod> methods = new HashMap<>();
         ApiRegistry registry = (name, method) -> methods.put(name, method);
         new SessionApi(gameTime::get, connections::get, TeaSettings.defaults()).register(registry);
-        RpcMethod info = methods.get("session.info");
+        RawRpcMethod info = methods.get("session.info");
 
         JsonObject first = (JsonObject) info.invoke(new JsonObject(), null);
         assertEquals(

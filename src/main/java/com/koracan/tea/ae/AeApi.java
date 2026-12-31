@@ -4,8 +4,8 @@ import com.google.gson.JsonObject;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
-import com.koracan.tea.rpc.RpcMethod;
 
 /**
  * AE core API module registering {@code ae.list}, {@code ae.network.get}, {@code ae.network.resolve},
@@ -39,35 +39,35 @@ public final class AeApi implements ApiModule {
 
     @Override
     public void register(ApiRegistry registry) {
-        registry.register("ae.list", new RpcMethod() {
+        registry.register("ae.list", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return networks.listNetworks();
             }
         });
-        registry.register("ae.network.get", new RpcMethod() {
+        registry.register("ae.network.get", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return networks.networkGet(params);
             }
         });
-        registry.register("ae.network.resolve", new RpcMethod() {
+        registry.register("ae.network.resolve", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return networks.networkResolve(params);
             }
         });
-        registry.register("ae.storage.list", new RpcMethod() {
+        registry.register("ae.storage.list", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return storage.list(params);
             }
         });
-        registry.register("ae.storage.get", new RpcMethod() {
+        registry.register("ae.storage.get", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {

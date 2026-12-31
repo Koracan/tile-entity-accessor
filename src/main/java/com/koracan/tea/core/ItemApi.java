@@ -17,9 +17,9 @@ import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcException;
-import com.koracan.tea.rpc.RpcMethod;
 
 public final class ItemApi implements ApiModule {
 
@@ -35,7 +35,7 @@ public final class ItemApi implements ApiModule {
 
     @Override
     public void register(ApiRegistry registry) {
-        registry.register("items.resolve", new RpcMethod() {
+        registry.register("items.resolve", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {

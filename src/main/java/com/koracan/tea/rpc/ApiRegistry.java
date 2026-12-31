@@ -1,7 +1,14 @@
 package com.koracan.tea.rpc;
 
-/** Registry mapping JSON-RPC method names to implementations. */
 public interface ApiRegistry {
 
-    void register(String method, RpcMethod implementation);
+    void register(String method, RawRpcMethod implementation);
+
+    default <Q, R> void register(String method, RpcMethod<Q, R> implementation) {
+        register(method, RpcAdapters.adapt(implementation));
+    }
+
+    default <Q, R> void register(String method, AsyncRpcMethod<Q, R> implementation) {
+        register(method, RpcAdapters.adapt(implementation));
+    }
 }

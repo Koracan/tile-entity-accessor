@@ -9,9 +9,9 @@ import com.koracan.tea.model.TeaException;
 import com.koracan.tea.model.WorldGateway;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcException;
-import com.koracan.tea.rpc.RpcMethod;
 
 /** JSON-RPC module exposing {@code search}, {@code inspect} and {@code transfer}. */
 public final class ContainerApi implements ApiModule {
@@ -29,21 +29,21 @@ public final class ContainerApi implements ApiModule {
 
     @Override
     public void register(ApiRegistry registry) {
-        registry.register("search", new RpcMethod() {
+        registry.register("search", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return search(params);
             }
         });
-        registry.register("inspect", new RpcMethod() {
+        registry.register("inspect", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return inspect(params);
             }
         });
-        registry.register("transfer", new RpcMethod() {
+        registry.register("transfer", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {

@@ -4,17 +4,18 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.RpcException;
 
 /** Strict JSON parameter readers. Every failure is reported as JSON-RPC invalid params (-32602). */
 public final class JsonParams {
 
-    public static final int INVALID_PARAMS = -32602;
+    public static final int INVALID_PARAMS = ErrorCodes.INVALID_PARAMS;
 
     private JsonParams() {}
 
     public static RpcException invalid(String message) {
-        return new RpcException(INVALID_PARAMS, message);
+        return ErrorCodes.invalidParams(message);
     }
 
     public static boolean has(JsonObject o, String key) {

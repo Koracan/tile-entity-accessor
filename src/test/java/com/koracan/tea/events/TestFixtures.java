@@ -8,8 +8,8 @@ import java.util.function.LongSupplier;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
-import com.koracan.tea.rpc.RpcMethod;
 import com.koracan.tea.rpc.TickQueue;
 
 /** Shared small fakes for pure event package tests. */
@@ -33,15 +33,15 @@ final class TestFixtures {
 
     static final class FakeRegistry implements ApiRegistry {
 
-        final Map<String, RpcMethod> methods = new LinkedHashMap<>();
+        final Map<String, RawRpcMethod> methods = new LinkedHashMap<>();
 
         @Override
-        public void register(String method, RpcMethod implementation) {
+        public void register(String method, RawRpcMethod implementation) {
             methods.put(method, implementation);
         }
 
-        RpcMethod get(String method) {
-            RpcMethod m = methods.get(method);
+        RawRpcMethod get(String method) {
+            RawRpcMethod m = methods.get(method);
             if (m == null) throw new AssertionError("method not registered: " + method);
             return m;
         }

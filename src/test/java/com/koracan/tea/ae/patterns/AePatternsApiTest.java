@@ -15,7 +15,7 @@ import com.google.gson.JsonParser;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.rpc.ApiRegistry;
-import com.koracan.tea.rpc.RpcMethod;
+import com.koracan.tea.rpc.RawRpcMethod;
 
 public class AePatternsApiTest {
 
@@ -27,12 +27,12 @@ public class AePatternsApiTest {
             .getAsJsonObject();
     }
 
-    private static Map<String, RpcMethod> register(AePatternsApi api) {
-        final Map<String, RpcMethod> methods = new LinkedHashMap<String, RpcMethod>();
+    private static Map<String, RawRpcMethod> register(AePatternsApi api) {
+        final Map<String, RawRpcMethod> methods = new LinkedHashMap<String, RawRpcMethod>();
         api.register(new ApiRegistry() {
 
             @Override
-            public void register(String method, RpcMethod implementation) {
+            public void register(String method, RawRpcMethod implementation) {
                 methods.put(method, implementation);
             }
         });
@@ -45,7 +45,7 @@ public class AePatternsApiTest {
         access.addProvider(NET, NODE, new Pos(0, 1, 2, 3), -1, "TileInterface", "ME Interface", 9);
         access.blanks = 1;
         AePatternsApi api = new AePatternsApi(access, ItemLookup.empty());
-        Map<String, RpcMethod> methods = register(api);
+        Map<String, RawRpcMethod> methods = register(api);
         assertEquals(4, methods.size());
         assertNotNull(methods.get("ae.providers.list"));
         assertNotNull(methods.get("ae.patterns.list"));

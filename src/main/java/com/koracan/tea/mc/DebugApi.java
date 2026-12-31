@@ -19,9 +19,9 @@ import com.koracan.tea.TeaSettings;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcException;
-import com.koracan.tea.rpc.RpcMethod;
 
 /**
  * Dev-only RPC bridge for the {@code /tea debug ...} and {@code /teadebug ...} world setup commands so test scripts
@@ -37,14 +37,14 @@ public final class DebugApi implements ApiModule {
 
     @Override
     public void register(ApiRegistry registry) {
-        registry.register("debug.command", new RpcMethod() {
+        registry.register("debug.command", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return handleCommand(params);
             }
         });
-        registry.register("debug.stop", new RpcMethod() {
+        registry.register("debug.stop", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
@@ -62,22 +62,21 @@ public final class DebugApi implements ApiModule {
     }
 
     private static String requireCommand(JsonObject params) {
-        if (params == null) throw new RpcException(-32602, "params object required");
+        if (params == null) throw ErrorCodes.invalidParams("params object required");
         JsonElement el = params.get("command");
         if (el == null || !el.isJsonPrimitive()
             || !el.getAsJsonPrimitive()
                 .isString()) {
-            throw new RpcException(-32602, "Parameter 'command' must be a string");
+            throw ErrorCodes.invalidParams("Parameter 'command' must be a string");
         }
         String command = el.getAsString()
             .trim();
         while (command.startsWith("/")) command = command.substring(1)
             .trim();
-        if (command.isEmpty()) throw new RpcException(-32602, "Parameter 'command' must not be empty");
+        if (command.isEmpty()) throw ErrorCodes.invalidParams("Parameter 'command' must not be empty");
         if (!command.startsWith("tea debug") && !command.startsWith("teadebug")) {
-            throw new RpcException(
-                -32602,
-                "Only 'tea debug ...' and 'teadebug ...' commands are allowed through debug.command");
+            throw ErrorCodes
+                .invalidParams("Only 'tea debug ...' and 'teadebug ...' commands are allowed through debug.command");
         }
         return command;
     }

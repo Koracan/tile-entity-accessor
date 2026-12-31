@@ -5,9 +5,9 @@ import com.koracan.tea.model.TeaException;
 import com.koracan.tea.model.WorldGateway;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
+import com.koracan.tea.rpc.RawRpcMethod;
 import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcException;
-import com.koracan.tea.rpc.RpcMethod;
 
 /** JSON-RPC module exposing {@code machine.circuit.get} and {@code machine.circuit.set}. */
 public final class MachineCircuitApi implements ApiModule {
@@ -25,14 +25,14 @@ public final class MachineCircuitApi implements ApiModule {
 
     @Override
     public void register(ApiRegistry registry) {
-        registry.register("machine.circuit.get", new RpcMethod() {
+        registry.register("machine.circuit.get", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
                 return get(params);
             }
         });
-        registry.register("machine.circuit.set", new RpcMethod() {
+        registry.register("machine.circuit.set", new RawRpcMethod() {
 
             @Override
             public Object invoke(JsonObject params, RpcContext ctx) {
