@@ -1,6 +1,6 @@
 # Tile Entity Accessor (tea)
 
-GTNH 1.7.10 服务端附属模组：在 `127.0.0.1:25580` 提供 WebSocket JSON-RPC 接口（协议版本 **4**），让外部程序/AI 读取和操作已加载的容器、机器、流体与 AE2 网络，并接入玩家聊天桥。模组不内嵌 LLM。
+GTNH 1.7.10 服务端附属模组：在 `127.0.0.1:25580` 提供 WebSocket JSON-RPC 接口（协议版本 **5**），让外部程序/AI 读取和操作已加载的容器、机器、流体与 AE2 网络，并接入玩家聊天桥。模组不内嵌 LLM。
 
 ## 能力概览
 
@@ -11,6 +11,7 @@ GTNH 1.7.10 服务端附属模组：在 `127.0.0.1:25580` 提供 WebSocket JSON-
 - 推送/长轮询 `machine.state`、`job.state`、`ae.craft.state` 事件。
 - 玩家聊天桥：`/teabot` 入队，agent 通过 `chat.next/ack/send` 消费并回复（仅内存、显式入队）。
 - 中文物品名（NEI `itempanel.csv`）与矿辞查询；可选调试/测试命令。
+- 协议自描述：`help.list` 列出分组/方法/类型/概念/错误码，`help.get` 返回单项完整说明。
 
 ## 边界
 
@@ -20,7 +21,7 @@ GTNH 1.7.10 服务端附属模组：在 `127.0.0.1:25580` 提供 WebSocket JSON-
 
 1. 构建并安装：`scripts/gradle build`，把 `build/libs/tea-0.1.0.jar` 放进服务端 `mods/`。
 2. 首次启动生成 `config/tea.cfg`，用其中的 `token` 连接 `ws://127.0.0.1:25580/?token=<token>`；管理员配置见 [docs/server-setup.md](docs/server-setup.md)。
-3. `session.info` 返回 `protocolVersion: 4`。
+3. `session.info` 返回 `protocolVersion: 5`。
 
 ```bash
 scripts/gradle build

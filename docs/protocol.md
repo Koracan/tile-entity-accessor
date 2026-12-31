@@ -1,4 +1,4 @@
-# tea 协议与 API 参考（Protocol v4）
+# tea 协议与 API 参考（Protocol v5）
 
 tea（Tile Entity Accessor）是 GTNH 1.7.10 服务端 mod 的 WebSocket JSON-RPC 控制面，用于读取与操作已加载的容器、机器、流体、AE2 网络和玩家聊天桥。本文档由 `scripts/protocol.mjs` 从 `src/main/resources/com/koracan/tea/protocol.json` 生成，是协议契约的唯一文档副本；安装与配置见 [server-setup.md](server-setup.md)。
 
@@ -15,7 +15,7 @@ tea（Tile Entity Accessor）是 GTNH 1.7.10 服务端 mod 的 WebSocket JSON-RP
 | `-32001` | `not_loaded` | 区块未加载或节点未加载。 |
 | `-32002` | `unsupported` | 不支持（含调试命令未开启、agentChat.enabled=false 时的 chat.*、物品名索引未加载、节点非样板供应器、部件字段/能力不支持、不可兑换的工具类型/电动或 Unbreakable 工具）。 |
 | `-32003` | `bad_state` | 状态不允许（含样板槽占用/无空槽/存储无法接收/合成提交失败/服务器未运行/工具槽为空/不可提取/耐久不足或目标容量不足/CPU 不接受任务），以及服务器繁忙、请求队列满。 |
-| `-32004` | `not_found` | 找不到（含未知配方/任务、样板槽为空、无空白样板）。 |
+| `-32004` | `not_found` | 找不到（含未知配方/任务、样板槽为空、无空白样板、未知帮助条目）。 |
 | `-32005` | `ambiguous` | 物品查询歧义；data 为候选 StackView 数组。 |
 | `-32006` | `craft_failed` | 合成不可行或提交失败。 |
 | `-32099` | `internal` | 业务内部错误（含写入失败/回滚不完整说明）。 |
@@ -54,7 +54,7 @@ tea（Tile Entity Accessor）是 GTNH 1.7.10 服务端 mod 的 WebSocket JSON-RP
 
 ### `Select`
 
-世界容器/槽位/流体端口选择器；按操作类型校验，规则见下文“Select 选择规则”。
+世界容器/槽位/流体端口选择器；按操作类型校验，规则见概念 `select-rules`（help select-rules）。
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
@@ -203,12 +203,13 @@ AE 输入资源规格（样板/过滤槽/合成目标等）；ResourceStack 形�
 - 鉴权：握手头 `Authorization: Bearer <token>`，或 URL 参数 `?token=<token>`；失败返回 HTTP 401。
 - 消息：JSON-RPC 2.0 文本帧。请求带 `id`；响应为 `result` 或 `error:{code,message,data?}`。
 - 服务端主动通知：`{"jsonrpc":"2.0","method":"event","params":{...}}`（订阅事件后推送）。
-- `params` 缺省等价 `{}`；必须是 JSON 对象。每个方法只接受下文列出的顶层参数，未知顶层参数一律返回 `-32602`。
+- `params` 缺省等价 `{}`；必须是 JSON 对象。每个方法只接受其协议条目（`help.get`）列出的顶层参数，未知顶层参数一律返回 `-32602`。
 - 每个请求都会写服务端审计日志。
 - 所有方法都在服务器 tick 线程执行；阻塞查询（`events.poll`、`chat.next`）和需要多 tick 的计算（`ae.craft.plan/order` 等）通过延迟响应实现，不阻塞主线程。
 - 服务器请求队列满/繁忙时返回 `-32003`。
-- `session.info` 的 `protocolVersion` 当前为 **4**；客户端应校验该值。
-- 所有方法都可能返回标准 JSON-RPC 错误；业务错误码与含义见下文错误码表。
+- `session.info` 的 `protocolVersion` 当前为 **5**；客户端应校验该值。
+- 能力清单与单项帮助用 `help.list` / `help.get` 查询（CLI 的 `list` / `help`）；不需要通读协议文档。
+- 所有方法都可能返回标准 JSON-RPC 错误；业务错误码与含义见 `help.list` 的 `errors` 表。
 
 ## 句柄
 
@@ -236,6 +237,9 @@ AE 输入资源规格（样板/过滤槽/合成目标等）；ResourceStack 形�
 
 流体查询串：匹配 Forge 流体名精确，或显示名包含（不区分大小写）。
 
+精确注册名/`注册名@meta` 即使在 CSV 中没有对应行（如 NEI 折叠分组变体或被隐藏的物品），只要服务端物品注册表存在仍返回 `match:"item"` 候选（带英文 `display`，可能没有 `displayZh`）。
+候选带 `hasNbt:true` 表示该中文名对应 NBT 变体，CSV 不含 NBT 内容；优先从容器/AE 实际物品或 `ae.storage.list {"query":"...","nbt":true}` 结果取 `nbtDigest`/完整资源。
+矿辞：`items.resolve` 候选带 `ores`（所属矿辞名数组）；`items.resolve {"query":"<矿辞名>"}` 返回成员物品（`match:"ore"`）。配方输入选项可能是 `{ore:"..."}`（表示接受该矿辞），不是具体物品时不要自行猜成员。
 写操作或 `ResourceSpec` 遇到多个候选时先按 `-32005` 的候选或 `items.resolve` 消歧，不要猜测。
 
 ## Select 选择规则
@@ -477,7 +481,9 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 **说明**：
 
-- `protocolVersion` 当前为 4。
+- `protocolVersion` 当前为 5。
+
+**相关概念**：`connection` 连接、鉴权与通用约定
 
 **错误码**：仅标准 JSON-RPC 错误。
 
@@ -501,6 +507,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 - 候选 `match` 为 `item`、`ore`、`exact`、`prefix` 或 `contains`；`meta` 为 0 时省略；`displayZh` 仅在 CSV 有该物品身份中文名时出现；`hasNbt` 仅在 CSV 对应行为 `true` 时出现（表示该显示名属于 NBT 变体，CSV 不含 NBT 内容）；`ores` 是该精确 `item`/`meta` 所属矿辞名排序数组（不属于任何矿辞时为空数组）。
 - `query` 等于已注册矿辞名（忽略大小写）时，除名称匹配外还返回该矿辞所有成员候选（`match:"ore"`，按 `item`/`meta` 确定性排序，按身份去重；通配 meta 成员以 `meta:-1` 表示）。
 - `query` 为空、`limit`/`cursor` 非法返回 `-32602`；物品名索引未加载返回 `-32002`。
+
+**相关概念**：`item-queries` 物品/流体查询串与中文物品名
 
 **错误码**：`-32602` invalid_params、`-32002` unsupported
 
@@ -530,6 +538,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 - `kind` 可为 `container|chest|machine|multiblock|fluid|any`；实现流体处理器但没有物品栏的方块/机器以 `kind:"fluid"` 列出。
 - `item` 按物品查询串过滤并返回 `matches` 聚合；`summary:true` 附带全部物品的聚合 `items`；`cursor` 翻页；结果按维度/坐标/句柄排序。
 
+**相关概念**：`handles` 句柄
+
 **错误码**：`-32602` invalid_params
 
 #### `inspect`
@@ -550,6 +560,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 - `fluidPorts` 空端口省略 `fluid`；`machine` 为 `{formed, running, active, progress, maxProgress, error?, reason?, extra?}`，焦炉等机器的流体信息也可能在 `machine.extra.fluids`。
 - `circuits` 列出该句柄下所有可配置的虚拟编程电路槽（不支持时为空数组）；`nbt:true` 时槽位物品带 `nbt`。未知句柄 `-32000`、未加载 `-32001`。
 
+**相关概念**：`handles` 句柄、`select-rules` Select 选择规则
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded
 
 #### `machine.circuit.get`
@@ -569,6 +581,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 支持 GT 虚拟配置电路槽：单方块机器、输入总线（含多方块的输入总线/仓室部件）以及其它实现 `IConfigurationCircuitSupport` 且允许选择电路的部件；不支持的容器/机器返回 `circuits:[]`。
 - `owner` 指定时只返回该物理部件的电路槽，不存在返回 `-32602`；也可直接对物理部件句柄（`c-...`）调用。句柄未知 `-32000`、未加载 `-32001`。
+
+**相关概念**：`select-rules` Select 选择规则
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded
 
@@ -591,6 +605,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 - `circuit` 为 `0` 时清除，`1..maxCircuit` 时配置对应虚拟编程电路，不消耗物品，与机器 GUI 的虚拟电路槽一致写入幽灵物品并立即参与配方选择/机器运行。
 - 单电路槽句柄（单方块机器通常只有一个）可省略 `owner`；多方块有多个电路槽时必须用 `owner` 指定，否则返回 `-32602`；`owner` 不存在也返回 `-32602`。
 - 参数非法（`circuit` 缺失/非整数/超出 `0..maxCircuit`、`owner` 为空或未知）返回 `-32602`；句柄没有可配置虚拟电路返回 `-32002`；未知句柄 `-32000`、未加载 `-32001`。
+
+**相关概念**：`select-rules` Select 选择规则
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded、`-32002` unsupported、`-32099` internal
 
@@ -615,6 +631,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 物品模式（未给 `fluid`）：`{from,to,item?,count?,dryRun?}`；流体模式（给了 `fluid`）：`{from,to,fluid?,count?,dryRun?}`；`item` 与 `fluid` 同时给出返回 `-32602`。
 - 单次调用原子执行（先模拟再应用，失败回滚），`moved:0` 是正常结果；`dryRun:true` 只模拟；流体模式每次移动源选择中匹配的第一种流体类型。
+
+**相关概念**：`select-rules` Select 选择规则、`item-queries` 物品/流体查询串与中文物品名
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded、`-32003` bad_state、`-32099` internal
 
@@ -641,6 +659,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 - `direction:"produces"` 查产物（类似 NEI R）；`"uses"` 查把该物品作为输入的配方（类似 NEI U，也匹配直接接受该矿辞的输入）。`kind`/`mapId` 可过滤工作台/机器或具体 GT 配方表；`item` 支持中文名和矿辞名。
 - `total` 是匹配总数，`recipes` 按 `limit` 截断；配方形状见“配方目录、收藏池与工作台合成”。
 
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成、`item-queries` 物品/流体查询串与中文物品名
+
 **错误码**：`-32602` invalid_params
 
 #### `recipe.get`
@@ -654,6 +674,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | `recipeId` | `string` | 是 | - | 配方 id（`vanilla:<index>` 或 `gt:<mapId>:<index>`）。 |
 
 **返回**：RecipeView
+
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
 
 **错误码**：`-32602` invalid_params、`-32004` not_found
 
@@ -670,6 +692,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 **说明**：
 
 - `unresolved` 是无法解析但保留在 `config/tea-pool.json` 的 id，不影响其余配方。
+
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
 
 **错误码**：仅标准 JSON-RPC 错误。
 
@@ -689,6 +713,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 自动写入 `config/tea-pool.json`；未知配方 id 返回 `-32004`。
 
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
+
 **错误码**：`-32602` invalid_params、`-32004` not_found
 
 #### `recipe.pool.remove`
@@ -707,6 +733,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 不在池中时 `removed:false`（幂等）。
 
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
+
 **错误码**：`-32602` invalid_params
 
 #### `recipe.pool.clear`
@@ -719,6 +747,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 **返回**：{removed:int}
 
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
+
 **错误码**：仅标准 JSON-RPC 错误。
 
 #### `recipe.pool.reload`
@@ -730,6 +760,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 无。
 
 **返回**：{count:int, unresolved:[recipeId]}
+
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
 
 **错误码**：仅标准 JSON-RPC 错误。
 
@@ -751,6 +783,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 - 目标找不到返回 `-32004`（提示先 `recipe.find` + `recipe.pool.add`）；多个候选且查询不够精确返回 `-32005`（`data` 为候选 StackView 数组）。
 - 缺料返回 `feasible:false` 和聚合 `missing`（非错误）；`steps` 依赖在前、`produces` 包含副产物；语义见“配方目录、收藏池与工作台合成”。
 
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
+
 **错误码**：`-32602` invalid_params、`-32004` not_found、`-32005` ambiguous
 
 #### `craft.order`
@@ -771,6 +805,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 不可行返回 `-32006`，`data.missing` 为聚合缺料数组；成功返回 `jobId`，任务按 FIFO 串行执行。
 - 目标句柄未知 `-32000`，目标槽位不存在 `-32602`；产物投递规则见“配方目录、收藏池与工作台合成”。
+
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32004` not_found、`-32005` ambiguous、`-32006` craft_failed
 
@@ -796,6 +832,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 - 电动工具、`Unbreakable` 工具、没有 `GT.ToolStats` NBT 或没有对应一次性工具类型的 GT 工具返回 `-32002`；来源槽为空/不可提取、耐久不足一次合成、目标容量不足返回 `-32003`；参数/槽位选择非法返回 `-32602`；未知句柄返回 `-32000`。
 - `dryRun:true` 只模拟；实际执行时所有相关槽位写入是原子的，写入失败会回滚；`redeemed` 为一次性工具 StackView（`count = uses`），`source` 为来源槽位信息，`destination` 为目标句柄。
 
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded、`-32002` unsupported、`-32003` bad_state、`-32099` internal
 
 #### `job.status`
@@ -810,6 +848,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 **返回**：{jobId, state:"queued"|"running"|"done"|"failed"|"cancelled", item, count, progress:{stepsDone, stepsTotal, currentStep?}, result?:{delivered, produced, leftoverDropped}, error?}
 
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
+
 **错误码**：`-32602` invalid_params、`-32004` not_found
 
 #### `job.list`
@@ -821,6 +861,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 无。
 
 **返回**：{jobs:[status...], activeJobId?}
+
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
 
 **错误码**：仅标准 JSON-RPC 错误。
 
@@ -839,6 +881,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 **说明**：
 
 - 对排队任务立即取消；对运行中任务在当前 tick 边界停止并尽力投递缓冲区内已有物品；已结束任务返回 `cancelled:false`。
+
+**相关概念**：`recipe-crafting` 配方目录、收藏池与工作台合成
 
 **错误码**：`-32602` invalid_params、`-32004` not_found
 
@@ -861,6 +905,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 订阅按连接保存；不传过滤字段表示匹配所有事件。
 
+**相关概念**：`events` 事件
+
 **错误码**：`-32602` invalid_params
 
 #### `events.unsubscribe`
@@ -872,6 +918,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 无。
 
 **返回**：{ok:true}
+
+**相关概念**：`events` 事件
 
 **错误码**：仅标准 JSON-RPC 错误。
 
@@ -895,6 +943,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - `timedOut:true` 是正常结果；把 `nextSeq` 作为下一次 `after` 避免重复处理。
 
+**相关概念**：`events` 事件
+
 **错误码**：`-32602` invalid_params
 
 ### 玩家聊天桥
@@ -917,6 +967,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 - 队列为空且 `timeoutTicks>0` 时延迟响应，有消息或超时后完成；返回的消息对当前连接租约 `agentChat.leaseTicks`（默认 600）个 tick，未 ack 到期后回到队列。
 - 连接关闭时释放该连接持有的未确认租约；该连接挂起的长轮询以 `timedOut:true` 完成。
 
+**相关概念**：`chat` 玩家聊天桥
+
 **错误码**：`-32602` invalid_params、`-32002` unsupported
 
 #### `chat.ack`
@@ -934,6 +986,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 **说明**：
 
 - 只移除当前连接仍持有的租约；未知、未持有或已过期的 id 忽略。
+
+**相关概念**：`chat` 玩家聊天桥
 
 **错误码**：`-32602` invalid_params、`-32002` unsupported
 
@@ -954,6 +1008,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 - 广播给所有在线玩家；服务端去 `§` 样式码、按换行拆行并跳过空行、按 `agentChat.replyChunkLength`（默认 400）切块，每块前加 `agentChat.replyPrefix`（默认 `[Agent]` + 空格）；`lines` 是实际广播块数。
 - 没有在线玩家仍成功（`players:0`）；没有合法内容时成功返回 `lines:0`。
 
+**相关概念**：`chat` 玩家聊天桥
+
 **错误码**：`-32602` invalid_params、`-32002` unsupported
 
 ### AE 网络拓扑
@@ -971,6 +1027,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 **说明**：
 
 - 只发现已加载区块里接入 AE 网格的节点/部件。
+
+**相关概念**：`ae-topology` AE 拓扑、`ae-resources` AE 资源与物品名解析
 
 **错误码**：仅标准 JSON-RPC 错误。
 
@@ -994,6 +1052,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 响应与节点形状、排序和分页语义见“AE 拓扑”。
 
+**相关概念**：`ae-topology` AE 拓扑
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
 #### `ae.network.resolve`
@@ -1012,6 +1072,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 **说明**：
 
 - 该坐标无 AE 节点返回 `-32000`。
+
+**相关概念**：`ae-topology` AE 拓扑
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
@@ -1039,6 +1101,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 语义见“AE 存储”。
 
+**相关概念**：`ae-storage` AE 存储、`ae-resources` AE 资源与物品名解析
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
 #### `ae.storage.get`
@@ -1057,6 +1121,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 **说明**：
 
 - 找不到条目的资源返回 `stored:0, craftable:false`（不是错误）。
+
+**相关概念**：`ae-storage` AE 存储、`ae-resources` AE 资源与物品名解析
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
@@ -1080,6 +1146,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 先模拟再应用，失败补偿/回滚；`Select` 规则与资源类型必须匹配；语义见“AE 存储”。
 
+**相关概念**：`ae-storage` AE 存储、`ae-resources` AE 资源与物品名解析
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded、`-32002` unsupported、`-32003` bad_state、`-32099` internal
 
 #### `ae.storage.inject`
@@ -1101,6 +1169,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 **说明**：
 
 - 先模拟再应用，失败补偿/回滚；给了 `resource` 时 `from` 的选中类型必须与资源类型匹配；语义见“AE 存储”。
+
+**相关概念**：`ae-storage` AE 存储、`ae-resources` AE 资源与物品名解析
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded、`-32002` unsupported、`-32003` bad_state、`-32099` internal
 
@@ -1125,6 +1195,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 按节点位置/类型/句柄确定性排序分页。
 
+**相关概念**：`ae-patterns` AE 样板
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
 #### `ae.patterns.list`
@@ -1148,6 +1220,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 非空但无法解码的槽位仍会列出，`valid:false`；语义见“AE 样板”。
 
+**相关概念**：`ae-patterns` AE 样板、`ae-resources` AE 资源与物品名解析
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32002` unsupported
 
 #### `ae.patterns.add`
@@ -1169,6 +1243,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 新增会从 AE 网络物品存储消耗 1 个空白样板；替换时旧样板回收到同一网络存储；失败回滚并归还空白样板；细节见“AE 样板”。
 
+**相关概念**：`ae-patterns` AE 样板、`ae-resources` AE 资源与物品名解析
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded、`-32002` unsupported、`-32003` bad_state、`-32004` not_found、`-32005` ambiguous、`-32099` internal
 
 #### `ae.patterns.remove`
@@ -1188,6 +1264,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 **说明**：
 
 - 空槽位 `-32004`；目标/AE 存储无法接收 `-32003` 且槽位不变；细节见“AE 样板”。
+
+**相关概念**：`ae-patterns` AE 样板、`ae-resources` AE 资源与物品名解析
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded、`-32002` unsupported、`-32003` bad_state、`-32004` not_found、`-32005` ambiguous、`-32099` internal
 
@@ -1211,6 +1289,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 响应延迟到 AE 合成模拟计算完成；不可行时 `feasible:false` 并带 AE 错误（不是 RPC 错误）；语义见“AE 合成”。
 
+**相关概念**：`ae-crafting` AE 合成、`ae-resources` AE 资源与物品名解析
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded、`-32002` unsupported、`-32003` bad_state、`-32099` internal
 
 #### `ae.craft.order`
@@ -1233,6 +1313,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 - 同样先模拟；不可行返回 `-32006`（消息为 AE 错误）；`cpu` 指定但不存在/不属于该网络返回 `-32000`；无可接受任务的 CPU（忙/容量/规则不允许）返回 `-32003`。
 - 下单行为与任务记录语义见“AE 合成”。
 
+**相关概念**：`ae-crafting` AE 合成、`ae-resources` AE 资源与物品名解析
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded、`-32002` unsupported、`-32003` bad_state、`-32005` ambiguous、`-32006` craft_failed、`-32099` internal
 
 #### `ae.craft.list`
@@ -1251,6 +1333,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - `jobs` 只含本运行进程跟踪的该网络任务；形状见“AE 合成”。
 
+**相关概念**：`ae-crafting` AE 合成
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
 #### `ae.craft.status`
@@ -1264,6 +1348,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | `jobId` | `string` | 是 | - | AE 合成任务 id。 |
 
 **返回**：JobView
+
+**相关概念**：`ae-crafting` AE 合成
 
 **错误码**：`-32602` invalid_params、`-32004` not_found
 
@@ -1282,6 +1368,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 **说明**：
 
 - 未知任务 `-32004`；已结束任务返回 `{cancelled:false}`。
+
+**相关概念**：`ae-crafting` AE 合成
 
 **错误码**：`-32602` invalid_params、`-32004` not_found
 
@@ -1306,6 +1394,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 只返回至少有一项能力为 true 的节点，按节点顺序确定性分页；`capabilities` 与 `ae.part.get` 字段见“AE 部件配置”。
 
+**相关概念**：`ae-part-config` AE 部件配置
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle
 
 #### `ae.part.get`
@@ -1319,6 +1409,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 | `node` | `string` | 是 | - | AE 节点句柄（`p-...`）。 |
 
 **返回**：部件配置快照（见“AE 部件配置”）
+
+**相关概念**：`ae-part-config` AE 部件配置
 
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded
 
@@ -1343,6 +1435,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 只允许 `node/settings/priority/filterSlots/oreFilter/levelEmitter`（未知顶层字段 `-32602`）；所有请求先完整校验再应用；语义见“AE 部件配置”。
 
+**相关概念**：`ae-part-config` AE 部件配置
+
 **错误码**：`-32602` invalid_params、`-32000` unknown_handle、`-32001` not_loaded、`-32002` unsupported、`-32005` ambiguous、`-32099` internal
 
 ### 调试 RPC
@@ -1363,6 +1457,8 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 需 `enableTestCommands=true`；返回的 `command` 已去掉前导 `/`；命令列表与语法见“调试命令”。
 
+**相关概念**：`debug-commands` 调试命令、`boundaries` 边界（调用方视角）
+
 **错误码**：`-32602` invalid_params、`-32002` unsupported、`-32003` bad_state
 
 #### `debug.stop`
@@ -1379,4 +1475,47 @@ ResourceStack/ResourceKey/ResourceSpec 的字段见公共类型。
 
 - 需 `enableTestCommands=true`；服务器未运行返回 `-32003`。
 
+**相关概念**：`debug-commands` 调试命令、`boundaries` 边界（调用方视角）
+
 **错误码**：`-32002` unsupported、`-32003` bad_state
+
+### 帮助
+
+#### `help.list`
+
+列出协议中的全部分组、方法、公共类型与概念主题。
+
+**参数**
+
+无。
+
+**返回**：{protocolVersion:int, groups:[{id,title}], methods:[{name,group,brief,summary}], types:[{name,description}], concepts:[{id,title}], errors:[{code,name,description}]}
+
+**说明**：
+
+- 方法、类型与概念按协议契约顺序返回；每条只带摘要，完整说明用 `help.get` 查询。
+- `brief` 是 `summary` 的第一个从句，用于能力清单；完整摘要见 `summary` 与 `help.get`。
+- 客户端可用它生成能力清单，无需先读取 docs/protocol.md。
+
+**错误码**：仅标准 JSON-RPC 错误。
+
+#### `help.get`
+
+查询一个方法、公共类型或概念主题的完整说明。
+
+**参数**
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `name` | `string` | 是 | - | 方法名（如 `transfer`）、公共类型名（如 `Select`）或概念 id（如 `select-rules`）。 |
+
+**返回**：方法：`{kind:"method", name, group, groupTitle, summary, params, result, notes, errors, types, concepts}`；类型：`{kind:"type", name, description, fields, types}`；概念：`{kind:"concept", id, title, markdown}`。`types` 是该项引用到的公共类型定义（不含自身）；`concepts` 是 `{id,title}` 索引。
+
+**说明**：
+
+- 方法名、类型名、概念 id 的命名空间互不重叠，可统一按 `name` 查询；找不到返回 `-32004`。
+- 方法条目的 `types` 只展开参数引用到的公共类型（含传递引用）；返回形状见 `result` 文本。
+- 方法条目的 `concepts` 只给索引，需要正文时再调用 `help.get` 查询概念 id。
+- 每个 `errors` 元素带 `code`、`name`、`description`；方法只列自身声明的错误码。
+
+**错误码**：`-32602` invalid_params、`-32004` not_found

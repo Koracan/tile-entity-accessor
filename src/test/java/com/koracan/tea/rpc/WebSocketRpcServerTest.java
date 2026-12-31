@@ -502,7 +502,7 @@ public class WebSocketRpcServerTest {
                 result.get("modVersion")
                     .getAsString());
             assertEquals(
-                4,
+                SessionApi.PROTOCOL_VERSION,
                 result.get("protocolVersion")
                     .getAsInt());
             assertEquals(

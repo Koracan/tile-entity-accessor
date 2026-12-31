@@ -36,6 +36,7 @@ import com.koracan.tea.mc.McWorldGateway;
 import com.koracan.tea.model.EventSink;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.rpc.HelpApi;
 import com.koracan.tea.rpc.RpcDispatcher;
 import com.koracan.tea.rpc.ServerTickQueue;
 import com.koracan.tea.rpc.SessionApi;
@@ -102,6 +103,7 @@ public final class TeaRuntime {
         tickQueue.addTickTask(aeCraftApi::onTick);
 
         dispatcher.registerModule(new SessionApi(gateway::gameTime, dispatcher::connectionCount, this.settings));
+        dispatcher.registerModule(new HelpApi(dispatcher.contract()));
         dispatcher.registerModule(eventsApi);
         dispatcher.registerModule(new ChatApi(chatService));
         dispatcher.registerModule(new ContainerApi(gateway, itemLookup));

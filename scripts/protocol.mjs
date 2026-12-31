@@ -33,16 +33,38 @@ function validate(contract, typesByName, errorByCode, groupIds) {
     if (!Array.isArray(type.fields)) fail('type fields must be an array: ' + type.name);
     typesByName.set(type.name, type);
   }
+  for (const type of contract.types) {
+    const fieldNames = new Set();
+    for (const field of type.fields) {
+      if (!field.name || fieldNames.has(field.name)) {
+        fail('type ' + type.name + ' has missing/duplicate field ' + JSON.stringify(field.name));
+      }
+      fieldNames.add(field.name);
+      if (typeof field.required !== 'boolean') fail('field ' + type.name + '.' + field.name + ' required must be boolean');
+      if (typeof field.type !== 'string' || !field.type) {
+        fail('field ' + type.name + '.' + field.name + ' type is required');
+      }
+      for (const part of field.type.split('|')) {
+        const typeName = part.trim();
+        if (!primitiveTypes.has(typeName) && !typesByName.has(typeName)) {
+          fail('field ' + type.name + '.' + field.name + ' references unknown type ' + typeName);
+        }
+      }
+    }
+  }
   if (!Array.isArray(contract.groups) || contract.groups.length === 0) fail('groups must be a non-empty array');
   for (const group of contract.groups) {
     if (!group.id || groupIds.has(group.id)) fail('missing or duplicate group: ' + JSON.stringify(group.id));
     groupIds.add(group.id);
   }
   if (!Array.isArray(contract.concepts)) fail('concepts must be an array');
+  const conceptIds = new Set();
   for (const concept of contract.concepts) {
     if (!concept.id || !concept.title || !Array.isArray(concept.markdown)) {
       fail('concept entry is incomplete: ' + JSON.stringify(concept && concept.id));
     }
+    if (conceptIds.has(concept.id)) fail('duplicate concept id: ' + concept.id);
+    conceptIds.add(concept.id);
   }
   const methodNames = new Set();
   if (!Array.isArray(contract.methods) || contract.methods.length === 0) fail('methods must be a non-empty array');
@@ -69,6 +91,12 @@ function validate(contract, typesByName, errorByCode, groupIds) {
     for (const code of method.errors) {
       if (!errorByCode.has(code)) fail('method ' + method.name + ' references unknown error code ' + code);
     }
+    if (method.concepts !== undefined) {
+      if (!Array.isArray(method.concepts)) fail('method ' + method.name + ' concepts must be an array');
+      for (const id of method.concepts) {
+        if (!conceptIds.has(id)) fail('method ' + method.name + ' references unknown concept ' + id);
+      }
+    }
   }
 }
 
@@ -91,6 +119,7 @@ function formatDefault(param) {
 
 function render(contract) {
   const errorByCode = new Map(contract.errors.map((error) => [error.code, error]));
+  const conceptById = new Map(contract.concepts.map((concept) => [concept.id, concept]));
   const lines = [];
   lines.push('# ' + contract.title);
   lines.push('');
@@ -161,6 +190,12 @@ function render(contract) {
         for (const note of method.notes) lines.push('- ' + note);
         lines.push('');
       }
+      if (Array.isArray(method.concepts) && method.concepts.length > 0) {
+        lines.push(
+          '**相关概念**：' + method.concepts.map((id) => '`' + id + '` ' + conceptById.get(id).title).join('、')
+        );
+        lines.push('');
+      }
       if (method.errors.length > 0) {
         const codes = method.errors.map((code) => {
           const error = errorByCode.get(code);
@@ -177,6 +212,33 @@ function render(contract) {
   return lines.join('\n') + '\n';
 }
 
+function checkSkillReferences(contract) {
+  const skillPath = path.join(root, 'skill', 'tea', 'SKILL.md');
+  let text;
+  try {
+    text = fs.readFileSync(skillPath, 'utf8');
+  } catch {
+    fail('cannot read skill file: ' + skillPath);
+  }
+  for (const match of text.matchAll(/protocolVersion\s*===\s*(\d+)/g)) {
+    if (Number(match[1]) !== contract.protocolVersion) {
+      fail('skill SKILL.md checks protocolVersion ' + match[1] + ', contract is ' + contract.protocolVersion);
+    }
+  }
+  const names = new Set([
+    ...contract.methods.map((method) => method.name),
+    ...contract.types.map((type) => type.name),
+    ...contract.concepts.map((concept) => concept.id),
+  ]);
+  const unknown = new Set();
+  for (const match of text.matchAll(/(?:^|[^A-Za-z0-9_.-])help\s+([A-Za-z][A-Za-z0-9_.-]*)/g)) {
+    if (!names.has(match[1])) unknown.add(match[1]);
+  }
+  if (unknown.size > 0) {
+    fail('skill SKILL.md references unknown help names: ' + [...unknown].sort().join(', '));
+  }
+}
+
 function main() {
   const args = process.argv.slice(2);
   const check = args.includes('--check');
@@ -189,6 +251,7 @@ function main() {
   validate(contract, typesByName, errorByCode, groupIds);
   const text = render(contract);
   if (check) {
+    checkSkillReferences(contract);
     let current = null;
     try {
       current = fs.readFileSync(outputPath, 'utf8');

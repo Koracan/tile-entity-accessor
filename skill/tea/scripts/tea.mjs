@@ -13,11 +13,18 @@ const DEFAULT_TIMEOUT_MS = 180000;
 const USAGE = [
   'Usage:',
   '  node tea.mjs info [options]',
+  '  node tea.mjs list [options]',
+  '  node tea.mjs help <name> [options]',
   '  node tea.mjs call <method> [json | @file | -] [options]',
   '  node tea.mjs wait [options]',
   '',
   'Commands:',
   '  info                       Call session.info',
+  '  list                       Call help.list and print the capability list',
+  '    --group ID               Show only methods in one group',
+  '    --search TEXT            Filter methods/types/concepts by text',
+  '    --errors                 Also show the error code table',
+  '  help <name>                Call help.get and print one method, type or concept',
   '  call <method> [params]     Call any JSON-RPC method (params default {})',
   '                             params: inline JSON object, @file, or - for stdin',
   '  wait                       Call events.poll',
@@ -32,6 +39,7 @@ const USAGE = [
   '  --token TOKEN              Auth token (prefer --cfg / env / config files)',
   '  --cfg PATH                 tea.cfg; reads S:token=...',
   '  --timeout-ms N             Connect/RPC timeout in ms (default ' + DEFAULT_TIMEOUT_MS + ')',
+  '  --json                     Print raw JSON instead of text for list/help',
   '  -h, --help                 Show this help',
   '',
   'Config precedence (per field): --url/--token > TEA_WS_URL/TEA_TOKEN >',
@@ -57,6 +65,7 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
 const VALUE_FLAGS = new Set([
   '--url', '--token', '--cfg', '--timeout-ms',
   '--types', '--after', '--handles', '--timeout-ticks', '--limit',
+  '--group', '--search',
 ]);
 const REPEATABLE_FLAGS = new Set(['--types', '--handles']);
 
@@ -68,6 +77,14 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '-h' || arg === '--help') {
       flags.help = true;
+      continue;
+    }
+    if (arg === '--json') {
+      flags.json = true;
+      continue;
+    }
+    if (arg === '--errors') {
+      flags.errors = true;
       continue;
     }
     if (arg === '-' || !arg.startsWith('-')) {
@@ -380,6 +397,167 @@ function rejectWaitFlags(parsed) {
   }
 }
 
+function rejectHelpFlags(parsed) {
+  if (parsed.flags.group !== undefined || parsed.flags.search !== undefined) {
+    throw new CliError('E_USAGE', '--group/--search are only valid with list', null);
+  }
+  if (parsed.flags.errors) {
+    throw new CliError('E_USAGE', '--errors is only valid with list', null);
+  }
+  if (parsed.flags.json) {
+    throw new CliError('E_USAGE', '--json is only valid with list/help', null);
+  }
+}
+
+function formatField(field, indent) {
+  let type = String(field.type || '');
+  if (Array.isArray(field.enum) && field.enum.length > 0) {
+    type += '（' + field.enum.join(' | ') + '）';
+  }
+  let line = indent + field.name + ': ' + type + (field.required ? '（必填）' : '（可选）');
+  if (Object.prototype.hasOwnProperty.call(field, 'default')) {
+    line += ' 默认=' + JSON.stringify(field.default);
+  }
+  if (field.description) line += ' — ' + field.description;
+  return line;
+}
+
+function appendReferencedTypes(lines, types) {
+  if (!Array.isArray(types) || types.length === 0) return;
+  lines.push('引用的类型:');
+  for (const type of types) {
+    lines.push('  ' + type.name + (type.description ? ' — ' + type.description : ''));
+    for (const field of type.fields || []) lines.push(formatField(field, '    '));
+  }
+}
+
+function renderHelp(entry) {
+  if (!entry || typeof entry !== 'object') return JSON.stringify(entry, null, 2);
+  const lines = [];
+  if (entry.kind === 'method') {
+    lines.push(entry.name + ' — ' + (entry.summary || ''));
+    lines.push('分组: ' + entry.group + (entry.groupTitle ? '（' + entry.groupTitle + '）' : ''));
+    lines.push('参数:');
+    if (!Array.isArray(entry.params) || entry.params.length === 0) {
+      lines.push('  无');
+    } else {
+      for (const param of entry.params) lines.push(formatField(param, '  '));
+    }
+    lines.push('返回: ' + (entry.result || ''));
+    if (Array.isArray(entry.notes) && entry.notes.length > 0) {
+      lines.push('说明:');
+      for (const note of entry.notes) lines.push('- ' + note);
+    }
+    if (Array.isArray(entry.errors) && entry.errors.length > 0) {
+      lines.push('错误码:');
+      for (const error of entry.errors) {
+        lines.push('  ' + error.code + (error.name ? ' ' + error.name : '') + (error.description ? ' — ' + error.description : ''));
+      }
+    }
+    appendReferencedTypes(lines, entry.types);
+    if (Array.isArray(entry.concepts) && entry.concepts.length > 0) {
+      lines.push('相关概念（help <id> 查看正文）:');
+      for (const concept of entry.concepts) lines.push('  ' + concept.id + ' — ' + concept.title);
+    }
+    return lines.join('\n');
+  }
+  if (entry.kind === 'type') {
+    lines.push(entry.name + ' — ' + (entry.description || ''));
+    lines.push('字段:');
+    if (!Array.isArray(entry.fields) || entry.fields.length === 0) {
+      lines.push('  无');
+    } else {
+      for (const field of entry.fields) lines.push(formatField(field, '  '));
+    }
+    appendReferencedTypes(lines, entry.types);
+    return lines.join('\n');
+  }
+  if (entry.kind === 'concept') {
+    lines.push(entry.title + '（' + entry.id + '）');
+    lines.push('');
+    for (const line of entry.markdown || []) lines.push(line);
+    return lines.join('\n');
+  }
+  return JSON.stringify(entry, null, 2);
+}
+
+function renderList(data, flags) {
+  const groupFilter = flags.group !== undefined ? String(flags.group) : null;
+  const query = flags.search !== undefined ? String(flags.search).trim().toLowerCase() : '';
+  const showErrors = Boolean(flags.errors);
+  const matches = (text) => !query || String(text || '').toLowerCase().includes(query);
+  const groups = Array.isArray(data.groups) ? data.groups : [];
+  const groupTitles = new Map(groups.map((group) => [group.id, group.title]));
+  const allTypes = data.types || [];
+  const allConcepts = data.concepts || [];
+  const allErrors = data.errors || [];
+  const methods = (data.methods || []).filter((method) => {
+    if (groupFilter && method.group !== groupFilter) return false;
+    if (!query) return true;
+    return matches(method.name) || matches(method.brief) || matches(method.summary) || matches(method.group) ||
+      matches(groupTitles.get(method.group) || '');
+  });
+  const types = groupFilter ? [] : allTypes.filter((type) =>
+    matches(type.name) || matches(type.description));
+  const concepts = groupFilter ? [] : allConcepts.filter((concept) =>
+    matches(concept.id) || matches(concept.title));
+  const errors = allErrors.filter((error) =>
+    matches(error.code) || matches(error.name) || matches(error.description));
+  if (methods.length === 0 && types.length === 0 && concepts.length === 0 && !(showErrors && errors.length > 0)) {
+    return '没有匹配的条目' + (groupFilter ? '（group=' + groupFilter + '）' : '');
+  }
+  const shownGroups = new Set(methods.map((method) => method.group));
+  let header;
+  if (groupFilter) {
+    header = 'tea 协议 v' + data.protocolVersion + ' 分组 ' + groupFilter + ': ' + methods.length + ' 个方法';
+  } else if (query) {
+    header = 'tea 协议 v' + data.protocolVersion + ' 匹配: ' + methods.length + ' 个方法、' +
+      types.length + ' 个类型、' + concepts.length + ' 个概念';
+  } else {
+    header = 'tea 协议 v' + data.protocolVersion + ': ' + methods.length + ' 个方法、' +
+      types.length + ' 个类型、' + concepts.length + ' 个概念';
+  }
+  const lines = [header];
+  for (const group of groups) {
+    if (!shownGroups.has(group.id)) continue;
+    const groupMethods = methods.filter((method) => method.group === group.id);
+    lines.push('[' + group.id + '] ' + group.title);
+    const width = Math.max(12, ...groupMethods.map((method) => method.name.length));
+    for (const method of groupMethods) {
+      lines.push('  ' + method.name.padEnd(width) + '  ' + (method.brief || method.summary));
+    }
+  }
+  if (!groupFilter) {
+    if (query) {
+      if (types.length > 0) {
+        lines.push('匹配的类型:');
+        for (const type of types) lines.push('  ' + type.name + ' — ' + (type.description || ''));
+      }
+      if (concepts.length > 0) {
+        lines.push('匹配的概念:');
+        for (const concept of concepts) lines.push('  ' + concept.id + ' — ' + concept.title);
+      }
+    } else {
+      if (allTypes.length > 0) {
+        lines.push('公共类型（help <名称>）: ' + allTypes.map((type) => type.name).join(', '));
+      }
+      if (allConcepts.length > 0) {
+        lines.push('概念主题（help <id>）: ' + allConcepts.map((concept) => concept.id).join(', '));
+      }
+    }
+  }
+  if (showErrors) {
+    lines.push('错误码:');
+    for (const error of errors) {
+      lines.push('  ' + error.code + ' ' + error.name + ' — ' + error.description);
+    }
+  } else if (!query && allErrors.length > 0) {
+    lines.push('错误码: ' + allErrors.length + ' 个（list --errors 查看）');
+  }
+  lines.push('查看单项帮助: node scripts/tea.mjs help <方法名|类型名|概念id>');
+  return lines.join('\n');
+}
+
 function rpcCall({ url, displayUrl, method, params, timeoutMs }) {
   return new Promise((resolve, reject) => {
     let ws = null;
@@ -486,7 +664,7 @@ async function main(argv, secrets) {
   if (!command) {
     throw new CliError('E_USAGE', 'missing command (use --help for usage)', null);
   }
-  if (command !== 'info' && command !== 'call' && command !== 'wait') {
+  if (command !== 'info' && command !== 'call' && command !== 'wait' && command !== 'list' && command !== 'help') {
     throw new CliError('E_USAGE', 'unknown command: ' + command, { command });
   }
   const timeoutMs = flags['timeout-ms'] !== undefined
@@ -498,17 +676,35 @@ async function main(argv, secrets) {
   if (command === 'info') {
     if (positionals.length > 1) throw new CliError('E_USAGE', 'info takes no arguments', null);
     rejectWaitFlags(parsed);
+    rejectHelpFlags(parsed);
     method = 'session.info';
     params = {};
   } else if (command === 'call') {
     if (positionals.length < 2) throw new CliError('E_USAGE', 'call requires <method>', null);
     if (positionals.length > 3) throw new CliError('E_USAGE', 'too many arguments for call', null);
     rejectWaitFlags(parsed);
+    rejectHelpFlags(parsed);
     method = positionals[1];
     if (!method) throw new CliError('E_USAGE', 'call requires a non-empty method', null);
     params = await parseParams(positionals[2]);
+  } else if (command === 'list') {
+    if (positionals.length > 1) throw new CliError('E_USAGE', 'list takes no positional arguments', null);
+    rejectWaitFlags(parsed);
+    method = 'help.list';
+    params = {};
+  } else if (command === 'help') {
+    if (positionals.length !== 2 || !positionals[1]) {
+      throw new CliError('E_USAGE', 'help requires <method|type|concept>', null);
+    }
+    rejectWaitFlags(parsed);
+    if (flags.group !== undefined || flags.search !== undefined || flags.errors) {
+      throw new CliError('E_USAGE', '--group/--search/--errors are only valid with list', null);
+    }
+    method = 'help.get';
+    params = { name: positionals[1] };
   } else {
     if (positionals.length > 1) throw new CliError('E_USAGE', 'wait takes no positional arguments', null);
+    rejectHelpFlags(parsed);
     method = 'events.poll';
     params = buildWaitParams(parsed);
   }
@@ -516,6 +712,15 @@ async function main(argv, secrets) {
   const { url, displayUrl } = resolveConfig(parsed, secrets);
   const result = await rpcCall({ url, displayUrl, method, params, timeoutMs });
   const safeResult = redactValue(result, secrets);
+  if (command === 'list' || command === 'help') {
+    if (flags.json) {
+      await writeStream(process.stdout, JSON.stringify(safeResult, null, 2) + '\n');
+    } else {
+      const text = command === 'list' ? renderList(safeResult, flags) : renderHelp(safeResult);
+      await writeStream(process.stdout, redactString(text, secrets) + '\n');
+    }
+    return 0;
+  }
   await writeStream(process.stdout, JSON.stringify(safeResult, null, 2) + '\n');
   return 0;
 }

@@ -97,7 +97,7 @@ async function main() {
   try {
     const info = await call('session.info', {});
     log('session.info ' + JSON.stringify(info));
-    check(info.protocolVersion === 4, 'bad protocolVersion ' + info.protocolVersion);
+    check(info.protocolVersion === 5, 'bad protocolVersion ' + info.protocolVersion);
 
     // =====================================================================
     // Chat bridge v3: /tea debug chat -> chat.next/ack/send

@@ -13,7 +13,7 @@ import com.koracan.tea.TeaSettings;
 
 public class SessionApi implements ApiModule {
 
-    public static final int PROTOCOL_VERSION = 4;
+    public static final int PROTOCOL_VERSION = 5;
 
     private final LongSupplier gameTime;
     private final IntSupplier connectionCount;

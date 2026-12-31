@@ -112,6 +112,10 @@ public class RpcDispatcher implements ApiRegistry {
         return connections.size();
     }
 
+    public ProtocolContract contract() {
+        return contract;
+    }
+
     TickQueue tickQueue() {
         return tickQueue;
     }
