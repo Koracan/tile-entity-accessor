@@ -263,6 +263,20 @@ public class FluidTransferTest {
     }
 
     @Test
+    public void partialTargetAcceptanceRefundsRemainderAndReportsActualMoved() {
+        FakeFluidPort src = new FakeFluidPort("c-src", 0, Roles.STORAGE, "src", 1000, water(1000));
+        FakeFluidPort dst = new FakeFluidPort("c-dst", 0, Roles.STORAGE, "dst", 1000, null);
+        dst.applyFillLimit = 600;
+
+        FluidTransferResult result = TransferService.moveFluid(ports(src), ports(dst), "water", 1000, false);
+
+        assertEquals(600, result.moved);
+        assertEquals(600, result.fluid.amount);
+        assertEquals(400, src.stack.amount);
+        assertEquals(600, dst.stack.amount);
+    }
+
+    @Test
     public void transferServiceOpensHandlesAndValidates() {
         FakeWorldGateway gw = new FakeWorldGateway();
         FakeContainer src = new FakeContainer("c-src", "container", "Src", new Pos(0, 0, 0, 0));

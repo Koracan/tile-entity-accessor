@@ -18,6 +18,7 @@ final class FakeFluidPort implements FluidPortAccess {
     int simulateDrainCalls;
     int fillCalls;
     int drainCalls;
+    int applyFillLimit = Integer.MAX_VALUE;
     boolean failNextApplyFill;
     boolean failNextApplyDrain;
 
@@ -96,6 +97,7 @@ final class FakeFluidPort implements FluidPortAccess {
         int space = capacity - used;
         if (space <= 0) return 0;
         int accepted = Math.min(space, fluid.amount);
+        if (!simulate) accepted = Math.min(accepted, applyFillLimit);
         if (!simulate && accepted > 0) {
             if (failNextApplyFill) {
                 failNextApplyFill = false;
