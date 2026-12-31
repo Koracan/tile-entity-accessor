@@ -47,6 +47,7 @@ final class Fakes {
         int capacity = 64;
         boolean canInsert = true;
         boolean canExtract = true;
+        int setFailures = 0;
         ItemStackData stack;
 
         FakeSlot(String ownerHandle, int index, String role) {
@@ -98,6 +99,10 @@ final class Fakes {
 
         @Override
         public void set(ItemStackData stack) {
+            if (setFailures > 0) {
+                setFailures--;
+                throw new IllegalStateException("slot write failed");
+            }
             this.stack = stack;
         }
     }

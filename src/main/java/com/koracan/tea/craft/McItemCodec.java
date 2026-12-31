@@ -9,10 +9,6 @@ import net.minecraft.nbt.NBTTagCompound;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ItemStackData;
 
-/**
- * Craft-package local ItemStack &lt;-&gt; ItemStackData conversion. Deliberately independent of the mc package (ticket
- * 02) to keep the craft package buildable and testable on its own.
- */
 public final class McItemCodec {
 
     private static final ConcurrentHashMap<String, String> NO_NBT_DISPLAY_CACHE = new ConcurrentHashMap<String, String>();
@@ -34,7 +30,6 @@ public final class McItemCodec {
         return fromStack(stack, false);
     }
 
-    /** Lightweight item/meta pattern for recipe inputs; skips display name and NBT work. */
     public static ItemPattern patternOf(ItemStack stack, boolean inputMeta) {
         if (stack == null) return null;
         Item item = stack.getItem();
@@ -46,7 +41,6 @@ public final class McItemCodec {
         return new ItemPattern(name, meta);
     }
 
-    /** Lightweight item/meta data for ore member comparisons; skips display name and NBT work. */
     public static ItemStackData identity(ItemStack stack, boolean inputMeta) {
         if (stack == null) return null;
         Item item = stack.getItem();
@@ -58,10 +52,6 @@ public final class McItemCodec {
         return new ItemStackData(name, meta, 1, "", null, "");
     }
 
-    /**
-     * Converts a stack to ItemStackData. When {@code inputMeta} is true, meta 32767 (ore dictionary wildcard) is
-     * normalised to -1.
-     */
     public static ItemStackData fromStack(ItemStack stack, boolean inputMeta) {
         if (stack == null) return null;
         Item item = stack.getItem();

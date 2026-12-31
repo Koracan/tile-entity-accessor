@@ -367,15 +367,13 @@ public class CraftPlannerTest {
         assertFalse(depthLimited.feasible);
         CraftPlan depthOk = new CraftPlanner(ItemLookup.empty(), 500, 3).plan(stack("item:a", 0, 1), 1, stock, catalog);
         assertTrue(depthOk.feasible);
-        assertEquals(CraftPlanner.DEFAULT_MAX_STEPS, new CraftPlanner(ItemLookup.empty()).maxSteps());
-        assertEquals(CraftPlanner.DEFAULT_MAX_DEPTH, new CraftPlanner(ItemLookup.empty()).maxDepth());
     }
 
     @Test
     public void planJsonContainsTargetStepsAndMissing() {
         CraftPlan feasible = new CraftPlanner(ItemLookup.empty())
             .plan(stack(STICKS, 0, 1), 4, StockSnapshot.of(stack(LOG, 0, 1)), vanillaChain().catalog);
-        JsonObject json = feasible.toJson(ItemLookup.empty());
+        JsonObject json = CraftViews.plan(feasible, ItemLookup.empty());
         assertEquals(
             "minecraft:stick",
             json.get("item")
@@ -422,7 +420,7 @@ public class CraftPlannerTest {
 
         CraftPlan infeasible = new CraftPlanner(ItemLookup.empty())
             .plan(stack(STICKS, 0, 1), 4, new StockSnapshot(), vanillaChain().catalog);
-        JsonObject bad = infeasible.toJson(ItemLookup.empty());
+        JsonObject bad = CraftViews.plan(infeasible, ItemLookup.empty());
         assertFalse(
             bad.get("feasible")
                 .getAsBoolean());

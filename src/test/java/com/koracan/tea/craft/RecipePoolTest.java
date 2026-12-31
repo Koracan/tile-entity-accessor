@@ -5,6 +5,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -14,7 +15,9 @@ import java.util.List;
 
 import org.junit.Test;
 
+import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.TeaException;
 
 public class RecipePoolTest {
 
@@ -161,5 +164,30 @@ public class RecipePoolTest {
             favorites.recipesFor(stack("item:d", 0, 1))
                 .isEmpty());
         assertTrue(favorites.recipeById("gt:press:0") == null);
+    }
+
+    @Test
+    public void failedFileWriteRollsBackPoolAndReportsRollbackNote() throws Exception {
+        File blocker = File.createTempFile("tea-pool-blocker-", ".tmp");
+        File blocked = new File(blocker, "tea-pool.json");
+        try {
+            RecipePool pool = new RecipePool(catalog(), blocked, ItemLookup.empty());
+            try {
+                pool.add("r1");
+                fail("expected write failure");
+            } catch (TeaException e) {
+                assertEquals(ErrorCodes.INTERNAL, e.code);
+                assertTrue(
+                    e.getMessage(),
+                    e.getMessage()
+                        .contains("rolled back"));
+            }
+            assertTrue(
+                pool.ids()
+                    .isEmpty());
+            assertTrue(blocker.isFile());
+        } finally {
+            blocker.delete();
+        }
     }
 }

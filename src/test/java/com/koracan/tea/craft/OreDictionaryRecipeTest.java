@@ -140,7 +140,7 @@ public class OreDictionaryRecipeTest {
         assertNull(missing.item);
         assertEquals("ingotIron", missing.ore);
         assertEquals(2, missing.count);
-        JsonObject json = plan.toJson(lookup);
+        JsonObject json = CraftViews.plan(plan, lookup);
         JsonObject missingJson = json.getAsJsonArray("missing")
             .get(0)
             .getAsJsonObject();

@@ -387,7 +387,6 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         return Collections.emptyList();
     }
 
-    /** Recipe ids that could not be introspected (for diagnostics/tests). */
     public List<String> skippedRecipes() {
         return Collections.unmodifiableList(skipped);
     }

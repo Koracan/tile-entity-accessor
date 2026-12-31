@@ -65,7 +65,7 @@ public class CompositeRecipeCatalogTest {
     }
 
     @Test
-    public void recipeIndexMatchesWildcardTargetMetaAndCaches() {
+    public void recipeIndexMatchesWildcardTargetMetaAndSeparatesInputMetas() {
         RecipeIndex index = new RecipeIndex(ItemLookup.empty());
         index.add(
             new RecipeDef(
@@ -99,12 +99,6 @@ public class CompositeRecipeCatalogTest {
             0,
             index.recipesFor(stack("minecraft:planks", 2, 1))
                 .size());
-        // Cached result is returned again.
-        assertEquals(
-            index.recipesFor(stack("minecraft:planks", 0, 1))
-                .get(0),
-            index.recipesFor(stack("minecraft:planks", 0, 1))
-                .get(0));
         assertEquals(
             Arrays.asList("r0"),
             Collections.singletonList(
