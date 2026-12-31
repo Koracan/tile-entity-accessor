@@ -8,7 +8,6 @@ import java.util.Map;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import com.koracan.tea.mc.NbtJson;
 import com.koracan.tea.model.CompactStacks;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
@@ -256,11 +255,9 @@ public final class AeViews {
             for (AeStoredResource entry : result.resources) {
                 if (entry == null) continue;
                 if (entry.isItem()) {
-                    ItemStackData data = itemWithDigest(entry.item);
+                    ItemStackData data = AeResourceViews.itemWithDigest(entry.item);
                     if (data == null) continue;
-                    String token = CompactStacks
-                        .appendCraftable(CompactStacks.itemToken(data, entry.count), entry.craftable);
-                    token = CompactStacks.appendInlineName(token, CompactStacks.itemDisplayName(data, lookup));
+                    String token = AeResourceViews.itemToken(data, entry.count, entry.craftable, lookup);
                     items.add(new JsonPrimitive(token));
                     if (result.includeNbt && data.nbt != null) {
                         String key = CompactStacks.itemKeyWithDigest(data);
@@ -272,9 +269,7 @@ public final class AeViews {
                 } else if (entry.isFluid()) {
                     FluidStackData data = entry.fluid;
                     if (data == null) continue;
-                    String token = CompactStacks
-                        .appendCraftable(CompactStacks.fluidToken(data, entry.count), entry.craftable);
-                    token = CompactStacks.appendInlineName(token, CompactStacks.fluidDisplayName(data));
+                    String token = AeResourceViews.fluidToken(data, entry.count, entry.craftable);
                     fluids.add(new JsonPrimitive(token));
                 }
             }
@@ -289,25 +284,6 @@ public final class AeViews {
         if (result.nextOffset != null) out.addProperty("nextCursor", String.valueOf(result.nextOffset));
         if (nbt != null) out.add("nbt", nbt);
         return out;
-    }
-
-    private static ItemStackData itemWithDigest(ItemStackData data) {
-        if (data == null) return null;
-        String digest = data.nbtDigest;
-        if ((digest == null || digest.isEmpty()) && data.nbt != null) {
-            String computed = NbtJson.digest(data.nbt);
-            if (computed != null && !computed.isEmpty()) {
-                return new ItemStackData(
-                    data.item,
-                    data.meta,
-                    data.count,
-                    data.display,
-                    data.nbt,
-                    computed,
-                    data.hasNbt);
-            }
-        }
-        return data;
     }
 
     private static String joinFlags(List<String> flags) {

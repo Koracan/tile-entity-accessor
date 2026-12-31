@@ -105,6 +105,7 @@ public final class AePartConfigViews {
         if (snapshot.capabilities.priority) {
             out.addProperty("priority", snapshot.priority == null ? 0 : snapshot.priority.intValue());
         }
+        JsonObject nbt = new JsonObject();
         if (snapshot.capabilities.filter) {
             JsonArray slots = new JsonArray();
             if (snapshot.filterSlots != null) {
@@ -112,8 +113,13 @@ public final class AePartConfigViews {
                     if (stack == null) {
                         slots.add(JsonNull.INSTANCE);
                     } else {
-                        JsonObject json = AeResourceViews.stackToJson(stack, true, lookup);
-                        slots.add(json == null ? JsonNull.INSTANCE : json);
+                        String token = AeResourceViews.stackToken(stack, lookup);
+                        slots.add(token.isEmpty() ? JsonNull.INSTANCE : new JsonPrimitive(token));
+                        if (stack.isItem() && stack.itemData() != null && stack.itemData().nbt != null) {
+                            com.koracan.tea.model.ItemStackData data = AeResourceViews.itemWithDigest(stack.itemData());
+                            String key = com.koracan.tea.model.CompactStacks.itemKeyWithDigest(data);
+                            if (!key.isEmpty() && !nbt.has(key)) nbt.add(key, data.nbt);
+                        }
                     }
                 }
             }
@@ -135,6 +141,8 @@ public final class AePartConfigViews {
         if (snapshot.capabilities.levelEmitter && snapshot.levelEmitter != null) {
             out.add("levelEmitter", levelEmitterJson(snapshot.levelEmitter));
         }
+        if (!nbt.entrySet()
+            .isEmpty()) out.add("nbt", nbt);
         return out;
     }
 

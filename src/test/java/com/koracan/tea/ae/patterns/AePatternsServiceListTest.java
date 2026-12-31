@@ -12,6 +12,7 @@ import org.junit.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidStackData;
@@ -405,18 +406,14 @@ public class AePatternsServiceListTest {
         JsonArray inputs = crafting.getAsJsonArray("inputs");
         assertEquals(1, inputs.size());
         assertEquals(
-            3L,
+            "minecraft:iron_ingot*3|Iron Ingot",
             inputs.get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsLong());
+                .getAsString());
         assertEquals(
-            4L,
+            "minecraft:stick*4|Stick",
             crafting.getAsJsonArray("outputs")
                 .get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsLong());
+                .getAsString());
 
         JsonObject processing = patterns.get(1)
             .getAsJsonObject();
@@ -427,21 +424,10 @@ public class AePatternsServiceListTest {
         assertTrue(
             processing.get("beSubstitute")
                 .getAsBoolean());
-        JsonObject water = processing.getAsJsonArray("inputs")
+        JsonPrimitive water = processing.getAsJsonArray("inputs")
             .get(0)
-            .getAsJsonObject();
-        assertEquals(
-            "fluid",
-            water.get("kind")
-                .getAsString());
-        assertEquals(
-            "water",
-            water.get("fluid")
-                .getAsString());
-        assertEquals(
-            1000L,
-            water.get("amount")
-                .getAsLong());
+            .getAsJsonPrimitive();
+        assertEquals("~water*1000|Water", water.getAsString());
 
         JsonObject invalid = patterns.get(2)
             .getAsJsonObject();

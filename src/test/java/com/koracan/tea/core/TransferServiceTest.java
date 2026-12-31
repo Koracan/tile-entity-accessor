@@ -136,21 +136,10 @@ public class TransferServiceTest {
             json.get("toCapacityLeft")
                 .getAsInt());
         assertEquals(
-            1,
+            "minecraft:coal*84",
             json.getAsJsonArray("items")
-                .size());
-        JsonObject item = json.getAsJsonArray("items")
-            .get(0)
-            .getAsJsonObject();
-        assertEquals(
-            "minecraft:coal",
-            item.get("item")
+                .get(0)
                 .getAsString());
-        assertEquals(
-            84,
-            item.get("count")
-                .getAsInt());
-        assertFalse(item.has("meta"));
     }
 
     @Test

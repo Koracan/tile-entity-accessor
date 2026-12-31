@@ -20,7 +20,7 @@ GTNH 1.7.10 服务端附属模组：在 `127.0.0.1:25580` 提供 WebSocket JSON-
 
 ## 快速开始
 
-1. 构建并安装：`scripts/gradle build`，把 `build/libs/tea-0.1.0.jar` 放进服务端 `mods/`。
+1. 构建并安装：`scripts/gradle build`，把 `build/libs/tea-<version>.jar` 放进服务端 `mods/`。
 2. 首次启动生成 `config/tea.cfg`，用其中的 `token` 连接 `ws://127.0.0.1:25580/?token=<token>`；管理员配置见 [docs/server-setup.md](docs/server-setup.md)。
 3. `session.info` 返回 `protocolVersion: 6`。
 

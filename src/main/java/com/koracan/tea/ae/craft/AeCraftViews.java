@@ -1,7 +1,9 @@
 package com.koracan.tea.ae.craft;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.koracan.tea.ae.AeResourceViews;
 import com.koracan.tea.ae.ResourceStack;
 import com.koracan.tea.model.ItemLookup;
@@ -20,7 +22,7 @@ public final class AeCraftViews {
         if (!response.plan.isEmpty()) {
             JsonArray planArray = new JsonArray();
             for (ResourceStack entry : response.plan) {
-                JsonObject json = stackJson(entry, lookup);
+                JsonElement json = stackJson(entry, lookup);
                 if (json != null) planArray.add(json);
             }
             out.add("plan", planArray);
@@ -120,9 +122,8 @@ public final class AeCraftViews {
         return out;
     }
 
-    private static JsonObject stackJson(ResourceStack stack, ItemLookup lookup) {
-        if (stack == null) return new JsonObject();
-        JsonObject json = AeResourceViews.stackToJson(stack, false, lookup);
-        return json == null ? new JsonObject() : json;
+    private static JsonElement stackJson(ResourceStack stack, ItemLookup lookup) {
+        if (stack == null) return new JsonPrimitive("");
+        return new JsonPrimitive(AeResourceViews.stackToken(stack, lookup));
     }
 }

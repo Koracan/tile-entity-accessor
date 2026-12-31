@@ -72,41 +72,17 @@ public class AePartConfigServiceTest {
                 + "{\"kind\":\"fluid\",\"fluid\":\"water\",\"amount\":1500}]}");
         JsonArray slots = result.getAsJsonArray("filterSlots");
         assertEquals(3, slots.size());
-        JsonObject item = slots.get(0)
-            .getAsJsonObject();
         assertEquals(
-            "item",
-            item.get("kind")
+            "minecraft:coal@2*5",
+            slots.get(0)
                 .getAsString());
-        assertEquals(
-            "minecraft:coal",
-            item.get("item")
-                .getAsString());
-        assertEquals(
-            2,
-            item.get("meta")
-                .getAsInt());
-        assertEquals(
-            5L,
-            item.get("count")
-                .getAsLong());
         assertTrue(
             slots.get(1)
                 .isJsonNull());
-        JsonObject fluid = slots.get(2)
-            .getAsJsonObject();
         assertEquals(
-            "fluid",
-            fluid.get("kind")
+            "~water*1500",
+            slots.get(2)
                 .getAsString());
-        assertEquals(
-            "water",
-            fluid.get("fluid")
-                .getAsString());
-        assertEquals(
-            1500L,
-            fluid.get("amount")
-                .getAsLong());
     }
 
     @Test
@@ -129,33 +105,17 @@ public class AePartConfigServiceTest {
         params.add("filterSlots", slots);
 
         JsonObject result = service(fake).update(params);
-        JsonObject slot0 = result.getAsJsonArray("filterSlots")
-            .get(0)
-            .getAsJsonObject();
+        JsonArray filterSlots = result.getAsJsonArray("filterSlots");
         assertEquals(
-            "item",
-            slot0.get("kind")
+            "minecraft:coal@2!" + digest,
+            filterSlots.get(0)
                 .getAsString());
         assertEquals(
-            "minecraft:coal",
-            slot0.get("item")
-                .getAsString());
-        assertEquals(
-            2,
-            slot0.get("meta")
-                .getAsInt());
-        assertEquals(
-            1L,
-            slot0.get("count")
-                .getAsLong());
-        assertEquals(nbt, slot0.get("nbt"));
-        assertEquals(
-            digest,
-            slot0.get("nbtDigest")
-                .getAsString());
+            nbt,
+            result.getAsJsonObject("nbt")
+                .get("minecraft:coal@2!" + digest));
         assertTrue(
-            result.getAsJsonArray("filterSlots")
-                .get(1)
+            filterSlots.get(1)
                 .isJsonNull());
     }
 
@@ -292,11 +252,9 @@ public class AePartConfigServiceTest {
                 .get(0)
                 .isJsonNull());
         assertEquals(
-            "lava",
+            "~lava*10",
             result.getAsJsonArray("filterSlots")
                 .get(2)
-                .getAsJsonObject()
-                .get("fluid")
                 .getAsString());
     }
 }

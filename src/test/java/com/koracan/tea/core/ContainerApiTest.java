@@ -178,29 +178,13 @@ public class ContainerApiTest {
         JsonArray items = max.getAsJsonArray("items");
         assertEquals(2, items.size());
         assertEquals(
-            "minecraft:coal",
+            "minecraft:coal*10",
             items.get(0)
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
         assertEquals(
-            10,
-            items.get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
-        assertEquals(
-            "minecraft:iron_ingot",
+            "minecraft:iron_ingot*5",
             items.get(1)
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
-        assertEquals(
-            5,
-            items.get(1)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
         assertEquals(
             64 - 50 + 64 - 5,
             max.get("toCapacityLeft")
@@ -215,16 +199,10 @@ public class ContainerApiTest {
             limited.get("moved")
                 .getAsInt());
         assertEquals(
-            1,
-            limited.getAsJsonArray("items")
-                .size());
-        assertEquals(
-            6,
+            "minecraft:coal*6",
             limited.getAsJsonArray("items")
                 .get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
+                .getAsString());
 
         ContainerApi defaultCount = new ContainerApi(sampleGateway(), ItemLookup.empty());
         JsonObject allCoal = defaultCount.transfer(
@@ -260,11 +238,9 @@ public class ContainerApiTest {
             slotMove.get("moved")
                 .getAsInt());
         assertEquals(
-            "minecraft:iron_ingot",
+            "minecraft:iron_ingot*5",
             slotMove.getAsJsonArray("items")
                 .get(0)
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
 
         ContainerApi machineApi = new ContainerApi(sampleGateway(), ItemLookup.empty());
@@ -275,11 +251,9 @@ public class ContainerApiTest {
             machineMove.get("moved")
                 .getAsInt());
         assertEquals(
-            "gregtech:coke",
+            "gregtech:coke*8",
             machineMove.getAsJsonArray("items")
                 .get(0)
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
         expectTransferRpc(-32602, machineApi, "{\"from\":{\"handle\":\"m-oven\"},\"to\":{\"handle\":\"c-dst\"}}");
         expectTransferRpc(

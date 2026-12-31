@@ -574,20 +574,10 @@ public class AePartConfigApiTest {
                 .getAsInt());
         JsonArray filterSlots = result.getAsJsonArray("filterSlots");
         assertEquals(9, filterSlots.size());
-        JsonObject slot0 = filterSlots.get(0)
-            .getAsJsonObject();
         assertEquals(
-            "item",
-            slot0.get("kind")
+            "minecraft:coal|Coal",
+            filterSlots.get(0)
                 .getAsString());
-        assertEquals(
-            "minecraft:coal",
-            slot0.get("item")
-                .getAsString());
-        assertEquals(
-            1L,
-            slot0.get("count")
-                .getAsLong());
         assertTrue(
             filterSlots.get(1)
                 .isJsonNull());
@@ -622,26 +612,14 @@ public class AePartConfigApiTest {
         assertEquals(
             "minecraft:iron_ingot",
             slots.get(0)
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
         assertTrue(
             slots.get(1)
                 .isJsonNull());
-        JsonObject fluid = slots.get(2)
-            .getAsJsonObject();
         assertEquals(
-            "fluid",
-            fluid.get("kind")
+            "~water*1000",
+            slots.get(2)
                 .getAsString());
-        assertEquals(
-            "water",
-            fluid.get("fluid")
-                .getAsString());
-        assertEquals(
-            1000L,
-            fluid.get("amount")
-                .getAsLong());
         assertTrue(result.has("upgrades"));
         assertEquals(
             0,

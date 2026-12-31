@@ -126,12 +126,10 @@ public class AePatternsServiceTransactionTest {
             pattern.get("valid")
                 .getAsBoolean());
         assertEquals(
-            4L,
+            "minecraft:planks*4|Oak Wood Planks",
             pattern.getAsJsonArray("outputs")
                 .get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsLong());
+                .getAsString());
 
         assertEquals("crafting", access.lastSpec.type);
         assertEquals(9, access.lastSpec.inputs.size());
@@ -321,11 +319,9 @@ public class AePatternsServiceTransactionTest {
             removed.get("valid")
                 .getAsBoolean());
         assertEquals(
-            "minecraft:cobblestone",
+            "minecraft:cobblestone|Cobblestone",
             removed.getAsJsonArray("inputs")
                 .get(0)
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
         assertNull(access.slotState(NODE, 0).item);
         assertFalse(access.slotState(NODE, 0).listed);

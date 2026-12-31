@@ -22,19 +22,21 @@ final class CoreViews {
     static JsonObject searchJson(SearchResult result, ItemLookup lookup) {
         JsonObject out = new JsonObject();
         JsonArray results = new JsonArray();
+        CompactStacks.Names names = new CompactStacks.Names();
         for (SearchItem item : result.results) {
             JsonObject o = new JsonObject();
             o.addProperty("handle", item.handle);
             o.addProperty("kind", item.kind == null ? "" : item.kind);
             o.addProperty("name", item.name == null ? "" : item.name);
-            o.add("pos", posJson(item.pos));
+            o.add("pos", posArray(item.pos));
             if (item.machine != null) o.add("machine", item.machine.toJson());
-            if (item.matches != null) o.add("matches", stacksJson(item.matches, false, lookup));
-            if (item.items != null) o.add("items", stacksJson(item.items, false, lookup));
+            if (item.matches != null) o.add("matches", stackTokens(item.matches, lookup, names));
+            if (item.items != null) o.add("items", stackTokens(item.items, lookup, names));
             results.add(o);
         }
         out.add("results", results);
         if (result.nextOffset != null) out.addProperty("nextCursor", String.valueOf(result.nextOffset));
+        names.addTo(out);
         return out;
     }
 
@@ -268,8 +270,10 @@ final class CoreViews {
         JsonObject o = new JsonObject();
         o.addProperty("moved", result.moved);
         o.addProperty("dryRun", result.dryRun);
-        o.add("items", stacksJson(result.items, false, lookup));
+        CompactStacks.Names names = new CompactStacks.Names();
+        o.add("items", stackTokens(result.items, lookup, names));
         o.addProperty("toCapacityLeft", result.toCapacityLeft);
+        names.addTo(o);
         return o;
     }
 
@@ -277,8 +281,11 @@ final class CoreViews {
         JsonObject o = new JsonObject();
         o.addProperty("moved", result.moved);
         o.addProperty("dryRun", result.dryRun);
-        o.add("fluid", result.fluid.toJson());
+        CompactStacks.Names names = new CompactStacks.Names();
+        o.addProperty("fluid", CompactStacks.fluidToken(result.fluid, result.fluid.amount));
+        names.addFluid(result.fluid, CompactStacks.fluidDisplayName(result.fluid));
         o.addProperty("toCapacityLeft", result.toCapacityLeft);
+        names.addTo(o);
         return o;
     }
 
@@ -336,22 +343,14 @@ final class CoreViews {
         return array;
     }
 
-    private static JsonObject posJson(Pos pos) {
-        JsonObject o = new JsonObject();
-        o.addProperty("dim", pos == null ? 0 : pos.dim);
-        o.addProperty("x", pos == null ? 0 : pos.x);
-        o.addProperty("y", pos == null ? 0 : pos.y);
-        o.addProperty("z", pos == null ? 0 : pos.z);
-        return o;
-    }
-
-    private static JsonArray stacksJson(List<ItemStackData> stacks, boolean includeNbt, ItemLookup lookup) {
+    private static JsonArray stackTokens(List<ItemStackData> stacks, ItemLookup lookup, CompactStacks.Names names) {
         JsonArray array = new JsonArray();
-        for (ItemStackData stack : stacks) array.add(stackJson(stack, includeNbt, lookup));
+        if (stacks == null) return array;
+        for (ItemStackData stack : stacks) {
+            if (stack == null) continue;
+            if (names != null) names.addItem(stack, CompactStacks.itemDisplayName(stack, lookup));
+            array.add(new JsonPrimitive(CompactStacks.itemToken(stack, stack.count)));
+        }
         return array;
-    }
-
-    private static JsonObject stackJson(ItemStackData stack, boolean includeNbt, ItemLookup lookup) {
-        return stack.toJson(includeNbt, lookup);
     }
 }

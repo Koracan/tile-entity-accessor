@@ -2,6 +2,7 @@ package com.koracan.tea.ae;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.mc.NbtJson;
+import com.koracan.tea.model.CompactStacks;
 import com.koracan.tea.model.FluidQuery;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
@@ -64,6 +65,52 @@ public final class AeResourceViews {
         }
         if (out != null && resource.craftable) out.addProperty("craftable", true);
         return out;
+    }
+
+    public static ItemStackData itemWithDigest(ItemStackData data) {
+        if (data == null) return null;
+        String digest = data.nbtDigest;
+        if ((digest == null || digest.isEmpty()) && data.nbt != null) {
+            String computed = NbtJson.digest(data.nbt);
+            if (computed != null && !computed.isEmpty()) {
+                return new ItemStackData(
+                    data.item,
+                    data.meta,
+                    data.count,
+                    data.display,
+                    data.nbt,
+                    computed,
+                    data.hasNbt);
+            }
+        }
+        return data;
+    }
+
+    public static String itemToken(ItemStackData data, long count, boolean craftable, ItemLookup lookup) {
+        if (data == null) return "";
+        ItemStackData withDigest = itemWithDigest(data);
+        String token = CompactStacks.appendCraftable(CompactStacks.itemToken(withDigest, count), craftable);
+        return CompactStacks.appendInlineName(token, CompactStacks.itemDisplayName(withDigest, lookup));
+    }
+
+    public static String fluidToken(FluidStackData data, long amount, boolean craftable) {
+        if (data == null) return "";
+        String token = CompactStacks.appendCraftable(CompactStacks.fluidToken(data, amount), craftable);
+        return CompactStacks.appendInlineName(token, CompactStacks.fluidDisplayName(data));
+    }
+
+    public static String stackToken(ResourceStack stack, ItemLookup lookup) {
+        if (stack == null) return "";
+        if (stack.isItem()) return itemToken(stack.itemData(), stack.count, false, lookup);
+        if (stack.isFluid()) return fluidToken(stack.fluidData(), stack.count, false);
+        return "";
+    }
+
+    public static String storedToken(AeStoredResource resource, ItemLookup lookup) {
+        if (resource == null) return "";
+        if (resource.isItem()) return itemToken(resource.item, resource.count, resource.craftable, lookup);
+        if (resource.isFluid()) return fluidToken(resource.fluid, resource.count, resource.craftable);
+        return "";
     }
 
     public static String key(ItemStackData stack) {

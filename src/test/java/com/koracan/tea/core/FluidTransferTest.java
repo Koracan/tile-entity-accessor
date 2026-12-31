@@ -131,15 +131,9 @@ public class FluidTransferTest {
             json.get("moved")
                 .getAsInt());
         assertEquals(
-            "water",
-            json.getAsJsonObject("fluid")
-                .get("fluid")
+            "~water*500",
+            json.get("fluid")
                 .getAsString());
-        assertEquals(
-            500,
-            json.getAsJsonObject("fluid")
-                .get("amount")
-                .getAsInt());
         assertFalse(
             json.get("dryRun")
                 .getAsBoolean());
@@ -339,15 +333,10 @@ public class FluidTransferTest {
         assertFalse(
             result.get("dryRun")
                 .getAsBoolean());
-        JsonObject fluid = result.getAsJsonObject("fluid");
         assertEquals(
-            "water",
-            fluid.get("fluid")
+            "~water*150",
+            result.get("fluid")
                 .getAsString());
-        assertEquals(
-            150,
-            fluid.get("amount")
-                .getAsInt());
         assertEquals(
             850,
             result.get("toCapacityLeft")

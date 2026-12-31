@@ -11,10 +11,10 @@
 ## 构建与安装
 
 ```bash
-scripts/gradle build        # 产出 build/libs/tea-0.1.0.jar（reobf 版本）
+scripts/gradle build        # 产出 build/libs/tea-<version>.jar（reobf 版本）
 ```
 
-把 `build/libs/tea-0.1.0.jar` 放进服务端 `mods/`，重启服务器（纯服务端模组，客户端无需安装）。首次启动会生成 `config/tea.cfg`。默认值：
+把 `build/libs/tea-<version>.jar` 放进服务端 `mods/`，重启服务器（纯服务端模组，客户端无需安装）。首次启动会生成 `config/tea.cfg`。默认值：
 
 ```cfg
 agentChat {

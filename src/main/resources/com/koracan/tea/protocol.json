@@ -241,7 +241,7 @@
     },
     {
       "name": "StackView",
-      "description": "世界容器的物品栈形状（`search`/`transfer`/`tool.redeem` 等未紧凑化的响应）。协议 v6 的紧凑响应（`inspect` 槽位、配方产物/步骤、`craft.plan`、`ae.storage.list` 等）使用紧凑栈令牌，见概念 `compact-results`。",
+      "description": "世界容器的物品栈形状（`tool.redeem`、`job.status`/`job.list` 结果等未紧凑化的响应）。协议 v6 的紧凑响应（`inspect` 槽位、配方产物/步骤、`craft.plan`、`search`、`transfer`、`ae.storage.list` 等）使用紧凑栈令牌，见概念 `compact-results`。",
       "fields": [
         {
           "name": "item",
@@ -289,7 +289,7 @@
     },
     {
       "name": "ResourceStack",
-      "description": "AE 统一资源栈；`kind:\"item\"` 与 `kind:\"fluid\"` 两个变体。",
+      "description": "AE 统一资源栈（输入/内部模型）；协议 v6 的 AE 读取响应输出紧凑资源令牌，见概念 `compact-results`。",
       "fields": [
         {
           "name": "kind",
@@ -680,7 +680,7 @@
       "id": "compact-results",
       "title": "紧凑结果与栈令牌（协议 v6 默认）",
       "markdown": [
-        "协议 v6 起以下方法默认返回紧凑表示，不兼容 v5 旧形状：`recipe.find`/`recipe.get`/`recipe.pool.list`、`craft.plan`、`inspect`、`ae.network.get`/`ae.network.resolve`、`ae.storage.list`、`ae.providers.list`、`ae.part.list`、`help.list` 与 `help.get`（帮助方法的元组与布尔选项见各自方法说明）。",
+        "协议 v6 起以下方法默认返回紧凑表示，不兼容 v5 旧形状：`recipe.find`/`recipe.get`/`recipe.pool.list`、`craft.plan`、`inspect`、`search`/`transfer`、`ae.network.get`/`ae.network.resolve`、`ae.storage.list`、`ae.patterns.list`/`ae.patterns.add`/`ae.patterns.remove`、`ae.craft.plan`/`ae.craft.order`/`ae.craft.list`/`ae.craft.status` 的资源字段、`ae.providers.list`、`ae.part.list`、`ae.part.get`/`ae.part.update` 的 `filterSlots`、`help.list` 与 `help.get`（帮助方法的元组与布尔选项见各自方法说明）。",
         "",
         "**物品栈令牌**：`<itemId>[@<meta>][*<count>][!<nbtDigest>][+][|<name>][?<chance>]`。",
         "",
@@ -688,17 +688,17 @@
         "- `@meta` 仅在 `meta != 0` 时出现（`meta:-1` 通配写为 `@-1`）。",
         "- `*count` 仅在 `count != 1` 时出现。",
         "- `!nbtDigest` 仅在摘要非空时出现。",
-        "- `+` 仅用于 AE 存储资源且 `craftable` 为 true 时。",
-        "- `|<name>` 仅用于 `ae.storage.list` 的内联名称；`name` 取 `displayZh`（非空时），否则取 `display`；`|<name>` 位于令牌末尾（终止段），不与 `?chance` 同时出现。",
+        "- `+` 用于 AE 资源输出（`ae.storage.list`、`ae.patterns.*`、`ae.craft.*`、`ae.part.get/update` 的 `filterSlots`）中 `craftable` 为 true 时。",
+        "- `|<name>` 用于 AE 资源令牌（`ae.storage.list`、`ae.patterns.*`、`ae.craft.*`、`ae.part.get/update` 的 `filterSlots`）的内联名称；`name` 取 `displayZh`（非空时），否则取 `display`；`|<name>` 位于令牌末尾（终止段），不与 `?chance` 同时出现。",
         "- `?chance` 仅用于配方的物品产物/流体产物且概率小于 1.0 时；小数按 `Double.toString(rawChance/(double)fullChance)` 渲染（例如 `0.1`）。",
         "",
         "**流体令牌**：`~<fluidName>*<amount>[+][|<name>][?<chance>]`；`amount` 始终出现；`+`、`|<name>`、`?chance` 规则同上。",
         "",
         "示例：物品 `:gmi@11305`、`:gmi@-1*4!ab12cd`；流体 `~water*1000`；AE 存储可合成物品 `minecraft:stick*4+|木棍`；概率产物 `minecraft:coal*2?0.1`。",
         "",
-        "**响应级 `names` 字典**（`recipe.find`/`recipe.get`/`recipe.pool.list`、`inspect`、`craft.plan`）：可选字段 `names` 是 物品/流体身份键 -> 单个显示名（`displayZh` 非空时取它，否则取 `display`）的对象；配方家族覆盖输入选项、输出、副产物与流体输入/输出出现的身份，`inspect` 覆盖已占用槽位物品与流体端口。物品身份键为 `item[@meta]`（`meta != 0` 时追加 `@<meta>`），流体身份键为 `~<fluidName>`。空显示名不加入字典；字典为空时省略 `names` 字段；键按首次出现顺序确定性插入。",
+        "**响应级 `names` 字典**（`recipe.find`/`recipe.get`/`recipe.pool.list`、`inspect`、`craft.plan`、`search`、`transfer`）：可选字段 `names` 是 物品/流体身份键 -> 单个显示名（`displayZh` 非空时取它，否则取 `display`）的对象；配方家族覆盖输入选项、输出、副产物与流体输入/输出出现的身份，`inspect` 覆盖已占用槽位物品与流体端口，`search` 覆盖 `matches`/`items`，`transfer` 覆盖 `items`/`fluid`。物品身份键为 `item[@meta]`（`meta != 0` 时追加 `@<meta>`），流体身份键为 `~<fluidName>`。空显示名不加入字典；字典为空时省略 `names` 字段；键按首次出现顺序确定性插入。",
         "",
-        "**NBT 映射**（带 `nbt:true` 选项的方法，如 `inspect`、`ae.storage.list`）：可选字段 `nbt` 是 物品身份含摘要键 -> 完整类型化 NBT JSON 对象 的对象；键为 `item[@meta]`（`meta != 0` 时追加 `@<meta>`），摘要非空时追加 `!<digest>`（与令牌中的 `!nbtDigest` 同一摘要）。令牌中仍保留 `!nbtDigest`；没有 NBT 条目时省略 `nbt` 字段。"
+        "**NBT 映射**（带 `nbt:true` 选项的方法，如 `inspect`、`ae.storage.list`，以及 `ae.part.get/update` 的 NBT 过滤槽）：可选字段 `nbt` 是 物品身份含摘要键 -> 完整类型化 NBT JSON 对象 的对象；键为 `item[@meta]`（`meta != 0` 时追加 `@<meta>`），摘要非空时追加 `!<digest>`（与令牌中的 `!nbtDigest` 同一摘要）。令牌中仍保留 `!nbtDigest`；没有 NBT 条目时省略 `nbt` 字段。"
       ]
     },
     {
@@ -745,7 +745,7 @@
         "- 事件类型：",
         "  - `machine.state`：`data = {handle, state:MachineState}`，`handles=[handle]`；每 5 tick 检查，状态变化时发布。`MachineState` 为 `{formed, running, active, progress, maxProgress, error?, reason?, extra?}`。",
         "  - `job.state`：`data = {jobId, state, item, count, error?}`，`handles=[]`。",
-        "  - `ae.craft.state`：`data = {jobId, handle, state, resource:ResourceStack, count, cpu?:{id,name}, error?}`，`handles=[networkHandle]`；在下单及状态变为 `done|cancelled|failed` 时发布。"
+        "  - `ae.craft.state`：`data = {jobId, handle, state, resource:resourceToken, count, cpu?:{id,name}, error?}`，`handles=[networkHandle]`；在下单及状态变为 `done|cancelled|failed` 时发布（资源为紧凑 AE 资源令牌）。"
       ]
     },
     {
@@ -788,7 +788,7 @@
         "- `ResourceKey`：省略 `meta` = 0；省略 `nbtDigest` 或给空串匹配无 NBT 变体（不是歧义错误）。",
         "- `ResourceSpec`：省略 `count`/`amount` 默认 1；物品用 `count`，流体优先用 `amount`，也接受 `count` 作为别名；物品 NBT 只能用类型化 JSON 对象 `nbt` 给出，只给非空 `nbtDigest` 无法重建物品栈（`-32602`）；省略 `kind` 时可由唯一出现的 `item`/`fluid` 推断类型。",
         "- 物品名索引：服务端加载 `config/itempanel.csv`（NEI 物品面板 CSV；配置项 `itemNames.itemPanelCsv`）后，`ResourceSpec`/`ResourceKey` 的 `item` 除注册名外也接受 CSV 中文名或注册名查询；解析出多个不同 `item`/`meta` 候选时返回 `-32005` 且 `data` 为候选数组；省略 `meta` 时使用唯一候选的 meta，显式给出 `meta` 时按该 meta 过滤候选。",
-        "- 读取：`ResourceStack` 物品为 `{kind:\"item\", item, meta?, count, display?, displayZh?, nbtDigest?, nbt?}`，流体为 `{kind:\"fluid\", fluid, amount, display?}`。协议 v6 起 `ae.storage.list` 返回紧凑令牌与响应级 `nbt` 映射（见“AE 存储”和“紧凑结果”），不再返回 ResourceStack 数组。"
+        "- 读取：协议 v6 起 AE 读取输出（`ae.storage.list`、`ae.patterns.list/add/remove`、`ae.craft.plan/order/list/status`、`ae.part.get/update` 的 `filterSlots`）使用紧凑资源令牌（`item[@meta][*count][!digest][+]` + 可选内联 `|<name>`，流体为 `~fluid*amount` + 可选 `+`/`|<name>`）与必要的响应级 `nbt` 映射（见概念 `compact-results`），不再返回 ResourceStack 对象/数组。"
       ]
     },
     {
@@ -845,23 +845,23 @@
         "样板供应器是机器实现 `IInterfaceHost` 的 AE 网络节点（方块或线缆部件），节点句柄同拓扑 `p-...`。",
         "",
         "- `ae.providers.list` → `{providers:[[node, pos, side, type, name, size, used], ...], dim?, nextCursor?}`；`dim`/`pos` 规则同 AE 拓扑紧凑坐标；`side` 无面时为 `\"\"`；`size`/`used` 为样板槽总数/已用数。按节点位置/类型/句柄确定性排序分页。",
-        "- `ae.patterns.list` → `{patterns:[{provider, slot, type:\"crafting\"|\"processing\", inputs:[ResourceStack], outputs:[ResourceStack], substitutes, beSubstitute, valid}], nextCursor?}`；`provider` 指定时必须是该网络中的样板供应器（否则 `-32000`/`-32002`）；`inputs`/`outputs` 合并重复资源并求和，顺序确定；`query` 匹配任意输入/输出资源的名称（含 `item@meta`）或显示名包含，不区分大小写；非空但无法解码的槽位仍会列出，`valid:false`。",
-        "- `ae.patterns.add`：`{provider, slot?, replace?, spec:PatternSpec}` → `{provider, slot, pattern}`（`pattern` 含 `type/inputs/outputs/substitutes/beSubstitute/valid`，不含 provider/slot）。`spec` 字段见 `PatternSpec`。工作台样板使用 `encodedPattern` 并校验匹配工作台配方；处理样板使用 `encodedUltimatePattern`（支持流体栈）；编码结果必须能通过 `ICraftingPatternItem.getPatternForItem` 解码校验，否则 `-32602`。新增样板从网络物品存储消耗 1 个 AE2 空白样板（先模拟提取）；没有空白样板返回 `-32004`。省略 `slot` 使用第一个空槽位；提供槽位时若已被占用必须传 `replace:true`，否则 `-32003`；无空槽位返回 `-32003`；槽位越界返回 `-32602`。替换时旧编码样板回收到同一网络物品存储（写入前先模拟能否接收，不能接收返回 `-32003` 且不改动）；写入槽位后校验供应器能识别该样板并在需要时调用保存钩子；失败/异常会回滚槽位并归还空白样板，错误带说明（`-32003` 或失败原因）。未知 `provider` 句柄 `-32000`；节点不是样板供应器 `-32002`；供应器世界未加载 `-32001`。",
-        "- `ae.patterns.remove`：`{provider, slot, to?:Select}` → `{removed: patternView}`。`to` 省略时编码样板回收到同一 AE 网络物品存储；给了 `to` 时必须是物品选择（`handle` + 可选 `owner`/`slot`/`role`，不允许 `port`），先模拟能否接收再把编码样板投递到该世界容器；空槽位返回 `-32004`；槽位越界 `-32602`；目标/AE 存储无法接收返回 `-32003` 且槽位保持不变；未知提供者 `-32000`，非供应器 `-32002`；清空槽位后需通过 AE 变更路径刷新供应器合成列表并校验，失败则回滚。"
+        "- `ae.patterns.list` → `{patterns:[{provider, slot, type:\"crafting\"|\"processing\", inputs:[resourceToken], outputs:[resourceToken], substitutes, beSubstitute, valid}], nextCursor?}`；`provider` 指定时必须是该网络中的样板供应器（否则 `-32000`/`-32002`）；`inputs`/`outputs` 元素为紧凑 AE 资源令牌（含内联显示名与可选 `+` craftable 标记，见 `compact-results`），合并重复资源并求和，顺序确定；`query` 匹配任意输入/输出资源的名称（含 `item@meta`）或显示名包含，不区分大小写；非空但无法解码的槽位仍会列出，`valid:false`。",
+        "- `ae.patterns.add`：`{provider, slot?, replace?, spec:PatternSpec}` → `{provider, slot, pattern}`（pattern 含 type/inputs/outputs/substitutes/beSubstitute/valid，不含 provider/slot；inputs/outputs 为紧凑 AE 资源令牌数组）。`spec` 字段见 `PatternSpec`。工作台样板使用 `encodedPattern` 并校验匹配工作台配方；处理样板使用 `encodedUltimatePattern`（支持流体栈）；编码结果必须能通过 `ICraftingPatternItem.getPatternForItem` 解码校验，否则 `-32602`。新增样板从网络物品存储消耗 1 个 AE2 空白样板（先模拟提取）；没有空白样板返回 `-32004`。省略 `slot` 使用第一个空槽位；提供槽位时若已被占用必须传 `replace:true`，否则 `-32003`；无空槽位返回 `-32003`；槽位越界返回 `-32602`。替换时旧编码样板回收到同一网络物品存储（写入前先模拟能否接收，不能接收返回 `-32003` 且不改动）；写入槽位后校验供应器能识别该样板并在需要时调用保存钩子；失败/异常会回滚槽位并归还空白样板，错误带说明（`-32003` 或失败原因）。未知 `provider` 句柄 `-32000`；节点不是样板供应器 `-32002`；供应器世界未加载 `-32001`。",
+        "- `ae.patterns.remove`：`{provider, slot, to?:Select}` → `{removed: patternView}（patternView 的 inputs/outputs 为紧凑资源令牌数组）`。`to` 省略时编码样板回收到同一 AE 网络物品存储；给了 `to` 时必须是物品选择（`handle` + 可选 `owner`/`slot`/`role`，不允许 `port`），先模拟能否接收再把编码样板投递到该世界容器；空槽位返回 `-32004`；槽位越界 `-32602`；目标/AE 存储无法接收返回 `-32003` 且槽位保持不变；未知提供者 `-32000`，非供应器 `-32002`；清空槽位后需通过 AE 变更路径刷新供应器合成列表并校验，失败则回滚。"
       ]
     },
     {
       "id": "ae-crafting",
       "title": "AE 合成",
       "markdown": [
-        "- `ae.craft.plan`：`resource` 只用身份（内置数量被忽略），数量以 `count` 为准。响应延迟到 AE 合成模拟计算完成：`{resource:ResourceStack, count, feasible:bool, bytes:long, error?:string, plan?:[ResourceStack]}`；不可行时 `feasible:false` 并带 AE 错误。",
-        "- `ae.craft.order`：同样先模拟；不可行返回 `-32006`（消息为 AE 错误）；成功返回 `{jobId, cpu?:{id,name}, resource, count}`。`cpu` 省略由 AE 选择空闲 CPU；指定但不存在/不属于该网络返回 `-32000`；无可接受任务的 CPU（忙/容量/规则不允许）返回 `-32003`。下单使用非空 `ICraftingRequester`（不合并相同输出任务，带生命周期回调），产物通过 AE 外层网络处理回到同一网络存储（类似终端请求），使用系统 `BaseActionSource`，无代表玩家/权限档位。",
+        "- `ae.craft.plan`：`resource` 只用身份（内置数量被忽略），数量以 `count` 为准。响应延迟到 AE 合成模拟计算完成：`{resource:resourceToken, count, feasible:bool, bytes:long, error?:string, plan?:[resourceToken]}`；不可行时 `feasible:false` 并带 AE 错误。资源字段为紧凑 AE 资源令牌（见 `compact-results`）。",
+        "- `ae.craft.order`：同样先模拟；不可行返回 `-32006`（消息为 AE 错误）；成功返回 `{jobId, cpu?:{id,name}, resource:resourceToken, count}`。`cpu` 省略由 AE 选择空闲 CPU；指定但不存在/不属于该网络返回 `-32000`；无可接受任务的 CPU（忙/容量/规则不允许）返回 `-32003`。下单使用非空 `ICraftingRequester`（不合并相同输出任务，带生命周期回调），产物通过 AE 外层网络处理回到同一网络存储（类似终端请求），使用系统 `BaseActionSource`，无代表玩家/权限档位。",
         "- `ae.craft.list {handle}` → `{cpus:[CpuView], jobs:[JobView]}`（`jobs` 只含本运行进程跟踪的该网络任务）。`ae.craft.status` 未知任务 `-32004`；`ae.craft.cancel` 未知任务 `-32004`，已结束任务返回 `{cancelled:false}`。",
         "- 任务记录仅在内存中，不跨服务器重启持久化（AE CPU 自身任务按 AE 规则持久化）。",
         "",
-        "`CpuView`：`{id:\"k-<16hex>\", name, busy, coProcessors, availableBytes, usedBytes?, startCount?, remainingCount?, finalOutput?:ResourceStack, elapsedTicks?, craftingAllow?}`；`craftingAllow` 为 AE `CraftingAllow` 枚举名。",
+        "`CpuView`：`{id:\"k-<16hex>\", name, busy, coProcessors, availableBytes, usedBytes?, startCount?, remainingCount?, finalOutput?:resourceToken, elapsedTicks?, craftingAllow?}`；`craftingAllow` 为 AE `CraftingAllow` 枚举名。",
         "",
-        "`JobView`：`{jobId, handle, state:\"running\"|\"done\"|\"cancelled\"|\"failed\", resource:ResourceStack, count, cpu?:{id,name}, startedTick, progress?:{usedBytes?, startCount?, remainingCount?, finalOutput?:ResourceStack}, error?}`。"
+        "`JobView`：`{jobId, handle, state:\"running\"|\"done\"|\"cancelled\"|\"failed\", resource:resourceToken, count, cpu?:{id,name}, startedTick, progress?:{usedBytes?, startCount?, remainingCount?, finalOutput?:resourceToken}, error?}`。"
       ]
     },
     {
@@ -881,7 +881,8 @@
         "  settings?: {\"<SETTING_ENUM_NAME>\": \"<ENUM_VALUE_NAME>\", ...},",
         "  settingOptions?: {\"<SETTING_ENUM_NAME>\": [\"<值名>\", ...]},",
         "  priority?: int,",
-        "  filterSlots?: [ResourceStack|null, ...],",
+        "  filterSlots?: [resourceToken|null, ...],",
+        "  nbt?: {\"<itemKeyWithDigest>\": <typed NBT JSON>},",
         "  oreFilter?: string,",
         "  upgrades?: {\"<UPGRADE_ENUM_NAME>\": int, ...},",
         "  levelEmitter?: {threshold:long, stored:long} | {slots:[{index, threshold, active, inverted, stored}]}",
@@ -900,7 +901,8 @@
         "- `filterSlots`：**完整替换**，长度必须等于当前过滤槽数量（不匹配返回 `-32602`）；每项为 ResourceSpec 或 `null`；仅支持物品的过滤栏位拒绝流体（`-32602`）。",
         "- `oreFilter`：字符串，通过 `IOreFilterable.setFilter`。",
         "- `levelEmitter`：基础型只接受 `threshold`（给 `slots` 返回 `-32002`）；高级型只接受 `slots:[{index, threshold?, active?, inverted?}]`（给 `threshold` 返回 `-32002`；`index` 必填且必须为现有槽位，重复/越界/未知字段返回 `-32602`）。",
-        "- 所有请求先完整校验再应用；节点不支持某能力/字段返回 `-32002`，参数/值/槽位长度非法返回 `-32602`，未知节点 `-32000`，未加载 `-32001`。"
+        "- 所有请求先完整校验再应用；节点不支持某能力/字段返回 `-32002`，参数/值/槽位长度非法返回 `-32602`，未知节点 `-32000`，未加载 `-32001`。",
+        "- `filterSlots` 元素为非 null 的紧凑 AE 资源令牌或 `null`；物品过滤槽若带完整 NBT，则放在顶层可选 `nbt` 映射中（键为含摘要的物品身份 `item[@meta][!digest]`）。"
       ]
     },
     {
@@ -1121,16 +1123,18 @@
           "description": "上一页 `nextCursor`，非负十进制字符串。"
         }
       ],
-      "result": "{results:[{handle, kind, name, pos, machine?, matches?:[StackView], items?:[StackView]}], nextCursor?}",
+      "result": "{results:[{handle, kind, name, pos:[dim,x,y,z], machine?, matches?:[itemToken], items?:[itemToken]}], nextCursor?, names?:{}}",
       "errors": [
         -32602
       ],
       "notes": [
         "`kind` 可为 `container|chest|machine|multiblock|fluid|any`；实现流体处理器但没有物品栏的方块/机器以 `kind:\"fluid\"` 列出。",
-        "`item` 按物品查询串过滤并返回 `matches` 聚合；`summary:true` 附带全部物品的聚合 `items`；`cursor` 翻页；结果按维度/坐标/句柄排序。"
+        "`item` 按物品查询串过滤并返回 `matches` 聚合；`summary:true` 附带全部物品的聚合 `items`；`cursor` 翻页；结果按维度/坐标/句柄排序。",
+        "协议 v6 起 `pos` 为紧凑数组 `[dim,x,y,z]`；`matches`/`items` 元素为物品栈令牌，响应级可选 `names` 字典记录显示名（规则见概念 `compact-results`）。"
       ],
       "concepts": [
-        "handles"
+        "handles",
+        "compact-results"
       ]
     },
     {
@@ -1288,7 +1292,7 @@
           "default": false
         }
       ],
-      "result": "物品模式：`{moved, dryRun, items:[StackView], toCapacityLeft}`；流体模式：`{moved, dryRun, fluid:{fluid, amount, display?}, toCapacityLeft}`。",
+      "result": "物品模式：`{moved, dryRun, items:[itemToken], toCapacityLeft, names?:{}}`；流体模式：`{moved, dryRun, fluid:fluidToken, toCapacityLeft, names?:{}}`。",
       "errors": [
         -32602,
         -32000,
@@ -1298,11 +1302,13 @@
       ],
       "notes": [
         "物品模式（未给 `fluid`）：`{from,to,item?,count?,dryRun?}`；流体模式（给了 `fluid`）：`{from,to,fluid?,count?,dryRun?}`；`item` 与 `fluid` 同时给出返回 `-32602`。",
-        "单次调用原子执行（先模拟再应用，失败回滚），`moved:0` 是正常结果；`dryRun:true` 只模拟；流体模式每次移动源选择中匹配的第一种流体类型。"
+        "单次调用原子执行（先模拟再应用，失败回滚），`moved:0` 是正常结果；`dryRun:true` 只模拟；流体模式每次移动源选择中匹配的第一种流体类型。",
+        "协议 v6 起返回紧凑栈令牌；可选响应级 `names` 字典记录物品/流体显示名（规则见概念 `compact-results`）。"
       ],
       "concepts": [
         "select-rules",
-        "item-queries"
+        "item-queries",
+        "compact-results"
       ]
     },
     {
@@ -2221,14 +2227,15 @@
           "default": 100
         }
       ],
-      "result": "{patterns:[{provider, slot, type:\"crafting\"|\"processing\", inputs:[ResourceStack], outputs:[ResourceStack], substitutes, beSubstitute, valid}], nextCursor?}",
+      "result": "{patterns:[{provider, slot, type:\"crafting\"|\"processing\", inputs:[resourceToken], outputs:[resourceToken], substitutes, beSubstitute, valid}], nextCursor?}",
       "errors": [
         -32602,
         -32000,
         -32002
       ],
       "notes": [
-        "非空但无法解码的槽位仍会列出，`valid:false`；语义见“AE 样板”。"
+        "非空但无法解码的槽位仍会列出，`valid:false`；语义见“AE 样板”。",
+        "`inputs`/`outputs` 元素为紧凑 AE 资源令牌（含内联显示名与可选 `+` craftable 标记，规则见概念 `compact-results`）。"
       ],
       "concepts": [
         "ae-patterns",
@@ -2266,7 +2273,7 @@
           "description": "样板规格。"
         }
       ],
-      "result": "{provider, slot, pattern:{type, inputs, outputs, substitutes, beSubstitute, valid}}",
+      "result": "{provider, slot, pattern:{type, inputs:[resourceToken], outputs:[resourceToken], substitutes, beSubstitute, valid}}",
       "errors": [
         -32602,
         -32000,
@@ -2278,7 +2285,8 @@
         -32099
       ],
       "notes": [
-        "新增会从 AE 网络物品存储消耗 1 个空白样板；替换时旧样板回收到同一网络存储；失败回滚并归还空白样板；细节见“AE 样板”。"
+        "新增会从 AE 网络物品存储消耗 1 个空白样板；替换时旧样板回收到同一网络存储；失败回滚并归还空白样板；细节见“AE 样板”。",
+        "`pattern.inputs`/`outputs` 为紧凑 AE 资源令牌数组（见概念 `compact-results`）。"
       ],
       "concepts": [
         "ae-patterns",
@@ -2309,7 +2317,7 @@
           "description": "物品选择（不允许 `port`）；省略时回收到同一 AE 网络物品存储。"
         }
       ],
-      "result": "{removed:{provider, slot, type, inputs, outputs, substitutes, beSubstitute, valid}}",
+      "result": "{removed:{provider, slot, type, inputs:[resourceToken], outputs:[resourceToken], substitutes, beSubstitute, valid}}",
       "errors": [
         -32602,
         -32000,
@@ -2321,7 +2329,8 @@
         -32099
       ],
       "notes": [
-        "空槽位 `-32004`；目标/AE 存储无法接收 `-32003` 且槽位不变；细节见“AE 样板”。"
+        "空槽位 `-32004`；目标/AE 存储无法接收 `-32003` 且槽位不变；细节见“AE 样板”。",
+        "`removed.inputs`/`outputs` 为紧凑 AE 资源令牌数组（见概念 `compact-results`）。"
       ],
       "concepts": [
         "ae-patterns",
@@ -2352,7 +2361,7 @@
           "description": "目标数量（>0）。"
         }
       ],
-      "result": "{resource:ResourceStack, count:long, feasible:boolean, bytes:long, error?:string, plan?:[ResourceStack]}",
+      "result": "{resource:resourceToken, count:long, feasible:boolean, bytes:long, error?:string, plan?:[resourceToken]}",
       "errors": [
         -32602,
         -32000,
@@ -2362,7 +2371,8 @@
         -32099
       ],
       "notes": [
-        "响应延迟到 AE 合成模拟计算完成；不可行时 `feasible:false` 并带 AE 错误（不是 RPC 错误）；语义见“AE 合成”。"
+        "响应延迟到 AE 合成模拟计算完成；不可行时 `feasible:false` 并带 AE 错误（不是 RPC 错误）；语义见“AE 合成”。",
+        "`resource`/`plan[]` 为紧凑 AE 资源令牌（见概念 `compact-results`）。"
       ],
       "concepts": [
         "ae-crafting",
@@ -2399,7 +2409,7 @@
           "description": "指定合成 CPU 句柄（`k-...`）；省略由 AE 选择空闲 CPU。"
         }
       ],
-      "result": "{jobId:string, cpu?:{id, name}, resource:ResourceStack, count:long}",
+      "result": "{jobId:string, cpu?:{id, name}, resource:resourceToken, count:long}",
       "errors": [
         -32602,
         -32000,
@@ -2412,7 +2422,7 @@
       ],
       "notes": [
         "同样先模拟；不可行返回 `-32006`（消息为 AE 错误）；`cpu` 指定但不存在/不属于该网络返回 `-32000`；无可接受任务的 CPU（忙/容量/规则不允许）返回 `-32003`。",
-        "下单行为与任务记录语义见“AE 合成”。"
+        "下单行为与任务记录语义见“AE 合成”；响应中的资源为紧凑 AE 资源令牌。"
       ],
       "concepts": [
         "ae-crafting",
@@ -2437,7 +2447,7 @@
         -32000
       ],
       "notes": [
-        "`jobs` 只含本运行进程跟踪的该网络任务；形状见“AE 合成”。"
+        "`jobs` 只含本运行进程跟踪的该网络任务；形状见“AE 合成”（资源字段为紧凑令牌）。"
       ],
       "concepts": [
         "ae-crafting"
@@ -2606,7 +2616,8 @@
         -32099
       ],
       "notes": [
-        "只允许 `node/settings/priority/filterSlots/oreFilter/levelEmitter`（未知顶层字段 `-32602`）；所有请求先完整校验再应用；语义见“AE 部件配置”。"
+        "只允许 `node/settings/priority/filterSlots/oreFilter/levelEmitter`（未知顶层字段 `-32602`）；所有请求先完整校验再应用；语义见“AE 部件配置”。",
+        "响应与 `ae.part.get` 同形状；`filterSlots` 为非 null 紧凑资源令牌与 null 的数组，带 NBT 时附加顶层 `nbt` 映射。"
       ],
       "concepts": [
         "ae-part-config"

@@ -12,6 +12,7 @@ import org.junit.Test;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.ItemLookup;
@@ -107,36 +108,15 @@ public class PatternViewDataTest {
                 .getAsBoolean());
         assertFalse(withPrefix.has("craftable"));
 
-        JsonObject input = withPrefix.getAsJsonArray("inputs")
+        JsonPrimitive input = withPrefix.getAsJsonArray("inputs")
             .get(0)
-            .getAsJsonObject();
+            .getAsJsonPrimitive();
+        assertEquals("minecraft:planks@1|Spruce Planks", input.getAsString());
         assertEquals(
-            "item",
-            input.get("kind")
+            "minecraft:stick*4|Stick",
+            withPrefix.getAsJsonArray("outputs")
+                .get(0)
                 .getAsString());
-        assertEquals(
-            "minecraft:planks",
-            input.get("item")
-                .getAsString());
-        assertEquals(
-            1,
-            input.get("meta")
-                .getAsInt());
-        assertEquals(
-            1L,
-            input.get("count")
-                .getAsLong());
-        assertEquals(
-            "Spruce Planks",
-            input.get("display")
-                .getAsString());
-        JsonObject output = withPrefix.getAsJsonArray("outputs")
-            .get(0)
-            .getAsJsonObject();
-        assertEquals(
-            4L,
-            output.get("count")
-                .getAsLong());
 
         PatternViewData fluidView = new PatternViewData(
             "processing",
@@ -149,20 +129,9 @@ public class PatternViewDataTest {
         assertFalse(plain.has("provider"));
         assertFalse(plain.has("slot"));
         JsonArray inputs = plain.getAsJsonArray("inputs");
-        JsonObject lava = inputs.get(0)
-            .getAsJsonObject();
-        assertEquals(
-            "fluid",
-            lava.get("kind")
-                .getAsString());
-        assertEquals(
-            "lava",
-            lava.get("fluid")
-                .getAsString());
-        assertEquals(
-            250L,
-            lava.get("amount")
-                .getAsLong());
+        JsonPrimitive lava = inputs.get(0)
+            .getAsJsonPrimitive();
+        assertEquals("~lava*250|Lava", lava.getAsString());
 
         PatternViewData invalid = PatternViewData.invalid();
         JsonObject invalidJson = PatternViews.patternJson(invalid, null, null, ItemLookup.empty());

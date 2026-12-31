@@ -235,13 +235,13 @@ public class HelpApiTest {
     public void getMethodIncludeTypesExpandsReferencedTypes() {
         Harness harness = new Harness();
         JsonObject result = harness.result(
-            "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"help.get\",\"params\":{\"name\":\"transfer\",\"includeTypes\":true}}");
+            "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"help.get\",\"params\":{\"name\":\"tool.redeem\",\"includeTypes\":true}}");
         assertEquals(
             "method",
             result.get("kind")
                 .getAsString());
         assertEquals(
-            "transfer",
+            "tool.redeem",
             result.get("name")
                 .getAsString());
 

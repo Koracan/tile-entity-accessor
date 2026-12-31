@@ -64,7 +64,7 @@ node scripts/tea.mjs wait --types ae.craft.state --handles n-0123456789abcdef --
 - **先查再调**：不记得能力先 `list`；不确定参数、返回、限制或错误码先 `help <方法名|类型名|概念id>`，不要猜参数形状或字段名。`help` 会给出参数、返回、说明、错误码、引用类型与相关概念索引。
 - `call` 不绑定方法列表：直接把方法名和 JSON 参数传给 `call`。
 - `list` 只给简要能力索引（每个方法一行简述，`--group`/`--search` 可过滤，`--errors` 附错误码表）；`help` 默认省略引用类型定义，需要字段定义时加 `--include-types`；概念正文用 `help <概念id>`。
-- 协议 v6 默认返回精简结果（详见 `help compact-results`）：物品/流体使用紧凑 token（如 `item@meta*count!nbtDigest`、`~fluid*amount`），显示名集中在响应级 `names` 字典或 AE 存储条目内联名称（`|名称`）；`inspect` 只列占用槽位并用 `empty` 区间压缩空槽；`recipe.find/get/pool.list`、`craft.plan`、`ae.network.get/resolve`、`ae.storage.list`、`ae.providers.list`、`ae.part.list`、`help.list` 均按 v6 精简形状返回，不要按旧字段猜测。
+- 协议 v6 默认返回精简结果（详见 `help compact-results`）：物品/流体使用紧凑 token（如 `item@meta*count!nbtDigest`、`~fluid*amount`），显示名集中在响应级 `names` 字典或 AE 资源令牌内联名称（`|名称`）；`search` 的 `pos` 是 `[dim,x,y,z]`，其 `matches`/`items` 与 `transfer` 的 `items`/`fluid` 均为 token；`inspect` 只列占用槽位并用 `empty` 区间压缩空槽；`recipe.find/get/pool.list`、`craft.plan`、`ae.network.get/resolve`、`ae.storage.list`、`ae.providers.list`、`ae.part.list`、`help.list` 均按 v6 精简形状返回；`ae.patterns.*` 的 `inputs`/`outputs`、`ae.craft.*` 的资源字段及 `ae.part.get/update` 的 `filterSlots` 均为 AE 资源 token（可带 `+` 与内联名称，NBT 在响应级 `nbt` 映射），不要按旧字段猜测。
 
 ## 工作流
 

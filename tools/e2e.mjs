@@ -28,7 +28,10 @@ function fail(msg) {
   throw new Error(msg);
 }
 function check(cond, msg) { if (!cond) fail(msg); }
-function nearPos(r, p) { return r && r.pos && r.pos.x === p[0] && r.pos.y === p[1] && r.pos.z === p[2]; }
+function nearPos(r, p) {
+  return r && Array.isArray(r.pos) && r.pos.length === 4
+    && r.pos[1] === p[0] && r.pos[2] === p[1] && r.pos[3] === p[2];
+}
 
 const SIDES = new Set(['', 'down', 'up', 'north', 'south', 'east', 'west']);
 function checkSide(side, label) {
@@ -611,7 +614,7 @@ async function main() {
     check(await fluidAmount(tank3) === 300, 'tank3 after fluid inject != 300');
     check(await networkWater(net) === 900, 'network water after inject != 900');
     const worldFluid = await call('transfer', { from: { handle: tank3 }, to: { handle: tank2 }, fluid: 'water', count: 100 });
-    check(worldFluid.moved === 100 && worldFluid.fluid && worldFluid.fluid.fluid === 'water', 'world fluid transfer ' + JSON.stringify(worldFluid));
+    check(worldFluid.moved === 100 && worldFluid.fluid && parseFluidToken(worldFluid.fluid).fluid === 'water', 'world fluid transfer ' + JSON.stringify(worldFluid));
     check(await fluidAmount(tank3) === 200 && await fluidAmount(tank2) === 900, 'tank amounts after world fluid transfer wrong');
     log('fluid AE storage extract/inject OK');
 
@@ -643,7 +646,7 @@ async function main() {
     log('added crafting pattern ' + JSON.stringify(addedCraft));
     check(addedCraft.pattern && addedCraft.pattern.type === 'crafting' && addedCraft.pattern.valid === true, 'crafting pattern add failed');
     const craftedOutputs = addedCraft.pattern.outputs || [];
-    const plankPerCraft = (craftedOutputs.find((o) => o.item === 'minecraft:planks') || {}).count || 0;
+    const plankPerCraft = (craftedOutputs.map(parseItemToken).find((o) => o.item === 'minecraft:planks') || {}).count || 0;
     check(plankPerCraft >= 1, 'pattern has no planks output: ' + JSON.stringify(craftedOutputs));
     check((await call('ae.storage.get', { handle: net, resource: blankKey })).stored === 63, 'blank pattern was not consumed');
 
@@ -655,7 +658,7 @@ async function main() {
     const planOk = await call('ae.craft.plan', { handle: net, resource: { kind: 'item', item: 'minecraft:planks', meta: 0 }, count: 4 });
     log('ae.craft.plan ' + JSON.stringify(planOk));
     check(planOk.feasible === true && planOk.bytes > 0, 'AE plan not feasible');
-    const planLogs = planOk.plan ? planOk.plan.find((p) => p.item === 'minecraft:log') : null;
+    const planLogs = planOk.plan ? planOk.plan.map(parseItemToken).find((p) => p.item === 'minecraft:log') : null;
     const expectedCrafts = Math.ceil(4 / plankPerCraft);
     check(planLogs && planLogs.count === expectedCrafts, 'expected plan to consume ' + expectedCrafts + ' logs, got ' + JSON.stringify(planOk.plan));
 
@@ -763,7 +766,7 @@ async function main() {
     filterPatch[0] = { kind: 'item', item: 'minecraft:diamond', count: 1 };
     const ifaceUpd = await call('ae.part.update', { node: ifacePart.node, priority: 5, filterSlots: filterPatch });
     check(ifaceUpd.priority === 5, 'priority update failed');
-    check(ifaceUpd.filterSlots[0] && ifaceUpd.filterSlots[0].item === 'minecraft:diamond', 'filterSlots update failed');
+    check(ifaceUpd.filterSlots[0] && parseItemToken(ifaceUpd.filterSlots[0]).item === 'minecraft:diamond', 'filterSlots update failed');
     const settingName = Object.keys(ifaceGet.settings).find((k) => (ifaceGet.settingOptions[k] || []).some((v) => v !== ifaceGet.settings[k]));
     check(settingName, 'no toggleable interface setting found');
     const newSettingVal = ifaceGet.settingOptions[settingName].find((v) => v !== ifaceGet.settings[settingName]);

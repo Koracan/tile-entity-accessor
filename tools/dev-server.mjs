@@ -9,12 +9,38 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SERVER_DIR = path.join(ROOT, '.tmp', 'server');
 const LOG_FILE = path.join(ROOT, '.tmp', 'dev-server.log');
 const PID_FILE = path.join(ROOT, '.tmp', 'dev-server.pid');
-const JAR_SRC = path.join(ROOT, 'build', 'libs', 'tea-0.1.0.jar');
-const JAR_DST = path.join(SERVER_DIR, 'mods', 'tea-0.1.0.jar');
+const BUILD_GRADLE = path.join(ROOT, 'build.gradle.kts');
 const WS_PORT = Number(process.env.TEA_WS_PORT || 25581);
 const GAME_PORT = 25665;
 
 function log(msg) { console.log('[dev-server] ' + msg); }
+
+function readModVersion() {
+  let text;
+  try {
+    text = fs.readFileSync(BUILD_GRADLE, 'utf8');
+  } catch (e) {
+    throw new Error('cannot read ' + BUILD_GRADLE + ': ' + (e && e.message || e));
+  }
+  const match = text.match(/modVersion["']?\s*\]?\s*=\s*["']([^"']+)["']/);
+  if (!match || !match[1]) throw new Error('cannot find modVersion in ' + BUILD_GRADLE);
+  return match[1];
+}
+
+const MOD_VERSION = readModVersion();
+const JAR_NAME = 'tea-' + MOD_VERSION + '.jar';
+const JAR_SRC = path.join(ROOT, 'build', 'libs', JAR_NAME);
+const JAR_DST = path.join(SERVER_DIR, 'mods', JAR_NAME);
+
+function removeStaleModJars() {
+  const modsDir = path.join(SERVER_DIR, 'mods');
+  if (!fs.existsSync(modsDir)) return;
+  for (const name of fs.readdirSync(modsDir)) {
+    if (name !== JAR_NAME && /^tea-.*\.jar$/.test(name)) {
+      fs.rmSync(path.join(modsDir, name), { force: true });
+    }
+  }
+}
 
 function writeConfig() {
   const cfg = [
@@ -98,6 +124,7 @@ export async function startServer(opts = {}) {
     throw new Error('game port ' + GAME_PORT + ' is already in use');
   }
 
+  removeStaleModJars();
   fs.copyFileSync(JAR_SRC, JAR_DST);
   writeConfig();
   ensureTestServerPort();

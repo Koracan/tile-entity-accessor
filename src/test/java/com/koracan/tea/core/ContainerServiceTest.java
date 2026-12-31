@@ -134,8 +134,8 @@ public class ContainerServiceTest {
                 .getAsString());
         assertEquals(
             -1,
-            first.getAsJsonObject("pos")
-                .get("dim")
+            first.getAsJsonArray("pos")
+                .get(0)
                 .getAsInt());
         assertFalse(first.has("machine"));
         assertFalse(first.has("matches"));
@@ -239,90 +239,62 @@ public class ContainerServiceTest {
         assertFalse(chestB.has("items"));
         JsonArray matchesB = chestB.getAsJsonArray("matches");
         assertEquals(2, matchesB.size());
-        JsonObject coalB = matchesB.get(0)
-            .getAsJsonObject();
         assertEquals(
-            "minecraft:coal",
-            coalB.get("item")
+            "minecraft:coal*20",
+            matchesB.get(0)
                 .getAsString());
         assertEquals(
-            20,
-            coalB.get("count")
-                .getAsInt());
-        assertFalse(coalB.has("meta"));
-        JsonObject charcoalB = matchesB.get(1)
-            .getAsJsonObject();
-        assertEquals(
-            "minecraft:coal",
-            charcoalB.get("item")
+            "minecraft:coal@1*4",
+            matchesB.get(1)
                 .getAsString());
-        assertEquals(
-            1,
-            charcoalB.get("meta")
-                .getAsInt());
-        assertEquals(
-            4,
-            charcoalB.get("count")
-                .getAsInt());
 
         JsonObject chestA = entries.get(1);
         assertEquals(
-            1,
-            chestA.getAsJsonArray("matches")
-                .size());
-        assertEquals(
-            32,
+            "minecraft:coal*32",
             chestA.getAsJsonArray("matches")
                 .get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
+                .getAsString());
         assertEquals(
-            8,
+            "minecraft:coal*8",
             entries.get(2)
                 .getAsJsonArray("matches")
                 .get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
+                .getAsString());
         assertEquals(
-            5,
+            "minecraft:coal*5",
             entries.get(3)
                 .getAsJsonArray("matches")
                 .get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
+                .getAsString());
+        assertEquals(
+            "Coal",
+            result.getAsJsonObject("names")
+                .get("minecraft:coal")
+                .getAsString());
 
         JsonObject ironResult = service.search(TestData.json("{\"item\":\"iron\"}"));
         assertEquals(Arrays.asList("c-a", "m-furnace"), handles(ironResult));
         assertEquals(
-            5,
+            "minecraft:iron_ingot*5",
             results(ironResult).get(0)
                 .getAsJsonArray("matches")
                 .get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
+                .getAsString());
         assertEquals(
-            2,
+            "minecraft:iron_ingot*2",
             results(ironResult).get(1)
                 .getAsJsonArray("matches")
                 .get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
+                .getAsString());
 
         JsonObject cokeResult = service.search(TestData.json("{\"item\":\"gregtech:coke\"}"));
         assertEquals(Arrays.asList("m-oven"), handles(cokeResult));
         assertEquals(
-            16,
+            "gregtech:coke*16",
             results(cokeResult).get(0)
                 .getAsJsonArray("matches")
                 .get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
+                .getAsString());
 
         JsonObject noneResult = service.search(TestData.json("{\"item\":\"nothing-matches\"}"));
         assertTrue(results(noneResult).isEmpty());
@@ -339,70 +311,44 @@ public class ContainerServiceTest {
         JsonArray ovenItems = oven.getAsJsonArray("items");
         assertEquals(2, ovenItems.size());
         assertEquals(
-            "gregtech:coke",
+            "gregtech:coke*16",
             ovenItems.get(0)
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
         assertEquals(
-            16,
-            ovenItems.get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
-        assertEquals(
-            "minecraft:coal",
+            "minecraft:coal*8",
             ovenItems.get(1)
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
-        assertEquals(
-            8,
-            ovenItems.get(1)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
 
         JsonObject all = service.search(TestData.json("{\"summary\":true}"));
         assertEquals(5, results(all).size());
         JsonObject barrel = results(all).get(0);
         assertFalse(barrel.has("matches"));
         assertEquals(
-            3,
+            "minecraft:dirt*3",
             barrel.getAsJsonArray("items")
                 .get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
+                .getAsString());
         JsonObject chestB = results(all).get(1);
         JsonArray chestBItems = chestB.getAsJsonArray("items");
         assertEquals(2, chestBItems.size());
         assertEquals(
-            20,
+            "minecraft:coal*20",
             chestBItems.get(0)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
+                .getAsString());
         assertEquals(
-            4,
+            "minecraft:coal@1*4",
             chestBItems.get(1)
-                .getAsJsonObject()
-                .get("count")
-                .getAsInt());
+                .getAsString());
         JsonObject furnace = results(all).get(4);
         JsonArray furnaceItems = furnace.getAsJsonArray("items");
         assertEquals(2, furnaceItems.size());
         assertEquals(
-            "minecraft:coal",
+            "minecraft:coal*5",
             furnaceItems.get(0)
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
         assertEquals(
-            "minecraft:iron_ingot",
+            "minecraft:iron_ingot*2",
             furnaceItems.get(1)
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
 
         FakeWorldGateway gw = sampleGateway();

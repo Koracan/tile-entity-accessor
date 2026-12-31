@@ -9,7 +9,7 @@
 ```bash
 scripts/gradle spotlessApply   # 提交/构建前必须先格式化的代码（Java 代码；文档改动可只跑 build/check）
 scripts/gradle test            # 单元测试，无需启动 MC
-scripts/gradle build           # spotlessCheck + test + reobfJar -> build/libs/tea-0.1.0.jar
+scripts/gradle build           # spotlessCheck + test + reobfJar -> build/libs/tea-<version>.jar
 ```
 
 纯逻辑单元测试位于 `src/test/java`；逻辑改动应优先用单测验证。提交前运行 `scripts/gradle spotlessApply && scripts/gradle build`。

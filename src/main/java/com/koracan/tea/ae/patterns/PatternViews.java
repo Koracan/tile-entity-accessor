@@ -96,8 +96,8 @@ public final class PatternViews {
         if (resources != null) {
             for (AeStoredResource resource : resources) {
                 if (resource == null) continue;
-                JsonObject json = AeResourceViews.storedToJson(resource, false, lookup);
-                if (json != null) array.add(json);
+                String token = AeResourceViews.storedToken(resource, lookup);
+                if (!token.isEmpty()) array.add(new JsonPrimitive(token));
             }
         }
         return array;

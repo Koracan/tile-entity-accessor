@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Roles;
@@ -174,16 +175,13 @@ public class LazySlotNbtTest {
         ContainerApi service = new ContainerApi(gatewayWith(chest), ItemLookup.empty());
 
         JsonObject search = service.search(TestData.json("{\"item\":\"minecraft:coal\"}"));
-        JsonObject match = search.getAsJsonArray("results")
+        JsonPrimitive match = search.getAsJsonArray("results")
             .get(0)
             .getAsJsonObject()
             .getAsJsonArray("matches")
             .get(0)
-            .getAsJsonObject();
-        assertEquals(
-            "digest-a",
-            match.get("nbtDigest")
-                .getAsString());
+            .getAsJsonPrimitive();
+        assertEquals("minecraft:coal*10!digest-a", match.getAsString());
         JsonObject compact = service.inspect(TestData.json("{\"handle\":\"c-nbt\"}"));
         JsonObject compactSlot = compact.getAsJsonArray("slots")
             .get(0)

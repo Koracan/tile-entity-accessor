@@ -175,15 +175,9 @@ public class AeCraftServiceTest {
         call.callback.onSimulationComplete(new CraftPlanResult("sim", true, 256L, null, plan));
         JsonObject result = (JsonObject) future.get(1, TimeUnit.SECONDS);
         assertEquals(
-            "minecraft:coal",
-            result.getAsJsonObject("resource")
-                .get("item")
+            "minecraft:coal*5",
+            result.get("resource")
                 .getAsString());
-        assertEquals(
-            5L,
-            result.getAsJsonObject("resource")
-                .get("count")
-                .getAsLong());
         assertEquals(
             5L,
             result.get("count")
@@ -199,10 +193,8 @@ public class AeCraftServiceTest {
         JsonArray planArray = result.getAsJsonArray("plan");
         assertEquals(1, planArray.size());
         assertEquals(
-            "minecraft:planks",
+            "minecraft:planks*4",
             planArray.get(0)
-                .getAsJsonObject()
-                .get("item")
                 .getAsString());
         assertTrue(h.sink.events.isEmpty());
     }
@@ -359,9 +351,8 @@ public class AeCraftServiceTest {
                 .get("name")
                 .getAsString());
         assertEquals(
-            "minecraft:coal",
-            out.getAsJsonObject("resource")
-                .get("item")
+            "minecraft:coal*10",
+            out.get("resource")
                 .getAsString());
         assertEquals(
             10L,
@@ -391,9 +382,8 @@ public class AeCraftServiceTest {
             running.data.get("count")
                 .getAsLong());
         assertEquals(
-            "minecraft:coal",
-            running.data.getAsJsonObject("resource")
-                .get("item")
+            "minecraft:coal*10",
+            running.data.get("resource")
                 .getAsString());
         assertEquals(
             CPU_ID,
@@ -431,10 +421,9 @@ public class AeCraftServiceTest {
                 .get("remainingCount")
                 .getAsLong());
         assertEquals(
-            "minecraft:coal",
+            "minecraft:coal*10",
             status.getAsJsonObject("progress")
-                .getAsJsonObject("finalOutput")
-                .get("item")
+                .get("finalOutput")
                 .getAsString());
         assertEquals(
             CPU_ID,
@@ -830,9 +819,8 @@ public class AeCraftServiceTest {
             second.get("craftingAllow")
                 .getAsString());
         assertEquals(
-            "minecraft:diamond",
-            second.getAsJsonObject("finalOutput")
-                .get("item")
+            "minecraft:diamond*64",
+            second.get("finalOutput")
                 .getAsString());
 
         JsonArray jobs = list.getAsJsonArray("jobs");
