@@ -185,24 +185,32 @@ public class LazySlotNbtTest {
             match.get("nbtDigest")
                 .getAsString());
         JsonObject compact = service.inspect(TestData.json("{\"handle\":\"c-nbt\"}"));
-        JsonObject compactItem = compact.getAsJsonArray("slots")
+        JsonObject compactSlot = compact.getAsJsonArray("slots")
             .get(0)
-            .getAsJsonObject()
-            .getAsJsonObject("item");
+            .getAsJsonObject();
         assertEquals(
-            "digest-a",
-            compactItem.get("nbtDigest")
+            "minecraft:coal*10!digest-a",
+            compactSlot.get("item")
                 .getAsString());
-        assertFalse(compactItem.has("nbt"));
+        assertFalse(compact.has("nbt"));
+        assertEquals(
+            "{\"minecraft:coal\":\"Special\"}",
+            compact.getAsJsonObject("names")
+                .toString());
 
         JsonObject full = service.inspect(TestData.json("{\"handle\":\"c-nbt\",\"nbt\":true}"));
-        JsonObject fullItem = full.getAsJsonArray("slots")
+        JsonObject fullSlot = full.getAsJsonArray("slots")
             .get(0)
-            .getAsJsonObject()
-            .getAsJsonObject("item");
-        assertTrue(fullItem.has("nbt"));
+            .getAsJsonObject();
+        assertTrue(full.has("nbt"));
+        assertEquals(
+            "minecraft:coal*10!digest-a",
+            fullSlot.get("item")
+                .getAsString());
+        assertFalse(fullSlot.has("nbt"));
         assertTrue(
-            fullItem.getAsJsonObject("nbt")
+            full.getAsJsonObject("nbt")
+                .getAsJsonObject("minecraft:coal!digest-a")
                 .get("level")
                 .getAsInt() == 3);
     }

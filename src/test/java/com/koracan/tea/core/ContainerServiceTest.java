@@ -568,121 +568,68 @@ public class ContainerServiceTest {
             compact.get("name")
                 .getAsString());
         assertEquals(
-            0,
-            compact.getAsJsonObject("pos")
-                .get("dim")
-                .getAsInt());
-        assertEquals(
-            1,
-            compact.getAsJsonObject("pos")
-                .get("x")
-                .getAsInt());
-        assertEquals(
-            2,
-            compact.getAsJsonObject("pos")
-                .get("y")
-                .getAsInt());
-        assertEquals(
-            3,
-            compact.getAsJsonObject("pos")
-                .get("z")
-                .getAsInt());
+            "[0,1,2,3]",
+            compact.getAsJsonArray("pos")
+                .toString());
         assertFalse(compact.has("machine"));
         assertEquals(
-            1,
+            "[[\"c-nbt\",\"Chest\",\"chest\"]]",
             compact.getAsJsonArray("parts")
-                .size());
-        JsonObject part = compact.getAsJsonArray("parts")
-            .get(0)
-            .getAsJsonObject();
-        assertEquals(
-            "c-nbt",
-            part.get("handle")
-                .getAsString());
-        assertEquals(
-            "Chest",
-            part.get("name")
-                .getAsString());
-        assertEquals(
-            "chest",
-            part.get("kind")
-                .getAsString());
+                .toString());
 
         JsonArray slots = compact.getAsJsonArray("slots");
-        assertEquals(3, slots.size());
+        assertEquals(1, slots.size());
         JsonObject slot0 = slots.get(0)
             .getAsJsonObject();
         assertEquals(
-            "c-nbt",
-            slot0.get("owner")
-                .getAsString());
-        assertEquals(
             0,
-            slot0.get("index")
+            slot0.get("i")
                 .getAsInt());
-        assertEquals(
-            "storage",
-            slot0.get("role")
-                .getAsString());
+        assertFalse(slot0.has("o"));
+        assertFalse(slot0.has("role"));
         assertEquals(
             "storage 0",
-            slot0.get("label")
+            slot0.get("l")
                 .getAsString());
+        assertFalse(slot0.has("cap"));
+        assertFalse(slot0.has("io"));
         assertEquals(
-            64,
-            slot0.get("capacity")
-                .getAsInt());
-        assertTrue(
-            slot0.get("canInsert")
-                .getAsBoolean());
-        assertTrue(
-            slot0.get("canExtract")
-                .getAsBoolean());
-        JsonObject item = slot0.getAsJsonObject("item");
-        assertEquals(
-            "minecraft:coal",
-            item.get("item")
+            "minecraft:coal*3!digest-1",
+            slot0.get("item")
                 .getAsString());
+        assertFalse(compact.has("nbt"));
+        assertEquals(
+            "{\"minecraft:coal\":\"Special Coal\"}",
+            compact.getAsJsonObject("names")
+                .toString());
+
+        JsonArray emptyGroups = compact.getAsJsonArray("empty");
+        assertEquals("[[-1,\"storage\",64,\"rw\",[1]],[-1,\"storage\",64,\"r\",[2]]]", emptyGroups.toString());
         assertEquals(
             3,
-            item.get("count")
+            compact.get("slotCount")
                 .getAsInt());
         assertEquals(
-            "Special Coal",
-            item.get("display")
-                .getAsString());
+            0,
+            compact.getAsJsonArray("circuits")
+                .size());
         assertEquals(
-            "digest-1",
-            item.get("nbtDigest")
-                .getAsString());
-        assertFalse(item.has("nbt"));
-        JsonObject slot1 = slots.get(1)
-            .getAsJsonObject();
-        assertFalse(slot1.has("item"));
-        assertEquals(
-            1,
-            slot1.get("index")
-                .getAsInt());
-        JsonObject slot2 = slots.get(2)
-            .getAsJsonObject();
-        assertFalse(
-            slot2.get("canInsert")
-                .getAsBoolean());
-        assertEquals(
-            "Locked Slot",
-            slot2.get("label")
-                .getAsString());
+            0,
+            compact.getAsJsonArray("fluidPorts")
+                .size());
 
         JsonObject full = service.inspect(TestData.json("{\"handle\":\"c-nbt\",\"nbt\":true}"));
-        JsonObject fullItem = full.getAsJsonArray("slots")
+        JsonObject fullSlot = full.getAsJsonArray("slots")
             .get(0)
-            .getAsJsonObject()
-            .getAsJsonObject("item");
+            .getAsJsonObject();
         assertEquals(
-            3,
-            fullItem.getAsJsonObject("nbt")
-                .get("level")
-                .getAsInt());
+            "minecraft:coal*3!digest-1",
+            fullSlot.get("item")
+                .getAsString());
+        assertEquals(
+            "{\"minecraft:coal!digest-1\":{\"level\":3}}",
+            full.getAsJsonObject("nbt")
+                .toString());
 
         JsonObject machine = service.inspect(TestData.json("{\"handle\":\"m-oven\"}"));
         assertEquals(
@@ -703,39 +650,34 @@ public class ContainerServiceTest {
             machine.getAsJsonArray("parts")
                 .size());
         assertEquals(
-            "c-hatch",
+            "[\"c-ctrl\",\"Coke Oven\",\"controller\"]",
+            machine.getAsJsonArray("parts")
+                .get(0)
+                .toString());
+        assertEquals(
+            "[\"c-hatch\",\"Coke Oven Hatch\",\"hatch\"]",
             machine.getAsJsonArray("parts")
                 .get(1)
-                .getAsJsonObject()
-                .get("handle")
-                .getAsString());
+                .toString());
         JsonArray machineSlots = machine.getAsJsonArray("slots");
         assertEquals(2, machineSlots.size());
         assertEquals(
-            "input",
+            "{\"i\":0,\"o\":0,\"role\":\"input\",\"l\":\"input 0\",\"item\":\"minecraft:coal*8\"}",
             machineSlots.get(0)
-                .getAsJsonObject()
-                .get("role")
-                .getAsString());
+                .toString());
         assertEquals(
-            "c-ctrl",
-            machineSlots.get(0)
-                .getAsJsonObject()
-                .get("owner")
-                .getAsString());
-        assertEquals(
-            "output",
+            "{\"i\":1,\"o\":0,\"role\":\"output\",\"l\":\"output 1\",\"item\":\"gregtech:coke*16\"}",
             machineSlots.get(1)
-                .getAsJsonObject()
-                .get("role")
-                .getAsString());
+                .toString());
         assertEquals(
-            "gregtech:coke",
-            machineSlots.get(1)
-                .getAsJsonObject()
-                .getAsJsonObject("item")
-                .get("item")
-                .getAsString());
+            2,
+            machine.get("slotCount")
+                .getAsInt());
+        assertFalse(machine.has("empty"));
+        assertEquals(
+            "{\"minecraft:coal\":\"Coal\",\"gregtech:coke\":\"Coke\"}",
+            machine.getAsJsonObject("names")
+                .toString());
 
         try {
             service.inspect(TestData.json("{\"handle\":\"c-unknown\"}"));
