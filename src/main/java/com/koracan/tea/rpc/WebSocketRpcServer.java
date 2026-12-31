@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.koracan.tea.TeaSettings;
+
 /**
  * Out-of-band WebSocket JSON-RPC server on {@code bindAddress:port}. It performs the HTTP/1.1 upgrade handshake
  * with bearer token authentication (Authorization header or token query parameter) and hands complete text frames to
@@ -53,13 +55,14 @@ public class WebSocketRpcServer {
     private volatile Thread acceptThread;
     private volatile int actualPort;
 
-    public WebSocketRpcServer(String bindAddress, int port, String token, RpcDispatcher dispatcher) {
+    public WebSocketRpcServer(TeaSettings settings, RpcDispatcher dispatcher) {
         if (dispatcher == null) {
             throw new NullPointerException("dispatcher");
         }
-        this.bindAddress = bindAddress;
-        this.port = port;
-        this.token = token == null ? "" : token;
+        TeaSettings effective = settings == null ? TeaSettings.defaults() : settings;
+        this.bindAddress = effective.bindAddress;
+        this.port = effective.port;
+        this.token = effective.token == null ? "" : effective.token;
         this.dispatcher = dispatcher;
         this.actualPort = port;
     }

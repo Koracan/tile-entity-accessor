@@ -7,16 +7,18 @@ import static org.junit.Assert.fail;
 import java.util.Arrays;
 import java.util.List;
 
-import org.junit.After;
 import org.junit.Test;
 
 import com.google.gson.JsonArray;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.model.ItemRegistryLookup;
 import com.koracan.tea.model.ItemStackData;
+import com.koracan.tea.model.OreDictionaryLookup;
 import com.koracan.tea.rpc.RpcException;
 
-public class ItemResolverTest {
+public class ItemLookupResolutionTest {
 
     private static final ItemStackData OAK = new ItemStackData("minecraft:planks", 0, 1, "Oak Wood Planks", null, "");
     private static final ItemStackData BIRCH = new ItemStackData(
@@ -29,26 +31,27 @@ public class ItemResolverTest {
     private static final ItemStackData STICK = new ItemStackData("minecraft:stick", 0, 1, "Stick", null, "");
     private static final List<ItemStackData> KNOWN = Arrays.asList(OAK, BIRCH, STICK);
 
-    @After
-    public void cleanup() {
-        ItemNameIndex.install(null);
+    private static ItemLookup lookup() {
+        return new ItemLookup(ItemNameIndex.empty(), OreDictionaryLookup.NONE, ItemRegistryLookup.NONE);
     }
 
     @Test
     public void resolvesByRegistryNameMetaAndDisplay() {
-        assertEquals("minecraft:stick", ItemResolver.resolve("minecraft:stick", KNOWN).item);
-        assertEquals(1, ItemResolver.resolve("minecraft:stick", KNOWN).count);
-        ItemStackData birch = ItemResolver.resolve("minecraft:planks@1", KNOWN);
+        ItemLookup lookup = lookup();
+        assertEquals("minecraft:stick", lookup.resolveKnownItem("minecraft:stick", KNOWN).item);
+        assertEquals(1, lookup.resolveKnownItem("minecraft:stick", KNOWN).count);
+        ItemStackData birch = lookup.resolveKnownItem("minecraft:planks@1", KNOWN);
         assertEquals(1, birch.meta);
-        ItemStackData byDisplay = ItemResolver.resolve("Birch Wood Planks", KNOWN);
+        ItemStackData byDisplay = lookup.resolveKnownItem("Birch Wood Planks", KNOWN);
         assertEquals(1, byDisplay.meta);
-        assertEquals("minecraft:stick", ItemResolver.resolve("Stick", KNOWN).item);
+        assertEquals("minecraft:stick", lookup.resolveKnownItem("Stick", KNOWN).item);
     }
 
     @Test
     public void ambiguousQueryThrowsWithDataList() {
+        ItemLookup lookup = lookup();
         try {
-            ItemResolver.resolve("minecraft:planks", KNOWN);
+            lookup.resolveKnownItem("minecraft:planks", KNOWN);
             fail("expected ambiguous");
         } catch (RpcException e) {
             assertEquals(ErrorCodes.AMBIGUOUS, e.code);
@@ -56,7 +59,7 @@ public class ItemResolverTest {
             assertEquals(2, ((JsonArray) e.data).size());
         }
         try {
-            ItemResolver.resolve("planks", KNOWN);
+            lookup.resolveKnownItem("planks", KNOWN);
             fail("expected ambiguous display query");
         } catch (RpcException e) {
             assertEquals(ErrorCodes.AMBIGUOUS, e.code);
@@ -65,14 +68,15 @@ public class ItemResolverTest {
 
     @Test
     public void unknownQueryThrowsNotFound() {
+        ItemLookup lookup = lookup();
         try {
-            ItemResolver.resolve("minecraft:diamond", KNOWN);
+            lookup.resolveKnownItem("minecraft:diamond", KNOWN);
             fail("expected not found");
         } catch (RpcException e) {
             assertEquals(ErrorCodes.NOT_FOUND, e.code);
         }
         try {
-            ItemResolver.resolve("", KNOWN);
+            lookup.resolveKnownItem("", KNOWN);
             fail("expected not found for empty query");
         } catch (RpcException e) {
             assertEquals(ErrorCodes.NOT_FOUND, e.code);
@@ -81,9 +85,10 @@ public class ItemResolverTest {
 
     @Test
     public void recipeCatalogDefaultResolveUsesKnownItems() {
-        RecipeCatalog catalog = new Fakes.TestCatalog();
+        ItemLookup lookup = lookup();
+        RecipeCatalog catalog = new Fakes.TestCatalog(lookup);
         try {
-            catalog.resolveItem("minecraft:stick");
+            catalog.resolveItem("minecraft:stick", lookup);
             fail("empty catalog has no known items");
         } catch (RpcException e) {
             assertEquals(ErrorCodes.NOT_FOUND, e.code);
@@ -91,17 +96,19 @@ public class ItemResolverTest {
     }
 
     @Test
-    public void resolvesByLocalizedDisplayNameFromInstalledIndex() throws Exception {
-        ItemNameIndex.install(
+    public void resolvesByLocalizedDisplayNameFromLookupIndex() throws Exception {
+        ItemLookup lookup = new ItemLookup(
             ItemNameIndex.parse(
                 "Item Name,Item meta,Has NBT,Display Name\n" + "minecraft:planks,1,false,白桦木板\n"
-                    + "minecraft:stick,0,false,木棍\n"));
-        ItemStackData birch = ItemResolver.resolve("白桦木板", KNOWN);
+                    + "minecraft:stick,0,false,木棍\n"),
+            OreDictionaryLookup.NONE,
+            ItemRegistryLookup.NONE);
+        ItemStackData birch = lookup.resolveKnownItem("白桦木板", KNOWN);
         assertEquals("minecraft:planks", birch.item);
         assertEquals(1, birch.meta);
-        assertEquals("minecraft:stick", ItemResolver.resolve("木棍", KNOWN).item);
+        assertEquals("minecraft:stick", lookup.resolveKnownItem("木棍", KNOWN).item);
         try {
-            ItemResolver.resolve("木", KNOWN);
+            lookup.resolveKnownItem("木", KNOWN);
             fail("expected ambiguous localized query");
         } catch (RpcException e) {
             assertEquals(ErrorCodes.AMBIGUOUS, e.code);

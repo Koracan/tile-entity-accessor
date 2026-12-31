@@ -19,6 +19,7 @@ import com.koracan.tea.ae.AeNetworkIndex;
 import com.koracan.tea.ae.AeResourceJson;
 import com.koracan.tea.ae.AeSystem;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.TeaException;
 
 import appeng.api.AEApi;
@@ -48,10 +49,12 @@ import appeng.tile.crafting.TileCraftingTile;
 public final class Ae2CraftAccess implements AeCraftAccess {
 
     private final AeNetworkIndex index;
+    private final ItemLookup lookup;
 
-    public Ae2CraftAccess(AeNetworkIndex index) {
+    public Ae2CraftAccess(AeNetworkIndex index, ItemLookup lookup) {
         if (index == null) throw new IllegalArgumentException("index must not be null");
         this.index = index;
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
     @Override
@@ -77,7 +80,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
             public void calculationComplete(ICraftingJob job) {
                 CraftPlanResult result;
                 try {
-                    result = classify(job);
+                    result = classify(job, lookup);
                 } catch (RuntimeException e) {
                     result = CraftPlanResult.failure(job, messageOf(e));
                 }
@@ -146,8 +149,8 @@ public final class Ae2CraftAccess implements AeCraftAccess {
             }
             throw new TeaException(ErrorCodes.INTERNAL, "Could not identify the crafting CPU that accepted the job");
         }
-        CraftCpuInfo cpuInfo = describeCpu(chosen);
-        return new CraftSubmission(jobId, cpuInfo, new Ae2JobHandle(link, chosen));
+        CraftCpuInfo cpuInfo = describeCpu(chosen, lookup);
+        return new CraftSubmission(jobId, cpuInfo, new Ae2JobHandle(link, chosen, lookup));
     }
 
     @Override
@@ -159,7 +162,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         for (ICraftingCPU cpu : craftingGrid.getCpus()) {
             if (cpu == null) continue;
             try {
-                CraftCpuInfo info = describeCpu(cpu);
+                CraftCpuInfo info = describeCpu(cpu, lookup);
                 if (info != null) out.add(info);
             } catch (RuntimeException e) {
                 TeaMod.LOG.warn("ae craft: failed to read a crafting CPU", e);
@@ -173,7 +176,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
     // ---------------------------------------------------------------------
 
     @SuppressWarnings("rawtypes")
-    private static CraftPlanResult classify(ICraftingJob job) {
+    private static CraftPlanResult classify(ICraftingJob job, ItemLookup lookup) {
         if (job == null) return CraftPlanResult.failure(null, "crafting calculation produced no job");
         boolean cancelled = false;
         if (job instanceof Future) {
@@ -202,7 +205,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         } catch (RuntimeException ignored) {
             bytes = 0L;
         }
-        List<JsonObject> plan = planOf(job);
+        List<JsonObject> plan = planOf(job, lookup);
         if (cancelled || simulation) {
             String error = errorMessage;
             if (error.isEmpty()) {
@@ -214,7 +217,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
     }
 
     @SuppressWarnings("rawtypes")
-    private static List<JsonObject> planOf(ICraftingJob job) {
+    private static List<JsonObject> planOf(ICraftingJob job, ItemLookup lookup) {
         List<JsonObject> out = new ArrayList<JsonObject>();
         try {
             IItemList<IAEStack<?>> list = AEApi.instance()
@@ -234,7 +237,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
                         rendered = rendered.copy();
                         rendered.setStackSize(requestable);
                     }
-                    JsonObject json = AeResourceJson.stackToJson(rendered, false);
+                    JsonObject json = AeResourceJson.stackToJson(rendered, false, lookup);
                     if (json != null) out.add(json);
                 } catch (RuntimeException e) {
                     TeaMod.LOG.debug("ae craft: skipped a plan entry that could not be rendered", e);
@@ -439,7 +442,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         return CraftCpuIds.cpuHandle(dim, minX, minY, minZ, maxX, maxY, maxZ);
     }
 
-    private static CraftCpuInfo describeCpu(ICraftingCPU cpu) {
+    private static CraftCpuInfo describeCpu(ICraftingCPU cpu, ItemLookup lookup) {
         String id = cpuId(cpu);
         String name = "";
         try {
@@ -493,7 +496,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         JsonObject finalOutput = null;
         try {
             IAEStack<?> out = cpu.getFinalMultiOutput();
-            if (out != null) finalOutput = AeResourceJson.stackToJson(out, false);
+            if (out != null) finalOutput = AeResourceJson.stackToJson(out, false, lookup);
         } catch (RuntimeException ignored) {
             finalOutput = null;
         }
@@ -595,10 +598,12 @@ public final class Ae2CraftAccess implements AeCraftAccess {
 
         private final ICraftingLink link;
         private final ICraftingCPU cpu;
+        private final ItemLookup lookup;
 
-        Ae2JobHandle(ICraftingLink link, ICraftingCPU cpu) {
+        Ae2JobHandle(ICraftingLink link, ICraftingCPU cpu, ItemLookup lookup) {
             this.link = link;
             this.cpu = cpu;
+            this.lookup = lookup;
         }
 
         @Override
@@ -637,7 +642,7 @@ public final class Ae2CraftAccess implements AeCraftAccess {
                 Long remaining = Long.valueOf(cpu.getRemainingItemCount());
                 JsonObject finalOutput = null;
                 IAEStack<?> out = cpu.getFinalMultiOutput();
-                if (out != null) finalOutput = AeResourceJson.stackToJson(out, false);
+                if (out != null) finalOutput = AeResourceJson.stackToJson(out, false, lookup);
                 return new CraftProgress(used, start, remaining, finalOutput);
             } catch (RuntimeException e) {
                 return null;

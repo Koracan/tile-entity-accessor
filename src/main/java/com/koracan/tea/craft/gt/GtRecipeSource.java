@@ -21,9 +21,9 @@ import com.koracan.tea.craft.RecipeCatalog;
 import com.koracan.tea.craft.RecipeDef;
 import com.koracan.tea.craft.RecipeIndex;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
-import com.koracan.tea.model.OreDictionaryLookup;
 
 import gregtech.api.enums.GTValues;
 import gregtech.api.recipe.RecipeMap;
@@ -47,29 +47,32 @@ public final class GtRecipeSource implements RecipeCatalog {
     }
 
     private final MapIdSupplier mapIdSupplier;
-    private final RecipeIndex index = new RecipeIndex(180000);
+    private final ItemLookup lookup;
+    private final RecipeIndex index;
     private final Set<String> attemptedIds = new LinkedHashSet<String>();
     private final Set<String> indexedIds = new LinkedHashSet<String>();
     private final Set<String> unresolvedIds = new LinkedHashSet<String>();
     private final Map<String, Integer> skipCounts = new LinkedHashMap<String, Integer>();
 
     /** Indexes every recipe map currently registered in {@link RecipeMap#ALL_RECIPE_MAPS}. */
-    public GtRecipeSource() {
-        this((MapIdSupplier) null);
+    public GtRecipeSource(ItemLookup lookup) {
+        this((MapIdSupplier) null, lookup);
     }
 
-    public GtRecipeSource(final Collection<String> mapIds) {
+    public GtRecipeSource(final Collection<String> mapIds, ItemLookup lookup) {
         this(new MapIdSupplier() {
 
             @Override
             public Collection<String> get() {
                 return mapIds;
             }
-        });
+        }, lookup);
     }
 
-    public GtRecipeSource(MapIdSupplier mapIdSupplier) {
+    public GtRecipeSource(MapIdSupplier mapIdSupplier, ItemLookup lookup) {
         this.mapIdSupplier = mapIdSupplier;
+        this.lookup = lookup;
+        this.index = new RecipeIndex(180000, lookup);
     }
 
     private static List<String> allRecipeMapIds() {
@@ -169,8 +172,7 @@ public final class GtRecipeSource implements RecipeCatalog {
                         ItemStackData data = McItemCodec.identity(alternative, true);
                         if (data != null) members.add(data);
                     }
-                    if (!members.isEmpty()) oreName = OreDictionaryLookup.current()
-                        .findOreName(members);
+                    if (!members.isEmpty()) oreName = lookup.findOreName(members);
                 }
                 if (oreName != null) {
                     inputs.add(new Ingredient(ItemPattern.ore(oreName), count, consumed));

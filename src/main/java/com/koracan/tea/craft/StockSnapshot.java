@@ -7,6 +7,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 /** Multiset of item stacks keyed by full item identity (item, meta, NBT digest), ignoring stack counts. */
@@ -72,11 +73,11 @@ public final class StockSnapshot {
     }
 
     /** Total count of items matching the pattern. */
-    public int count(ItemPattern pattern) {
+    public int count(ItemPattern pattern, ItemLookup lookup) {
         if (pattern == null) return 0;
         int total = 0;
         for (Entry e : entries.values()) {
-            if (pattern.matches(e.prototype)) total += e.count;
+            if (pattern.matches(e.prototype, lookup)) total += e.count;
         }
         return total;
     }
@@ -89,15 +90,15 @@ public final class StockSnapshot {
     }
 
     /** Simulates consuming up to {@code amount} items matching the pattern; returns how many were taken. */
-    public int take(ItemPattern pattern, int amount) {
-        return sum(takeDetailed(pattern, amount));
+    public int take(ItemPattern pattern, int amount, ItemLookup lookup) {
+        return sum(takeDetailed(pattern, amount, lookup));
     }
 
     /**
      * Consumes up to {@code amount} items matching the pattern in insertion order and returns the concrete stacks
      * taken (counts are the taken amounts).
      */
-    public List<ItemStackData> takeDetailed(ItemPattern pattern, int amount) {
+    public List<ItemStackData> takeDetailed(ItemPattern pattern, int amount, ItemLookup lookup) {
         if (pattern == null || amount <= 0) return Collections.emptyList();
         List<ItemStackData> taken = new ArrayList<ItemStackData>();
         int remaining = amount;
@@ -106,7 +107,7 @@ public final class StockSnapshot {
         while (it.hasNext() && remaining > 0) {
             Entry e = it.next()
                 .getValue();
-            if (!pattern.matches(e.prototype)) continue;
+            if (!pattern.matches(e.prototype, lookup)) continue;
             int take = Math.min(remaining, e.count);
             taken.add(e.prototype.withCount(take));
             e.count -= take;

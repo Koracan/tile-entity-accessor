@@ -12,6 +12,7 @@ import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ContainerRef;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.EventSink;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.MachineState;
@@ -298,7 +299,13 @@ final class Fakes {
 
     static final class TestCatalog implements RecipeCatalog {
 
-        final RecipeIndex index = new RecipeIndex();
+        final ItemLookup lookup;
+        final RecipeIndex index;
+
+        TestCatalog(ItemLookup lookup) {
+            this.lookup = lookup == null ? ItemLookup.empty() : lookup;
+            this.index = new RecipeIndex(this.lookup);
+        }
 
         TestCatalog add(RecipeDef... defs) {
             for (RecipeDef def : defs) index.add(def);

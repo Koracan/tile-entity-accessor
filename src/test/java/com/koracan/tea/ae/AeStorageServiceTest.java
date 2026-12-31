@@ -21,6 +21,7 @@ import com.google.gson.JsonParser;
 import com.koracan.tea.mc.NbtJson;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.rpc.RpcException;
@@ -47,7 +48,7 @@ public class AeStorageServiceTest {
                 }
                 return found;
             }
-        });
+        }, ItemLookup.empty());
     }
 
     private static AeStorageSnapshot fixture() {

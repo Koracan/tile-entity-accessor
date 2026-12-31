@@ -15,7 +15,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import com.koracan.tea.TeaConfig;
+import com.koracan.tea.TeaSettings;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
@@ -28,6 +28,12 @@ import com.koracan.tea.rpc.RpcMethod;
  * can configure a running server without holding its console stdin. Disabled unless {@code enableTestCommands=true}.
  */
 public final class DebugApi implements ApiModule {
+
+    private final TeaSettings settings;
+
+    public DebugApi(TeaSettings settings) {
+        this.settings = settings == null ? TeaSettings.defaults() : settings;
+    }
 
     @Override
     public void register(ApiRegistry registry) {
@@ -47,8 +53,8 @@ public final class DebugApi implements ApiModule {
         });
     }
 
-    private static void requireEnabled() {
-        if (!TeaConfig.enableTestCommands) {
+    private void requireEnabled() {
+        if (!settings.enableTestCommands) {
             throw new RpcException(
                 ErrorCodes.UNSUPPORTED,
                 "Debug commands are disabled (set enableTestCommands=true in tea.cfg)");

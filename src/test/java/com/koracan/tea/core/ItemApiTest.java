@@ -6,13 +6,13 @@ import static org.junit.Assert.fail;
 
 import java.io.IOException;
 
-import org.junit.After;
 import org.junit.Test;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FakeOreDictionary;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemRegistryLookup;
 import com.koracan.tea.model.OreDictionaryLookup;
@@ -32,16 +32,13 @@ public class ItemApiTest {
             .getAsJsonObject();
     }
 
-    @After
-    public void cleanup() {
-        ItemNameIndex.install(null);
-        OreDictionaryLookup.install(null);
+    private static ItemLookup lookup(ItemNameIndex index, OreDictionaryLookup ores, ItemRegistryLookup registry) {
+        return new ItemLookup(index, ores, registry);
     }
 
     @Test
     public void resolveReturnsRankedCandidatesAndPagination() throws IOException {
-        ItemNameIndex.install(ItemNameIndex.parse(CSV));
-        ItemApi api = new ItemApi();
+        ItemApi api = new ItemApi(lookup(ItemNameIndex.parse(CSV), OreDictionaryLookup.NONE, ItemRegistryLookup.NONE));
         JsonObject result = api.resolve(json("{\"query\":\"羊毛\"}"));
         assertEquals(
             "羊毛",
@@ -104,9 +101,9 @@ public class ItemApiTest {
 
     @Test
     public void resolveValidatesParamsAndMissingIndex() throws IOException {
-        ItemApi api = new ItemApi();
-        assertRpc(ErrorCodes.UNSUPPORTED, () -> api.resolve(json("{\"query\":\"石头\"}")));
-        ItemNameIndex.install(ItemNameIndex.parse(CSV));
+        ItemApi missing = new ItemApi(ItemLookup.empty());
+        assertRpc(ErrorCodes.UNSUPPORTED, () -> missing.resolve(json("{\"query\":\"石头\"}")));
+        ItemApi api = new ItemApi(lookup(ItemNameIndex.parse(CSV), OreDictionaryLookup.NONE, ItemRegistryLookup.NONE));
         assertRpc(JsonParams.INVALID_PARAMS, () -> api.resolve(json("{}")));
         assertRpc(JsonParams.INVALID_PARAMS, () -> api.resolve(json("{\"query\":\"\"}")));
         assertRpc(JsonParams.INVALID_PARAMS, () -> api.resolve(json("{\"query\":\"石头\",\"limit\":0}")));
@@ -123,8 +120,7 @@ public class ItemApiTest {
 
     @Test
     public void resolveFallsBackToRegistryForItemMetaMissingFromCsv() throws IOException {
-        ItemNameIndex.install(ItemNameIndex.parse(CSV));
-        ItemRegistryLookup lookup = new ItemRegistryLookup() {
+        ItemRegistryLookup registry = new ItemRegistryLookup() {
 
             @Override
             public String canonicalName(String item) {
@@ -140,7 +136,7 @@ public class ItemApiTest {
                 return "";
             }
         };
-        ItemApi api = new ItemApi(lookup);
+        ItemApi api = new ItemApi(lookup(ItemNameIndex.parse(CSV), OreDictionaryLookup.NONE, registry));
 
         JsonObject frame = api.resolve(json("{\"query\":\"gregtech:gt.blockframes@809\"}"));
         assertEquals(
@@ -186,7 +182,6 @@ public class ItemApiTest {
                 .getAsString());
         assertTrue(!woolCandidate.has("displayZh"));
 
-        // Exact CSV rows keep their Chinese name and are not duplicated by the registry fallback.
         JsonObject csvRow = api.resolve(json("{\"query\":\"minecraft:wool@14\"}"));
         assertEquals(
             1,
@@ -201,7 +196,6 @@ public class ItemApiTest {
                 .getAsString());
         assertTrue(!csvCandidate.has("display"));
 
-        // Invalid metadata or unknown items still resolve to no candidates.
         assertEquals(
             0,
             api.resolve(json("{\"query\":\"gregtech:gt.blockframes@x\"}"))
@@ -224,9 +218,8 @@ public class ItemApiTest {
     }
 
     @Test
-    public void resolveAcceptsItemAliasForRegistryFallback() throws IOException {
-        ItemNameIndex.install(ItemNameIndex.parse(CSV));
-        ItemRegistryLookup lookup = new ItemRegistryLookup() {
+    public void resolveUsesCanonicalRegistryName() throws IOException {
+        ItemRegistryLookup registry = new ItemRegistryLookup() {
 
             @Override
             public String canonicalName(String item) {
@@ -240,10 +233,10 @@ public class ItemApiTest {
                 return "";
             }
         };
-        ItemApi api = new ItemApi(lookup);
-        JsonObject result = api.resolve(json("{\"query\":\":gmi@11305\"}"));
+        ItemApi api = new ItemApi(lookup(ItemNameIndex.parse(CSV), OreDictionaryLookup.NONE, registry));
+        JsonObject result = api.resolve(json("{\"query\":\"gregtech:gt.metaitem.01@11305\"}"));
         assertEquals(
-            ":gmi@11305",
+            "gregtech:gt.metaitem.01@11305",
             result.get("query")
                 .getAsString());
         assertEquals(
@@ -254,7 +247,7 @@ public class ItemApiTest {
             .get(0)
             .getAsJsonObject();
         assertEquals(
-            ":gmi",
+            "gregtech:gt.metaitem.01",
             candidate.get("item")
                 .getAsString());
         assertEquals(
@@ -269,13 +262,11 @@ public class ItemApiTest {
 
     @Test
     public void resolveAddsOresAndSupportsOreDictionaryQueries() throws IOException {
-        ItemNameIndex.install(ItemNameIndex.parse(CSV));
         FakeOreDictionary ores = new FakeOreDictionary().register("ingotIron", "minecraft:iron_ingot", 0)
             .register("ingotIron", "gregtech:gt.metaitem.01", 11305)
             .register("ingotSteel", "gregtech:gt.metaitem.01", 11305)
             .register("wool", "minecraft:wool", 14);
-        OreDictionaryLookup.install(ores);
-        ItemRegistryLookup lookup = new ItemRegistryLookup() {
+        ItemRegistryLookup registry = new ItemRegistryLookup() {
 
             @Override
             public String canonicalName(String item) {
@@ -291,7 +282,7 @@ public class ItemApiTest {
                 return "";
             }
         };
-        ItemApi api = new ItemApi(lookup);
+        ItemApi api = new ItemApi(lookup(ItemNameIndex.parse(CSV), ores, registry));
 
         JsonObject redWool = api.resolve(json("{\"query\":\"红色羊毛\"}"));
         JsonObject woolCandidate = redWool.getAsJsonArray("candidates")
@@ -331,7 +322,7 @@ public class ItemApiTest {
             .get(0)
             .getAsJsonObject();
         assertEquals(
-            ":gmi",
+            "gregtech:gt.metaitem.01",
             first.get("item")
                 .getAsString());
         assertEquals(

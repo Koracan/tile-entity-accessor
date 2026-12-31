@@ -1,13 +1,14 @@
 package com.koracan.tea.ae;
 
 import com.google.gson.JsonObject;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
 import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcMethod;
 
 /**
- * AE v2 core API module registering {@code ae.list}, {@code ae.network.get}, {@code ae.network.resolve},
+ * AE core API module registering {@code ae.list}, {@code ae.network.get}, {@code ae.network.resolve},
  * {@code ae.storage.list} and {@code ae.storage.get}.
  */
 public final class AeApi implements ApiModule {
@@ -15,18 +16,18 @@ public final class AeApi implements ApiModule {
     private final AeNetworkService networks;
     private final AeStorageService storage;
 
-    public AeApi() {
-        this(new AeNetworkIndex());
+    public AeApi(ItemLookup lookup) {
+        this(new AeNetworkIndex(), lookup);
     }
 
-    public AeApi(AeNetworkIndex index) {
+    public AeApi(AeNetworkIndex index, ItemLookup lookup) {
         this(
             new AeNetworkService(new Ae2NetworkReadAccess(index)),
-            new AeStorageService(new Ae2StorageReadAccess(index)));
+            new AeStorageService(new Ae2StorageReadAccess(index), lookup));
     }
 
-    public AeApi(AeNetworkReadAccess networkAccess, AeStorageReadAccess storageAccess) {
-        this(new AeNetworkService(networkAccess), new AeStorageService(storageAccess));
+    public AeApi(AeNetworkReadAccess networkAccess, AeStorageReadAccess storageAccess, ItemLookup lookup) {
+        this(new AeNetworkService(networkAccess), new AeStorageService(storageAccess, lookup));
     }
 
     public AeApi(AeNetworkService networks, AeStorageService storage) {

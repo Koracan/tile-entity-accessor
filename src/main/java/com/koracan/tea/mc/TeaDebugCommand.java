@@ -20,12 +20,12 @@ import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
-import com.koracan.tea.TeaConfig;
 import com.koracan.tea.TeaMod;
 import com.koracan.tea.TeaRuntime;
+import com.koracan.tea.TeaSettings;
 import com.koracan.tea.chat.ChatMessage;
 import com.koracan.tea.model.ContainerAccess;
-import com.koracan.tea.model.ItemAliases;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.PartInfo;
 import com.koracan.tea.model.Pos;
@@ -44,8 +44,8 @@ import gregtech.common.tileentities.machines.multi.MTECokeOven;
 import gregtech.common.tileentities.storage.MTEDigitalTankBase;
 
 /**
- * Debug/test world setup command registered by the lead under name {@code tea}. Only active when
- * {@link TeaConfig#enableTestCommands} is true.
+ * Debug/test world setup command registered under name {@code tea}. Only active when
+ * {@link TeaSettings#enableTestCommands} is true.
  *
  * <pre>
  * /tea debug cokeoven &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;facing&gt;
@@ -61,6 +61,16 @@ import gregtech.common.tileentities.storage.MTEDigitalTankBase;
  * Item arguments accept an optional {@code @meta} suffix (for example {@code minecraft:wool@14}).
  */
 public class TeaDebugCommand extends CommandBase {
+
+    private final TeaSettings settings;
+    private final TeaRuntime runtime;
+    private final DebugChunkLoader chunkLoader;
+
+    public TeaDebugCommand(TeaSettings settings, TeaRuntime runtime, DebugChunkLoader chunkLoader) {
+        this.settings = settings == null ? TeaSettings.defaults() : settings;
+        this.runtime = runtime;
+        this.chunkLoader = chunkLoader;
+    }
 
     @Override
     public String getCommandName() {
@@ -87,7 +97,7 @@ public class TeaDebugCommand extends CommandBase {
     @Override
     public boolean canCommandSenderUseCommand(ICommandSender sender) {
         // Personal-server test helper: gate solely on the config flag; when disabled the command is inactive.
-        return TeaConfig.enableTestCommands;
+        return settings.enableTestCommands;
     }
 
     @Override
@@ -111,7 +121,7 @@ public class TeaDebugCommand extends CommandBase {
 
     @Override
     public void processCommand(ICommandSender sender, String[] args) {
-        if (!TeaConfig.enableTestCommands) {
+        if (!settings.enableTestCommands) {
             sendError(sender, "Debug commands are disabled (set enableTestCommands=true in tea.cfg)");
             return;
         }
@@ -155,7 +165,6 @@ public class TeaDebugCommand extends CommandBase {
                 || "fill".equals(sub)
                 || "tank".equals(sub)
                 || "clear".equals(sub)) {
-                TeaRuntime runtime = TeaRuntime.get();
                 if (runtime != null && runtime.gateway() != null) runtime.gateway()
                     .invalidate();
             }
@@ -564,7 +573,7 @@ public class TeaDebugCommand extends CommandBase {
         sendInfo(sender, msg);
     }
 
-    private static ItemStack resolveItem(String itemSpec, int count) {
+    private ItemStack resolveItem(String itemSpec, int count) {
         ItemSpec spec = parseItemSpec(itemSpec);
         Object obj;
         try {
@@ -574,8 +583,8 @@ public class TeaDebugCommand extends CommandBase {
         }
         if (!(obj instanceof Item)) {
             throw new IllegalArgumentException(
-                "Unknown item '" + ItemAliases.abbreviate(spec.registryName)
-                    + "' (use registry names like minecraft:coal, :gmi or minecraft:wool@14)");
+                "Unknown item '" + spec.registryName
+                    + "' (use registry names like minecraft:coal or minecraft:wool@14)");
         }
         return new ItemStack((Item) obj, count, spec.meta);
     }
@@ -591,7 +600,7 @@ public class TeaDebugCommand extends CommandBase {
         }
         int at = spec.lastIndexOf('@');
         if (at < 0) {
-            return new ItemSpec(ItemAliases.expandItem(spec), 0);
+            return new ItemSpec(spec, 0);
         }
         String registryName = spec.substring(0, at)
             .trim();
@@ -613,7 +622,7 @@ public class TeaDebugCommand extends CommandBase {
             throw new IllegalArgumentException(
                 "Metadata " + meta + " in item '" + itemSpec + "' out of range [0, " + Short.MAX_VALUE + "]");
         }
-        return new ItemSpec(ItemAliases.expandItem(registryName), meta);
+        return new ItemSpec(registryName, meta);
     }
 
     static final class ItemSpec {
@@ -747,7 +756,7 @@ public class TeaDebugCommand extends CommandBase {
                     sb.append(" -> ")
                         .append(item.count)
                         .append("x ")
-                        .append(ItemAliases.format(item.item, item.meta));
+                        .append(ItemLookup.formatItem(item.item, item.meta));
                     if (!item.display.isEmpty()) sb.append(" (")
                         .append(item.display)
                         .append(")");
@@ -820,7 +829,6 @@ public class TeaDebugCommand extends CommandBase {
             if (text.length() > 0) text.append(' ');
             text.append(args[i]);
         }
-        TeaRuntime runtime = TeaRuntime.get();
         if (runtime == null || runtime.chatService() == null) {
             throw new IllegalStateException("Server runtime is not running");
         }
@@ -929,11 +937,13 @@ public class TeaDebugCommand extends CommandBase {
      * Debug setups run on a server with no players, where chunks are not loaded on demand. Force-load the chunks
      * covering the given block area before touching blocks. Chunks near spawn stay loaded afterwards.
      */
-    private static void ensureChunksLoaded(World world, int minX, int minZ, int maxX, int maxZ) {
+    private void ensureChunksLoaded(World world, int minX, int minZ, int maxX, int maxZ) {
         if (!(world instanceof WorldServer)) {
             return;
         }
-        DebugChunkLoader.forceArea(world, minX, minZ, maxX, maxZ);
+        if (chunkLoader != null) {
+            chunkLoader.forceArea(world, minX, minZ, maxX, maxZ);
+        }
         WorldServer ws = (WorldServer) world;
         for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
             for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {

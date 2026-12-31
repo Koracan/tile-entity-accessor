@@ -10,20 +10,30 @@ import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
-import com.koracan.tea.TeaConfig;
 import com.koracan.tea.TeaMod;
 import com.koracan.tea.TeaRuntime;
+import com.koracan.tea.TeaSettings;
 import com.koracan.tea.mc.DebugChunkLoader;
 
 /**
  * Debug command {@code /teadebug setup <x> <y> <z>} (builds the AE2 test network via {@link AeTestSetup}) and
  * {@code /teadebug addpart <x> <y> <z> <side> <part>} (adds/replaces an AE2/AE2FC part on a cable bus), plus
  * {@code /teadebug addfluidcell <x> <y> <z> [tier]} (inserts an AE2FC fluid storage cell into an ME Drive). Inactive
- * unless {@link TeaConfig#enableTestCommands} is true.
+ * unless {@link TeaSettings#enableTestCommands} is true.
  */
 public final class AeDebugCommand extends CommandBase {
 
     public static final String NAME = "teadebug";
+
+    private final TeaSettings settings;
+    private final TeaRuntime runtime;
+    private final DebugChunkLoader chunkLoader;
+
+    public AeDebugCommand(TeaSettings settings, TeaRuntime runtime, DebugChunkLoader chunkLoader) {
+        this.settings = settings == null ? TeaSettings.defaults() : settings;
+        this.runtime = runtime;
+        this.chunkLoader = chunkLoader;
+    }
 
     private static final String[] SIDES = { "up", "down", "north", "south", "east", "west" };
     private static final String[] PART_TYPES = { "storage_bus", "fluid_storage_bus", "import_bus", "export_bus",
@@ -56,12 +66,12 @@ public final class AeDebugCommand extends CommandBase {
 
     @Override
     public boolean canCommandSenderUseCommand(ICommandSender sender) {
-        return TeaConfig.enableTestCommands && super.canCommandSenderUseCommand(sender);
+        return settings.enableTestCommands && super.canCommandSenderUseCommand(sender);
     }
 
     @Override
     public void processCommand(ICommandSender sender, String[] args) {
-        if (!TeaConfig.enableTestCommands) {
+        if (!settings.enableTestCommands) {
             sendError(sender, "teadebug is disabled (enableTestCommands=false in tea.cfg).");
             return;
         }
@@ -91,7 +101,6 @@ public final class AeDebugCommand extends CommandBase {
                 "Command failed: " + e.getClass()
                     .getSimpleName() + ": " + e.getMessage());
         } finally {
-            TeaRuntime runtime = TeaRuntime.get();
             if (runtime != null && runtime.gateway() != null) runtime.gateway()
                 .invalidate();
         }
@@ -105,7 +114,7 @@ public final class AeDebugCommand extends CommandBase {
         int x = parseCoord(args[1], "x");
         int y = parseCoord(args[2], "y");
         int z = parseCoord(args[3], "z");
-        DebugChunkLoader.forceArea(world, x - 2, z - 2, x + 2, z + 2);
+        if (chunkLoader != null) chunkLoader.forceArea(world, x - 2, z - 2, x + 2, z + 2);
         AeTestSetup.setup(world, x, y, z);
         sendInfo(
             sender,
@@ -133,7 +142,7 @@ public final class AeDebugCommand extends CommandBase {
         String partType = args[5] == null ? ""
             : args[5].trim()
                 .toLowerCase(Locale.ROOT);
-        DebugChunkLoader.forceArea(world, x - 1, z - 1, x + 1, z + 1);
+        if (chunkLoader != null) chunkLoader.forceArea(world, x - 1, z - 1, x + 1, z + 1);
         String result = AeTestSetup.addPart(world, x, y, z, side, partType);
         sendInfo(sender, result);
     }
@@ -148,7 +157,7 @@ public final class AeDebugCommand extends CommandBase {
         int y = parseCoord(args[2], "y");
         int z = parseCoord(args[3], "z");
         String tier = args.length == 5 ? args[4] : null;
-        DebugChunkLoader.forceArea(world, x - 1, z - 1, x + 1, z + 1);
+        if (chunkLoader != null) chunkLoader.forceArea(world, x - 1, z - 1, x + 1, z + 1);
         String result = AeTestSetup.addFluidStorageCell(world, x, y, z, tier);
         sendInfo(sender, result);
     }

@@ -8,15 +8,12 @@ import static org.junit.Assert.fail;
 import java.util.Arrays;
 import java.util.Collections;
 
-import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 
 import com.google.gson.JsonArray;
 import com.koracan.tea.ae.AeResourceViews;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.ae.patterns.PatternViewData;
-import com.koracan.tea.craft.ItemResolver;
 import com.koracan.tea.rpc.RpcException;
 
 public class OreDictionaryQueryTest {
@@ -25,44 +22,30 @@ public class OreDictionaryQueryTest {
     private static final ItemStackData ALT_IRON = new ItemStackData("mod:iron_ingot_alt", 0, 1, "Alt Iron", null, "");
     private static final ItemStackData COAL = new ItemStackData("minecraft:coal", 0, 1, "Coal", null, "");
 
-    @Before
-    public void setUp() {
-        FakeOreDictionary ores = new FakeOreDictionary().register("ingotIron", "minecraft:iron_ingot", 0)
-            .register("ingotIron", "mod:iron_ingot_alt", 0)
-            .register("plankWood", "minecraft:planks", -1);
-        OreDictionaryLookup.install(ores);
-    }
-
-    @After
-    public void tearDown() {
-        OreDictionaryLookup.install(null);
-    }
+    private final FakeOreDictionary ores = new FakeOreDictionary().register("ingotIron", "minecraft:iron_ingot", 0)
+        .register("ingotIron", "mod:iron_ingot_alt", 0)
+        .register("plankWood", "minecraft:planks", -1);
+    private final ItemLookup lookup = new ItemLookup(ItemNameIndex.empty(), ores, ItemRegistryLookup.NONE);
 
     @Test
     public void itemQueryMatchesOreNamesCaseInsensitivelyAndMembersByItemMeta() {
-        assertTrue(ItemQuery.matches(IRON, "ingotIron"));
-        assertTrue(ItemQuery.matches(IRON, "INGOTIRON"));
-        assertFalse(ItemQuery.matches(COAL, "ingotIron"));
-        assertTrue(ItemQuery.matches(new ItemStackData("minecraft:planks", 3, 1, "", null, ""), "plankWood"));
-        assertFalse(ItemQuery.matches(IRON, "ingotGold"));
-        assertEquals(
-            "ingotIron",
-            OreDictionaryLookup.current()
-                .canonicalOreName("ingotiron"));
+        assertTrue(lookup.matches(IRON, "ingotIron"));
+        assertTrue(lookup.matches(IRON, "INGOTIRON"));
+        assertFalse(lookup.matches(COAL, "ingotIron"));
+        assertTrue(lookup.matches(new ItemStackData("minecraft:planks", 3, 1, "", null, ""), "plankWood"));
+        assertFalse(lookup.matches(IRON, "ingotGold"));
+        assertEquals("ingotIron", lookup.canonicalOreName("ingotiron"));
 
         ItemStackData planksWildcard = new ItemStackData("minecraft:planks", -1, 1, "", null, "");
-        assertEquals(
-            "plankWood",
-            OreDictionaryLookup.current()
-                .findOreName(Collections.singletonList(planksWildcard)));
+        assertEquals("plankWood", lookup.findOreName(Collections.singletonList(planksWildcard)));
     }
 
     @Test
-    public void itemResolverMatchesByOreNameAndReportsAmbiguity() {
-        ItemStackData unique = ItemResolver.resolve("ingotIron", Arrays.asList(IRON, COAL));
+    public void lookupResolvesByOreNameAndReportsAmbiguity() {
+        ItemStackData unique = lookup.resolveKnownItem("ingotIron", Arrays.asList(IRON, COAL));
         assertEquals("minecraft:iron_ingot", unique.item);
         try {
-            ItemResolver.resolve("ingotIron", Arrays.asList(IRON, ALT_IRON));
+            lookup.resolveKnownItem("ingotIron", Arrays.asList(IRON, ALT_IRON));
             fail("expected ambiguous ore query");
         } catch (RpcException e) {
             assertEquals(ErrorCodes.AMBIGUOUS, e.code);
@@ -70,7 +53,7 @@ public class OreDictionaryQueryTest {
             assertEquals(2, ((JsonArray) e.data).size());
         }
         try {
-            ItemResolver.resolve("ingotGold", Arrays.asList(IRON, COAL));
+            lookup.resolveKnownItem("ingotGold", Arrays.asList(IRON, COAL));
             fail("expected not found ore query");
         } catch (RpcException e) {
             assertEquals(ErrorCodes.NOT_FOUND, e.code);
@@ -79,8 +62,8 @@ public class OreDictionaryQueryTest {
 
     @Test
     public void aeStorageAndPatternQueriesMatchOreNames() {
-        assertTrue(AeResourceViews.matchesItemQuery(IRON, "ingotIron"));
-        assertFalse(AeResourceViews.matchesItemQuery(COAL, "ingotIron"));
+        assertTrue(AeResourceViews.matchesItemQuery(IRON, "ingotIron", lookup));
+        assertFalse(AeResourceViews.matchesItemQuery(COAL, "ingotIron", lookup));
 
         PatternViewData view = new PatternViewData(
             "processing",
@@ -89,8 +72,8 @@ public class OreDictionaryQueryTest {
             false,
             false,
             true);
-        assertTrue(view.matchesQuery("ingotIron"));
-        assertTrue(view.matchesQuery("INGOTIRON"));
-        assertFalse(view.matchesQuery("ingotGold"));
+        assertTrue(view.matchesQuery("ingotIron", lookup));
+        assertTrue(view.matchesQuery("INGOTIRON", lookup));
+        assertFalse(view.matchesQuery("ingotGold", lookup));
     }
 }

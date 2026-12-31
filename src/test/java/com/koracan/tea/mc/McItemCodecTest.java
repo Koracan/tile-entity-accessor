@@ -12,6 +12,7 @@ import net.minecraft.nbt.NBTTagCompound;
 
 import org.junit.Test;
 
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 public class McItemCodecTest {
@@ -77,7 +78,7 @@ public class McItemCodecTest {
     @Test
     public void compactJsonWithDigestOnlyDataStillReportsDigest() {
         ItemStackData compact = McItemCodec.toData(taggedStack(), false);
-        com.google.gson.JsonObject json = compact.toJson(false);
+        com.google.gson.JsonObject json = compact.toJson(false, ItemLookup.empty());
         assertEquals(
             compact.nbtDigest,
             json.get("nbtDigest")

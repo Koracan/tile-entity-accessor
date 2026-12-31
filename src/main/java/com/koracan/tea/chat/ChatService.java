@@ -17,7 +17,7 @@ import java.util.function.LongSupplier;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.koracan.tea.TeaConfig;
+import com.koracan.tea.TeaSettings;
 import com.koracan.tea.core.JsonParams;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.ApiModule;
@@ -27,7 +27,7 @@ import com.koracan.tea.rpc.RpcException;
 import com.koracan.tea.rpc.TickQueue;
 
 /**
- * Player chat bridge (protocol v3): a global in-memory queue fed by {@code /teabot} and drained by the JSON-RPC
+ * Player chat bridge: a global in-memory queue fed by {@code /teabot} and drained by the JSON-RPC
  * methods {@code chat.next}, {@code chat.ack} and {@code chat.send}. All methods and {@link #onTick()} run on the
  * server tick thread.
  */
@@ -44,15 +44,18 @@ public final class ChatService implements ApiModule {
     private final ChatGateway gateway;
     private final LongSupplier gameTime;
     private final LongSupplier wallClock;
+    private final TeaSettings settings;
     private final Map<String, StoredMessage> messages = new LinkedHashMap<>();
     private final List<Waiter> waiters = new ArrayList<>();
     private final Set<String> closeHooksInstalled = new HashSet<>();
     private long nextSeq = 0L;
 
-    public ChatService(ChatGateway gateway, TickQueue tickQueue, LongSupplier gameTime, LongSupplier wallClock) {
+    public ChatService(ChatGateway gateway, TickQueue tickQueue, LongSupplier gameTime, LongSupplier wallClock,
+        TeaSettings settings) {
         this.gateway = Objects.requireNonNull(gateway, "gateway");
         this.gameTime = Objects.requireNonNull(gameTime, "gameTime");
         this.wallClock = Objects.requireNonNull(wallClock, "wallClock");
+        this.settings = settings == null ? TeaSettings.defaults() : settings;
         if (tickQueue != null) tickQueue.addTickTask(this::onTick);
     }
 
@@ -74,14 +77,14 @@ public final class ChatService implements ApiModule {
             .isEmpty()) {
             throw new RpcException(INVALID_PARAMS, "Invalid params: message must not be empty");
         }
-        int maxLength = Math.max(1, TeaConfig.agentChatMaxMessageLength);
+        int maxLength = Math.max(1, settings.agentChatMaxMessageLength);
         if (text.length() > maxLength) {
             throw new RpcException(INVALID_PARAMS, "Message too long (max " + maxLength + " characters)");
         }
         long nowTick = gameTime.getAsLong();
         long nowMs = wallClock.getAsLong();
         prune(nowMs, nowTick);
-        int queueMax = Math.max(1, TeaConfig.agentChatQueueMax);
+        int queueMax = Math.max(1, settings.agentChatQueueMax);
         if (messages.size() >= queueMax) {
             throw new RpcException(ErrorCodes.BAD_STATE, "Agent chat queue is full (max " + queueMax + " messages)");
         }
@@ -91,7 +94,7 @@ public final class ChatService implements ApiModule {
             ? UUID.nameUUIDFromBytes(("tea:" + playerName).getBytes(StandardCharsets.UTF_8))
                 .toString()
             : playerUuid;
-        int ttlSeconds = Math.max(0, TeaConfig.agentChatQueueTtlSeconds);
+        int ttlSeconds = Math.max(0, settings.agentChatQueueTtlSeconds);
         long expiresAtMs = ttlSeconds > 0 ? safeAdd(nowMs, ttlSeconds * 1000L) : Long.MAX_VALUE;
         ChatMessage message = new ChatMessage(id, seq, nowMs, nowTick, playerName, uuid, pos, text);
         messages.put(id, new StoredMessage(message, expiresAtMs));
@@ -168,7 +171,7 @@ public final class ChatService implements ApiModule {
         requireEnabled();
         JsonObject p = params == null ? new JsonObject() : params;
         String text = JsonParams.requireString(p, "text", "text");
-        List<String> lines = formatLines(text, TeaConfig.agentChatReplyPrefix, TeaConfig.agentChatReplyChunkLength);
+        List<String> lines = formatLines(text, settings.agentChatReplyPrefix, settings.agentChatReplyChunkLength);
         int players = gateway.onlinePlayerCount();
         if (players > 0) {
             for (String line : lines) {
@@ -225,8 +228,8 @@ public final class ChatService implements ApiModule {
         return prefix + " " + piece;
     }
 
-    private static void requireEnabled() {
-        if (!TeaConfig.agentChatEnabled) {
+    private void requireEnabled() {
+        if (!settings.agentChatEnabled) {
             throw new RpcException(
                 ErrorCodes.UNSUPPORTED,
                 "Agent chat is disabled (set agentChat.enabled=true in tea.cfg)");
@@ -298,7 +301,7 @@ public final class ChatService implements ApiModule {
     }
 
     private void lease(List<StoredMessage> selected, String connId, long nowTick) {
-        long leaseTicks = Math.max(1, TeaConfig.agentChatLeaseTicks);
+        long leaseTicks = Math.max(1, settings.agentChatLeaseTicks);
         long leaseUntil = safeAdd(nowTick, leaseTicks);
         for (StoredMessage stored : selected) {
             stored.leaseOwner = connId;

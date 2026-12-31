@@ -3,7 +3,6 @@ package com.koracan.tea.mc;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 
-import com.koracan.tea.model.ItemAliases;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.SlotAccess;
 
@@ -103,8 +102,7 @@ public final class InventorySlotAccess implements SlotAccess {
         if (stack != null) {
             itemStack = McItemCodec.toStack(stack);
             if (itemStack == null) {
-                throw new IllegalArgumentException(
-                    "Cannot resolve item '" + ItemAliases.abbreviate(stack.item) + "' into an ItemStack");
+                throw new IllegalArgumentException("Cannot resolve item '" + stack.item + "' into an ItemStack");
             }
         }
         inventory.setInventorySlotContents(index, itemStack);

@@ -14,10 +14,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemNameIndex;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
-import com.koracan.tea.model.OreDictionaryLookup;
 
 /** Indexes recipe definitions by output/input item and ore dictionary with cached per-target lookups. */
 public final class RecipeIndex {
@@ -46,12 +46,14 @@ public final class RecipeIndex {
     private final List<String> inputMetaScratch = new ArrayList<String>();
     private final List<String> inputWildcardScratch = new ArrayList<String>();
     private final List<String> inputOreScratch = new ArrayList<String>();
+    private final ItemLookup lookup;
 
-    public RecipeIndex() {
-        this(256);
+    public RecipeIndex(ItemLookup lookup) {
+        this(256, lookup);
     }
 
-    public RecipeIndex(int expectedRecipes) {
+    public RecipeIndex(int expectedRecipes, ItemLookup lookup) {
+        this.lookup = lookup;
         int cap = Math.max(16, expectedRecipes);
         int itemCap = Math.max(16, Math.min(4096, cap));
         int metaCap = Math.max(16, Math.min(65536, cap / 2));
@@ -184,8 +186,7 @@ public final class RecipeIndex {
     }
 
     private void addKnownOreMembers(String oreName) {
-        List<ItemStackData> members = OreDictionaryLookup.current()
-            .ores(oreName);
+        List<ItemStackData> members = lookup.ores(oreName);
         if (members == null) return;
         for (ItemStackData member : members) {
             if (member == null || member.item == null || member.item.isEmpty()) continue;
@@ -392,10 +393,9 @@ public final class RecipeIndex {
         List<RecipeDef> candidates = byInputItem.get(target.item);
         if (candidates != null) {
             for (RecipeDef recipe : candidates) {
-                if (recipe.uses(target)) found.put(recipe.id, recipe);
+                if (recipe.uses(target, lookup)) found.put(recipe.id, recipe);
             }
         }
-        OreDictionaryLookup lookup = OreDictionaryLookup.current();
         List<String> targetOres = target.meta == ItemPattern.WILDCARD_META ? null
             : lookup.oreNames(target.item, target.meta);
         if (targetOres != null) {
@@ -403,14 +403,14 @@ public final class RecipeIndex {
                 List<RecipeDef> oreCandidates = byInputOre.get(oreName);
                 if (oreCandidates == null) continue;
                 for (RecipeDef recipe : oreCandidates) {
-                    if (recipe.uses(target)) found.put(recipe.id, recipe);
+                    if (recipe.uses(target, lookup)) found.put(recipe.id, recipe);
                 }
             }
         }
         if (target.meta == ItemPattern.WILDCARD_META) {
             for (List<RecipeDef> oreCandidates : byInputOre.values()) {
                 for (RecipeDef recipe : oreCandidates) {
-                    if (recipe.uses(target)) found.put(recipe.id, recipe);
+                    if (recipe.uses(target, lookup)) found.put(recipe.id, recipe);
                 }
             }
         }
@@ -453,7 +453,6 @@ public final class RecipeIndex {
     public List<RecipeDef> findRecipesUsingPrototypes(List<ItemStackData> targets) {
         if (targets == null || targets.isEmpty()) return Collections.emptyList();
         BitSet used = new BitSet(ordered.size());
-        OreDictionaryLookup lookup = OreDictionaryLookup.current();
         Set<String> seenOres = new HashSet<String>();
         Set<String> seenItems = new HashSet<String>();
         for (ItemStackData target : targets) {

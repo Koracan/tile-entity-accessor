@@ -1,7 +1,7 @@
 package com.koracan.tea.craft;
 
 import com.google.gson.JsonObject;
-import com.koracan.tea.model.ItemAliases;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 /** A leaf item or ore dictionary entry that is missing to make a plan feasible. */
@@ -29,10 +29,10 @@ public final class MissingItem {
         return new MissingItem(oreName, count);
     }
 
-    public JsonObject toJson() {
+    public JsonObject toJson(ItemLookup lookup) {
         JsonObject o = new JsonObject();
         if (ore != null) o.addProperty("ore", ore);
-        else o.add("item", item.toJson(false));
+        else o.add("item", item.toJson(false, lookup));
         o.addProperty("count", count);
         return o;
     }
@@ -40,6 +40,6 @@ public final class MissingItem {
     @Override
     public String toString() {
         if (ore != null) return count + "x ore:" + ore;
-        return count + "x " + ItemAliases.format(item.item, item.meta);
+        return count + "x " + ItemLookup.formatItem(item.item, item.meta);
     }
 }

@@ -1,9 +1,5 @@
 package com.koracan.tea.ae;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -11,40 +7,30 @@ import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.koracan.tea.core.JsonParams;
 import com.koracan.tea.mc.NbtJson;
-import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidQuery;
 import com.koracan.tea.model.FluidStackData;
-import com.koracan.tea.model.ItemAliases;
-import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
-import com.koracan.tea.rpc.RpcException;
 
-/**
- * Pure item/fluid resource view helpers (JSON views, keys, queries, key/spec parsing) shared by
- * {@link AeResourceJson} and unit tests. No AE types in method signatures so it is testable on the plain test
- * classpath.
- */
 public final class AeResourceViews {
 
     private AeResourceViews() {}
 
-    public static JsonObject itemToJson(ItemStackData data, long count, boolean includeNbt) {
+    public static JsonObject itemToJson(ItemStackData data, long count, boolean includeNbt, ItemLookup lookup) {
         if (data == null) return null;
         JsonObject o = new JsonObject();
         o.addProperty("kind", "item");
-        o.addProperty("item", ItemAliases.abbreviate(data.item));
+        o.addProperty("item", data.item);
         if (data.meta != 0) o.addProperty("meta", data.meta);
         o.addProperty("count", count);
         if (!data.display.isEmpty()) o.addProperty("display", data.display);
         boolean tagged = data.hasNbt || data.nbt != null || (data.nbtDigest != null && !data.nbtDigest.isEmpty());
-        String displayZh = ItemNameIndex.current()
-            .displayZhFor(data.item, data.meta, tagged);
+        String displayZh = lookup == null ? "" : lookup.displayZh(data.item, data.meta, tagged);
         if (!displayZh.isEmpty()) o.addProperty("displayZh", displayZh);
         if (includeNbt && data.nbt != null) o.add("nbt", data.nbt);
         String digest = data.nbtDigest;
@@ -57,7 +43,6 @@ public final class AeResourceViews {
         return data == null ? null : fluidToJson(data, data.amount);
     }
 
-    /** Fluid view with an explicit 64-bit amount (AE fluid stack sizes are longs). */
     public static JsonObject fluidToJson(FluidStackData data, long amount) {
         if (data == null) return null;
         JsonObject o = new JsonObject();
@@ -79,9 +64,9 @@ public final class AeResourceViews {
         return fluid.fluid == null ? "" : fluid.fluid;
     }
 
-    public static boolean matchesItemQuery(ItemStackData data, String query) {
+    public static boolean matchesItemQuery(ItemStackData data, String query, ItemLookup lookup) {
         if (query == null || query.isEmpty()) return true;
-        return data != null && ItemQuery.matches(data, query);
+        return data != null && lookup.matches(data, query);
     }
 
     public static boolean matchesItemQueryCompiled(ItemStackData data, ItemQuery.Compiled query) {
@@ -99,7 +84,7 @@ public final class AeResourceViews {
         return matchesFluidQuery(data, query.rawQuery());
     }
 
-    public static JsonObject parseKey(JsonObject key, String path) {
+    public static JsonObject parseKey(JsonObject key, String path, ItemLookup lookup) {
         String p = path == null || path.isEmpty() ? "resource" : path;
         if (key == null) throw JsonParams.invalid("parameter '" + p + "' must be an object");
         String kind = JsonParams.requireString(key, "kind", p + ".kind");
@@ -116,7 +101,7 @@ public final class AeResourceViews {
             if (JsonParams.has(key, "nbtDigest")) {
                 digest = JsonParams.requireString(key, "nbtDigest", p + ".nbtDigest");
             }
-            ResolvedItem resolved = resolveItemQuery(item, metaGiven, meta, true);
+            ItemLookup.ResolvedItem resolved = lookup.resolveItem(item, metaGiven, meta, true);
             if (resolved != null) {
                 item = resolved.item;
                 meta = resolved.meta;
@@ -136,7 +121,6 @@ public final class AeResourceViews {
         throw JsonParams.invalid("parameter '" + p + ".kind' must be \"item\" or \"fluid\"");
     }
 
-    /** Minimal Minecraft/Forge prototype produced by spec validation, ready for AE stack conversion. */
     public static final class ParsedStack {
 
         public final String kind;
@@ -152,7 +136,7 @@ public final class AeResourceViews {
         }
     }
 
-    public static ParsedStack parseStackSpec(JsonObject spec, long defaultCount, String path) {
+    public static ParsedStack parseStackSpec(JsonObject spec, long defaultCount, String path, ItemLookup lookup) {
         String p = path == null || path.isEmpty() ? "resource" : path;
         if (spec == null) throw JsonParams.invalid("parameter '" + p + "' must be an object");
         String kind;
@@ -172,11 +156,11 @@ public final class AeResourceViews {
                 throw JsonParams.invalid("parameter '" + p + ".kind' is required");
             }
         }
-        if ("item".equals(kind)) return parseItemSpec(spec, defaultCount, p);
+        if ("item".equals(kind)) return parseItemSpec(spec, defaultCount, p, lookup);
         return parseFluidSpec(spec, defaultCount, p);
     }
 
-    private static ParsedStack parseItemSpec(JsonObject spec, long defaultCount, String p) {
+    private static ParsedStack parseItemSpec(JsonObject spec, long defaultCount, String p, ItemLookup lookup) {
         String item = JsonParams.requireNonEmptyString(spec, "item", p + ".item");
         boolean metaGiven = JsonParams.has(spec, "meta");
         int meta = 0;
@@ -209,85 +193,26 @@ public final class AeResourceViews {
             }
         }
 
-        ResolvedItem resolved = resolveItemQuery(item, metaGiven, meta, false);
+        ItemLookup.ResolvedItem resolved = lookup.resolveItem(item, metaGiven, meta, false);
         if (resolved == null) {
-            throw JsonParams
-                .invalid("unknown item '" + ItemAliases.abbreviateQuery(item) + "' in parameter '" + p + ".item'");
+            throw JsonParams.invalid("unknown item '" + item + "' in parameter '" + p + ".item'");
         }
         Object obj = lookupItem(resolved.item);
         if (!(obj instanceof Item)) {
-            throw JsonParams
-                .invalid("unknown item '" + ItemAliases.abbreviateQuery(item) + "' in parameter '" + p + ".item'");
+            throw JsonParams.invalid("unknown item '" + item + "' in parameter '" + p + ".item'");
         }
         ItemStack mcStack = new ItemStack((Item) obj, 1, resolved.meta);
         if (tag != null) mcStack.setTagCompound(tag);
         return new ParsedStack("item", mcStack, null, count);
     }
 
-    private static final class ResolvedItem {
-
-        final String item;
-        final int meta;
-
-        ResolvedItem(String item, int meta) {
-            this.item = item;
-            this.meta = meta;
-        }
-    }
-
     private static Object lookupItem(String item) {
         try {
             if (Item.itemRegistry != null) return Item.itemRegistry.getObject(item);
         } catch (RuntimeException ignored) {
-            // fall through as unknown
+            return null;
         }
         return null;
-    }
-
-    /**
-     * Resolves either an exact registry name or a localized item name from the loaded item panel index. Returns null
-     * when no exact registry item is found and no alias matches. When {@code allowRaw} is true, an unmatched query is
-     * also returned as-is (used by ResourceKey parsing, which historically does not validate registry existence).
-     */
-    private static ResolvedItem resolveItemQuery(String query, boolean metaGiven, int meta, boolean allowRaw) {
-        query = ItemAliases.expandQuery(query);
-        Object raw = lookupItem(query);
-        if (raw instanceof Item) return new ResolvedItem(query, metaGiven ? meta : 0);
-        Integer metaFilter = metaGiven ? Integer.valueOf(meta) : null;
-        List<ItemNameIndex.Match> matches = ItemNameIndex.current()
-            .bestMatches(query, metaFilter);
-        if (matches.isEmpty()) {
-            return allowRaw ? new ResolvedItem(query, metaGiven ? meta : 0) : null;
-        }
-        Map<String, ItemNameIndex.Entry> distinct = new LinkedHashMap<String, ItemNameIndex.Entry>();
-        for (ItemNameIndex.Match match : matches) {
-            ItemNameIndex.Entry entry = match.entry;
-            String key = entry.item + "\u0000" + entry.meta;
-            if (!distinct.containsKey(key)) distinct.put(key, entry);
-        }
-        if (distinct.size() > 1) {
-            JsonArray data = new JsonArray();
-            StringBuilder names = new StringBuilder();
-            for (ItemNameIndex.Entry entry : distinct.values()) {
-                data.add(entry.toJson());
-                if (names.length() > 0) names.append(", ");
-                names.append(ItemAliases.format(entry.item, entry.meta));
-                names.append(" (")
-                    .append(entry.displayZh)
-                    .append(")");
-            }
-            throw new RpcException(
-                ErrorCodes.AMBIGUOUS,
-                "Ambiguous item query '" + ItemAliases.abbreviateQuery(query) + "' matches " + names,
-                data);
-        }
-        ItemNameIndex.Entry chosen = distinct.values()
-            .iterator()
-            .next();
-        if (!(lookupItem(chosen.item) instanceof Item)) {
-            return allowRaw ? new ResolvedItem(query, metaGiven ? meta : 0) : null;
-        }
-        return new ResolvedItem(chosen.item, metaGiven ? meta : chosen.meta);
     }
 
     private static ParsedStack parseFluidSpec(JsonObject spec, long defaultCount, String p) {

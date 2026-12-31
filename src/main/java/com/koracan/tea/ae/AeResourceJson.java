@@ -4,6 +4,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 import appeng.api.storage.data.IAEFluidStack;
@@ -21,12 +22,12 @@ public final class AeResourceJson {
 
     private AeResourceJson() {}
 
-    public static JsonObject stackToJson(IAEStack<?> stack, boolean includeNbt) {
+    public static JsonObject stackToJson(IAEStack<?> stack, boolean includeNbt, ItemLookup lookup) {
         if (stack == null) return null;
         if (stack.isItem()) {
             ItemStackData data = itemData(stack);
             if (data == null) return null;
-            return itemToJson(data, stack.getStackSize(), includeNbt);
+            return itemToJson(data, stack.getStackSize(), includeNbt, lookup);
         }
         if (stack.isFluid()) {
             FluidStackData data = fluidData(stack);
@@ -36,8 +37,8 @@ public final class AeResourceJson {
         return null;
     }
 
-    public static JsonObject itemToJson(ItemStackData data, long count, boolean includeNbt) {
-        return AeResourceViews.itemToJson(data, count, includeNbt);
+    public static JsonObject itemToJson(ItemStackData data, long count, boolean includeNbt, ItemLookup lookup) {
+        return AeResourceViews.itemToJson(data, count, includeNbt, lookup);
     }
 
     public static JsonObject fluidToJson(FluidStackData data) {
@@ -126,12 +127,12 @@ public final class AeResourceJson {
         return AeResourceViews.key(fluid);
     }
 
-    public static boolean matchesQuery(IAEStack<?> stack, String query) {
+    public static boolean matchesQuery(IAEStack<?> stack, String query, ItemLookup lookup) {
         if (query == null || query.isEmpty()) return true;
         if (stack == null) return false;
         try {
             if (stack.isItem()) {
-                return matchesItemQuery(itemData(stack), query);
+                return matchesItemQuery(itemData(stack), query, lookup);
             }
             if (stack.isFluid()) {
                 return matchesFluidQuery(fluidData(stack), query);
@@ -142,16 +143,16 @@ public final class AeResourceJson {
         return false;
     }
 
-    public static boolean matchesItemQuery(ItemStackData data, String query) {
-        return AeResourceViews.matchesItemQuery(data, query);
+    public static boolean matchesItemQuery(ItemStackData data, String query, ItemLookup lookup) {
+        return AeResourceViews.matchesItemQuery(data, query, lookup);
     }
 
     public static boolean matchesFluidQuery(FluidStackData data, String query) {
         return AeResourceViews.matchesFluidQuery(data, query);
     }
 
-    public static IAEStack<?> parseStack(JsonObject spec, long defaultCount, String path) {
-        AeResourceViews.ParsedStack parsed = AeResourceViews.parseStackSpec(spec, defaultCount, path);
+    public static IAEStack<?> parseStack(JsonObject spec, long defaultCount, String path, ItemLookup lookup) {
+        AeResourceViews.ParsedStack parsed = AeResourceViews.parseStackSpec(spec, defaultCount, path, lookup);
         if ("item".equals(parsed.kind)) {
             IAEItemStack aeStack;
             try {
@@ -182,7 +183,7 @@ public final class AeResourceJson {
         return aeStack;
     }
 
-    public static JsonObject parseKey(JsonObject key, String path) {
-        return AeResourceViews.parseKey(key, path);
+    public static JsonObject parseKey(JsonObject key, String path, ItemLookup lookup) {
+        return AeResourceViews.parseKey(key, path, lookup);
     }
 }

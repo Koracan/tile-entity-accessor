@@ -18,6 +18,7 @@ import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.Roles;
 import com.koracan.tea.model.TeaException;
@@ -286,7 +287,7 @@ public class FluidTransferTest {
         gw.add(src)
             .add(dst);
         gw.markNotLoaded("c-gone");
-        TransferService service = new TransferService(gw);
+        TransferService service = new TransferService(gw, ItemLookup.empty());
 
         FluidTransferResult moved = service
             .transferFluid(FluidSelector.byPort("c-src", 0), FluidSelector.all("c-dst"), "water", 200, false);
@@ -320,7 +321,7 @@ public class FluidTransferTest {
         dst.addFluidPort(new FakeFluidPort("c-dst", 0, Roles.STORAGE, "tank", 1000, null));
         gw.add(src)
             .add(dst);
-        ContainerApi api = new ContainerApi(gw);
+        ContainerApi api = new ContainerApi(gw, ItemLookup.empty());
 
         JsonObject result = api.transfer(
             TestData.json(
@@ -418,7 +419,7 @@ public class FluidTransferTest {
         FakeContainer chest = TestData.chest("c-chest", 0, 0, 64, 10, TestData.stack("minecraft:coal", 0, 1, "Coal"));
         gw.add(tank)
             .add(chest);
-        ContainerService service = new ContainerService(gw);
+        ContainerService service = new ContainerService(gw, ItemLookup.empty());
 
         JsonObject inspect = service.inspect("c-tank", false);
         assertEquals(
@@ -564,7 +565,7 @@ public class FluidTransferTest {
         });
         tank.addFluidPort(new FakeFluidPort("c-broken", 1, Roles.STORAGE, "ok", 100, water(1)));
         gw.add(tank);
-        ContainerService service = new ContainerService(gw);
+        ContainerService service = new ContainerService(gw, ItemLookup.empty());
         JsonObject inspect = service.inspect("c-broken", false);
         JsonArray fluidPorts = inspect.getAsJsonArray("fluidPorts");
         assertEquals(1, fluidPorts.size());

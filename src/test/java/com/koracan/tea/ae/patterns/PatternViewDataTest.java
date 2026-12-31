@@ -14,6 +14,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 public class PatternViewDataTest {
@@ -59,18 +60,18 @@ public class PatternViewDataTest {
             true,
             false,
             true);
-        assertTrue(view.matchesQuery(null));
-        assertTrue(view.matchesQuery(""));
-        assertTrue(view.matchesQuery("iron"));
-        assertTrue(view.matchesQuery("INGOT"));
-        assertTrue(view.matchesQuery("minecraft:iron_ingot@0"));
-        assertTrue(view.matchesQuery("water"));
-        assertTrue(view.matchesQuery("WAT"));
-        assertFalse(view.matchesQuery("lava"));
+        assertTrue(view.matchesQuery(null, ItemLookup.empty()));
+        assertTrue(view.matchesQuery("", ItemLookup.empty()));
+        assertTrue(view.matchesQuery("iron", ItemLookup.empty()));
+        assertTrue(view.matchesQuery("INGOT", ItemLookup.empty()));
+        assertTrue(view.matchesQuery("minecraft:iron_ingot@0", ItemLookup.empty()));
+        assertTrue(view.matchesQuery("water", ItemLookup.empty()));
+        assertTrue(view.matchesQuery("WAT", ItemLookup.empty()));
+        assertFalse(view.matchesQuery("lava", ItemLookup.empty()));
 
         PatternViewData empty = new PatternViewData("crafting", null, null, false, false, false);
-        assertTrue(empty.matchesQuery(""));
-        assertFalse(empty.matchesQuery("iron"));
+        assertTrue(empty.matchesQuery("", ItemLookup.empty()));
+        assertFalse(empty.matchesQuery("iron", ItemLookup.empty()));
     }
 
     @Test
@@ -82,7 +83,7 @@ public class PatternViewDataTest {
             true,
             true,
             true);
-        JsonObject withPrefix = view.toJson("p-1", Integer.valueOf(3));
+        JsonObject withPrefix = view.toJson("p-1", Integer.valueOf(3), ItemLookup.empty());
         assertEquals(
             "p-1",
             withPrefix.get("provider")
@@ -144,7 +145,7 @@ public class PatternViewDataTest {
             false,
             false,
             true);
-        JsonObject plain = fluidView.toJson();
+        JsonObject plain = fluidView.toJson(ItemLookup.empty());
         assertFalse(plain.has("provider"));
         assertFalse(plain.has("slot"));
         JsonArray inputs = plain.getAsJsonArray("inputs");
@@ -164,7 +165,7 @@ public class PatternViewDataTest {
                 .getAsLong());
 
         PatternViewData invalid = PatternViewData.invalid();
-        JsonObject invalidJson = invalid.toJson();
+        JsonObject invalidJson = invalid.toJson(ItemLookup.empty());
         assertEquals(
             "processing",
             invalidJson.get("type")

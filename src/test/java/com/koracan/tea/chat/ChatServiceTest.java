@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -22,7 +21,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
-import com.koracan.tea.TeaConfig;
+import com.koracan.tea.TeaSettings;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.rpc.ApiRegistry;
 import com.koracan.tea.rpc.RpcContext;
@@ -31,14 +30,6 @@ import com.koracan.tea.rpc.RpcMethod;
 import com.koracan.tea.rpc.TickQueue;
 
 public class ChatServiceTest {
-
-    private boolean savedEnabled;
-    private String savedPrefix;
-    private int savedQueueMax;
-    private int savedTtl;
-    private int savedLease;
-    private int savedChunk;
-    private int savedMaxLength;
 
     private long gameTick;
     private long wallNow;
@@ -49,40 +40,41 @@ public class ChatServiceTest {
 
     @Before
     public void setUp() {
-        savedEnabled = TeaConfig.agentChatEnabled;
-        savedPrefix = TeaConfig.agentChatReplyPrefix;
-        savedQueueMax = TeaConfig.agentChatQueueMax;
-        savedTtl = TeaConfig.agentChatQueueTtlSeconds;
-        savedLease = TeaConfig.agentChatLeaseTicks;
-        savedChunk = TeaConfig.agentChatReplyChunkLength;
-        savedMaxLength = TeaConfig.agentChatMaxMessageLength;
-
-        TeaConfig.agentChatEnabled = true;
-        TeaConfig.agentChatReplyPrefix = "[Agent]";
-        TeaConfig.agentChatQueueMax = 64;
-        TeaConfig.agentChatQueueTtlSeconds = 300;
-        TeaConfig.agentChatLeaseTicks = 600;
-        TeaConfig.agentChatReplyChunkLength = 400;
-        TeaConfig.agentChatMaxMessageLength = 512;
-
         gameTick = 1000L;
         wallNow = 1730000000000L;
         gateway = new FakeGateway();
         tickQueue = new FakeTickQueue();
-        service = new ChatService(gateway, tickQueue, () -> gameTick, () -> wallNow);
+        service = new ChatService(gateway, tickQueue, () -> gameTick, () -> wallNow, defaults());
         registry = new FakeRegistry();
         service.register(registry);
     }
 
-    @After
-    public void tearDown() {
-        TeaConfig.agentChatEnabled = savedEnabled;
-        TeaConfig.agentChatReplyPrefix = savedPrefix;
-        TeaConfig.agentChatQueueMax = savedQueueMax;
-        TeaConfig.agentChatQueueTtlSeconds = savedTtl;
-        TeaConfig.agentChatLeaseTicks = savedLease;
-        TeaConfig.agentChatReplyChunkLength = savedChunk;
-        TeaConfig.agentChatMaxMessageLength = savedMaxLength;
+    private static TeaSettings settings(boolean enabled, String prefix, int queueMax, int ttlSeconds, int leaseTicks,
+        int chunkLength, int maxLength) {
+        return new TeaSettings(
+            25580,
+            "127.0.0.1",
+            "",
+            true,
+            false,
+            enabled,
+            prefix,
+            queueMax,
+            ttlSeconds,
+            leaseTicks,
+            chunkLength,
+            maxLength,
+            "itempanel.csv");
+    }
+
+    private static TeaSettings defaults() {
+        return settings(true, "[Agent]", 64, 300, 600, 400, 512);
+    }
+
+    private void useService(TeaSettings settings) {
+        service = new ChatService(gateway, tickQueue, () -> gameTick, () -> wallNow, settings);
+        registry = new FakeRegistry();
+        service.register(registry);
     }
 
     @Test
@@ -94,7 +86,7 @@ public class ChatServiceTest {
         assertEquals(1, tickQueue.tickTasks.size());
 
         FakeTickQueue otherQueue = new FakeTickQueue();
-        new ChatService(gateway, null, () -> gameTick, () -> wallNow);
+        new ChatService(gateway, null, () -> gameTick, () -> wallNow, defaults());
         assertEquals(0, otherQueue.tickTasks.size());
     }
 
@@ -271,7 +263,7 @@ public class ChatServiceTest {
 
     @Test
     public void disabledChatReturnsUnsupportedForAllMethods() throws Exception {
-        TeaConfig.agentChatEnabled = false;
+        useService(settings(false, "[Agent]", 64, 300, 600, 400, 512));
         FakeContext ctx = new FakeContext("c1");
         expectRpcError("chat.next", "{}", ErrorCodes.UNSUPPORTED, ctx);
         expectRpcError("chat.ack", "{\"ids\":[]}", ErrorCodes.UNSUPPORTED, ctx);
@@ -290,7 +282,7 @@ public class ChatServiceTest {
 
     @Test
     public void enqueueRejectsTooLongEmptyAndQueueFull() throws Exception {
-        TeaConfig.agentChatMaxMessageLength = 5;
+        useService(settings(true, "[Agent]", 64, 300, 600, 400, 5));
         RpcException tooLong = expectEnqueueError("Steve", "123456");
         assertEquals(-32602, tooLong.code);
         assertTrue(
@@ -301,9 +293,12 @@ public class ChatServiceTest {
         assertEquals(-32602, expectEnqueueError("Steve", "").code);
         assertEquals(-32602, expectEnqueueError("Steve", "   ").code);
 
-        TeaConfig.agentChatMaxMessageLength = 512;
-        TeaConfig.agentChatQueueMax = 2;
-        ChatService fresh = new ChatService(gateway, tickQueue, () -> gameTick, () -> wallNow);
+        ChatService fresh = new ChatService(
+            gateway,
+            tickQueue,
+            () -> gameTick,
+            () -> wallNow,
+            settings(true, "[Agent]", 2, 300, 600, 400, 512));
         fresh.enqueue("A", "u", null, "one");
         fresh.enqueue("B", "u", null, "two");
         try {
@@ -344,9 +339,12 @@ public class ChatServiceTest {
 
     @Test
     public void ttlExpiresQueuedAndLeasedMessagesAndFreesCapacity() throws Exception {
-        TeaConfig.agentChatQueueTtlSeconds = 2;
-        TeaConfig.agentChatQueueMax = 1;
-        ChatService fresh = new ChatService(gateway, tickQueue, () -> gameTick, () -> wallNow);
+        ChatService fresh = new ChatService(
+            gateway,
+            tickQueue,
+            () -> gameTick,
+            () -> wallNow,
+            settings(true, "[Agent]", 1, 2, 600, 400, 512));
         FakeRegistry freshRegistry = new FakeRegistry();
         fresh.register(freshRegistry);
         FakeContext ctx = new FakeContext("c1");
@@ -401,7 +399,7 @@ public class ChatServiceTest {
 
     @Test
     public void leaseExpiryReturnsMessageToQueueAndWakesWaiter() throws Exception {
-        TeaConfig.agentChatLeaseTicks = 5;
+        useService(settings(true, "[Agent]", 64, 300, 5, 400, 512));
         service.enqueue("Steve", "u", null, "hi");
         FakeContext c1 = new FakeContext("c1");
         JsonObject first = immediate(call("chat.next", json("{\"timeoutTicks\":0}"), c1));
@@ -589,8 +587,7 @@ public class ChatServiceTest {
         assertEquals(Arrays.asList("[Agent] Hello", "[Agent] World"), gateway.broadcasts);
 
         gateway.broadcasts.clear();
-        TeaConfig.agentChatReplyPrefix = "Bot";
-        TeaConfig.agentChatReplyChunkLength = 5;
+        useService(settings(true, "Bot", 64, 300, 600, 5, 512));
         JsonObject chunked = immediate(call("chat.send", json("{\"text\":\"abcdefghij\\r\\nxy\"}"), ctx));
         assertEquals(
             3,

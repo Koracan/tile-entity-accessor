@@ -22,6 +22,7 @@ import com.koracan.tea.ae.AeResourceJson;
 import com.koracan.tea.core.JsonParams;
 import com.koracan.tea.mc.McItemCodec;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.TeaException;
 
@@ -55,10 +56,12 @@ import appeng.util.IConfigManagerHost;
 public final class Ae2PartConfigAccess implements AePartConfigAccess {
 
     private final AeNetworkIndex index;
+    private final ItemLookup lookup;
 
-    public Ae2PartConfigAccess(AeNetworkIndex index) {
+    public Ae2PartConfigAccess(AeNetworkIndex index, ItemLookup lookup) {
         if (index == null) throw new IllegalArgumentException("index must not be null");
         this.index = index;
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
     @Override
@@ -107,7 +110,7 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
 
         List<JsonObject> filterSlots = null;
         if (capabilities.filter) {
-            filterSlots = readFilterSlots(host);
+            filterSlots = readFilterSlots(host, lookup);
         }
 
         String oreFilter = null;
@@ -179,7 +182,7 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
                     filterStacks.add(null);
                     continue;
                 }
-                IAEStack<?> stack = AeResourceJson.parseStack(spec.spec, 1L, spec.path);
+                IAEStack<?> stack = AeResourceJson.parseStack(spec.spec, 1L, spec.path, lookup);
                 if (stack == null) {
                     throw JsonParams.invalid("parameter '" + spec.path + "' is not a valid resource stack");
                 }
@@ -326,7 +329,7 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
         }
     }
 
-    private static List<JsonObject> readFilterSlots(Object host) {
+    private static List<JsonObject> readFilterSlots(Object host, ItemLookup lookup) {
         List<JsonObject> out = new ArrayList<JsonObject>();
         FilterInventory inventory = resolveFilterInventory(host);
         if (inventory == null) return out;
@@ -342,13 +345,13 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
                 if (inventory.aeInventory != null) {
                     IAEStack<?> stack = inventory.aeInventory.getAEStackInSlot(i);
                     if (stack != null && stack.getStackSize() > 0) {
-                        slotJson = AeResourceJson.stackToJson(stack, false);
+                        slotJson = AeResourceJson.stackToJson(stack, false, lookup);
                     }
                 } else if (inventory.itemInventory != null) {
                     ItemStack stack = inventory.itemInventory.getStackInSlot(i);
                     if (stack != null && stack.stackSize > 0 && stack.getItem() != null) {
                         ItemStackData data = McItemCodec.toData(stack);
-                        if (data != null) slotJson = AeResourceJson.itemToJson(data, data.count, false);
+                        if (data != null) slotJson = AeResourceJson.itemToJson(data, data.count, false, lookup);
                     }
                 }
             } catch (RuntimeException e) {

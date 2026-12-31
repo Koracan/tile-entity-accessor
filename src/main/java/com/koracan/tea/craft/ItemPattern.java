@@ -1,7 +1,7 @@
 package com.koracan.tea.craft;
 
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
-import com.koracan.tea.model.OreDictionaryLookup;
 
 /**
  * Recipe ingredient option matcher: either an exact item identity (registry name plus meta, where meta {@code -1}
@@ -45,10 +45,9 @@ public final class ItemPattern {
         return ore != null;
     }
 
-    public boolean matches(ItemStackData stack) {
+    public boolean matches(ItemStackData stack, ItemLookup lookup) {
         if (stack == null) return false;
-        if (ore != null) return OreDictionaryLookup.current()
-            .matchesOre(ore, stack.item, stack.meta);
+        if (ore != null) return lookup.oreMatches(ore, stack.item, stack.meta);
         if (!item.equals(stack.item)) return false;
         return meta == WILDCARD_META || meta == stack.meta;
     }

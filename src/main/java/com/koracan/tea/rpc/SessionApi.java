@@ -8,7 +8,7 @@ import net.minecraft.world.WorldServer;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.Tags;
-import com.koracan.tea.TeaConfig;
+import com.koracan.tea.TeaSettings;
 
 /**
  * Session level RPC methods. The game time and connection count are injected as suppliers so the module can be unit
@@ -20,16 +20,21 @@ public class SessionApi implements ApiModule {
 
     private final LongSupplier gameTime;
     private final IntSupplier connectionCount;
+    private final TeaSettings settings;
 
-    public SessionApi(LongSupplier gameTime, IntSupplier connectionCount) {
+    public SessionApi(LongSupplier gameTime, IntSupplier connectionCount, TeaSettings settings) {
         if (gameTime == null) {
             throw new NullPointerException("gameTime");
         }
         if (connectionCount == null) {
             throw new NullPointerException("connectionCount");
         }
+        if (settings == null) {
+            throw new NullPointerException("settings");
+        }
         this.gameTime = gameTime;
         this.connectionCount = connectionCount;
+        this.settings = settings;
     }
 
     @Override
@@ -38,7 +43,7 @@ public class SessionApi implements ApiModule {
             JsonObject info = new JsonObject();
             info.addProperty("modVersion", Tags.VERSION);
             info.addProperty("protocolVersion", PROTOCOL_VERSION);
-            info.addProperty("port", TeaConfig.port);
+            info.addProperty("port", settings.port);
             info.addProperty("gameTime", gameTime.getAsLong());
             info.addProperty("connections", connectionCount.getAsInt());
             return info;

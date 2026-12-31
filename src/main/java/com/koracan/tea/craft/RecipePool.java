@@ -22,6 +22,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 
@@ -38,19 +39,21 @@ public final class RecipePool {
         .create();
 
     private final RecipeCatalog lookup;
+    private final ItemLookup itemLookup;
     private final File file;
     private final LinkedHashSet<String> ids = new LinkedHashSet<String>();
 
-    public RecipePool(RecipeCatalog lookup, File file) {
+    public RecipePool(RecipeCatalog lookup, File file, ItemLookup itemLookup) {
         if (lookup == null) throw new IllegalArgumentException("lookup catalog must not be null");
         this.lookup = lookup;
+        this.itemLookup = itemLookup;
         this.file = file;
         load();
     }
 
     /** Creates an in-memory pool containing every recipe of the given catalog (helper for tests). */
-    public static RecipePool withAllRecipes(RecipeCatalog lookup) {
-        RecipePool pool = new RecipePool(lookup, null);
+    public static RecipePool withAllRecipes(RecipeCatalog lookup, ItemLookup itemLookup) {
+        RecipePool pool = new RecipePool(lookup, null, itemLookup);
         Collection<RecipeDef> recipes = lookup.allRecipes();
         if (recipes != null) {
             for (RecipeDef recipe : recipes) {
@@ -128,7 +131,7 @@ public final class RecipePool {
         for (RecipeDef recipe : resolvedRecipes()) {
             if (!recipe.isMachine()) workbench.add(recipe);
         }
-        return new FavoriteCatalog(workbench);
+        return new FavoriteCatalog(workbench, itemLookup);
     }
 
     private void load() {
@@ -177,9 +180,10 @@ public final class RecipePool {
 
     private static final class FavoriteCatalog implements RecipeCatalog {
 
-        private final RecipeIndex index = new RecipeIndex();
+        private final RecipeIndex index;
 
-        FavoriteCatalog(List<RecipeDef> recipes) {
+        FavoriteCatalog(List<RecipeDef> recipes, ItemLookup itemLookup) {
+            this.index = new RecipeIndex(itemLookup);
             if (recipes != null) {
                 for (RecipeDef recipe : recipes) index.add(recipe);
             }

@@ -33,10 +33,6 @@ public final class AeCraftService {
     private final CraftTargetParser targetParser;
     private final Map<String, JobRecord> jobs = new LinkedHashMap<String, JobRecord>();
 
-    public AeCraftService(AeCraftAccess access, EventSink events, LongSupplier gameTime) {
-        this(access, events, gameTime, AeCraftTargets.DEFAULT);
-    }
-
     public AeCraftService(AeCraftAccess access, EventSink events, LongSupplier gameTime,
         CraftTargetParser targetParser) {
         if (access == null) throw new IllegalArgumentException("access must not be null");
@@ -147,7 +143,7 @@ public final class AeCraftService {
         return out;
     }
 
-    /** Per-tick hook: refreshes link state and progress of running jobs (wired by the lead as a tick task). */
+    /** Per-tick hook: refreshes link state and progress of running jobs. */
     public void onTick() {
         if (jobs.isEmpty()) return;
         for (JobRecord rec : new ArrayList<JobRecord>(jobs.values())) {

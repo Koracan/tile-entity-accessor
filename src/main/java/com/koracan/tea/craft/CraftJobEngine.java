@@ -15,11 +15,9 @@ import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.EventSink;
 import com.koracan.tea.model.FluidStackData;
-import com.koracan.tea.model.ItemAliases;
-import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
-import com.koracan.tea.model.OreDictionaryLookup;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.SlotAccess;
 import com.koracan.tea.model.TeaException;
@@ -65,18 +63,20 @@ public final class CraftJobEngine implements ApiModule {
     private final CraftPlanner planner;
     private final ItemDropSink dropSink;
     private final ToolRedemptionService toolRedemption;
+    private final ItemLookup lookup;
 
     private final LinkedHashMap<String, Job> jobs = new LinkedHashMap<String, Job>();
     private final List<Job> queue = new ArrayList<Job>();
     private Job active;
     private int nextJobNumber = 0;
 
-    public CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalog lookupCatalog, RecipePool pool) {
-        this(gateway, events, lookupCatalog, pool, new CraftPlanner(), new WorldItemDropSink());
+    public CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalog lookupCatalog, RecipePool pool,
+        ItemLookup lookup) {
+        this(gateway, events, lookupCatalog, pool, new CraftPlanner(lookup), new WorldItemDropSink(), lookup);
     }
 
     public CraftJobEngine(WorldGateway gateway, EventSink events, RecipeCatalog lookupCatalog, RecipePool pool,
-        CraftPlanner planner, ItemDropSink dropSink) {
+        CraftPlanner planner, ItemDropSink dropSink, ItemLookup lookup) {
         if (gateway == null) throw new IllegalArgumentException("gateway must not be null");
         if (lookupCatalog == null) throw new IllegalArgumentException("lookupCatalog must not be null");
         if (pool == null) throw new IllegalArgumentException("pool must not be null");
@@ -84,7 +84,8 @@ public final class CraftJobEngine implements ApiModule {
         this.events = events;
         this.lookupCatalog = lookupCatalog;
         this.pool = pool;
-        this.planner = planner == null ? new CraftPlanner() : planner;
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
+        this.planner = planner == null ? new CraftPlanner(this.lookup) : planner;
         this.dropSink = dropSink == null ? new WorldItemDropSink() : dropSink;
         this.toolRedemption = new ToolRedemptionService(this.gateway);
     }
@@ -204,7 +205,7 @@ public final class CraftJobEngine implements ApiModule {
         String mapId = optionalString(params, "mapId", null);
         boolean uses = DIRECTION_USES.equals(direction);
 
-        ItemQuery.Compiled compiledQuery = ItemQuery.compile(query);
+        ItemQuery.Compiled compiledQuery = lookup.compile(query);
         LinkedHashMap<String, RecipeDef> found = new LinkedHashMap<String, RecipeDef>();
         List<ItemStackData> matching = lookupCatalog.matchingPrototypes(compiledQuery, uses);
         if (matching != null) {
@@ -229,9 +230,7 @@ public final class CraftJobEngine implements ApiModule {
             }
         }
         if (uses) {
-            String oreQuery = ItemAliases.expandQuery(query);
-            String canonicalOre = OreDictionaryLookup.current()
-                .canonicalOreName(oreQuery);
+            String canonicalOre = lookup.canonicalOreName(query);
             if (canonicalOre != null) {
                 List<RecipeDef> oreRecipes = lookupCatalog.recipesUsingOre(canonicalOre);
                 if (oreRecipes != null) {
@@ -328,13 +327,12 @@ public final class CraftJobEngine implements ApiModule {
     private ItemStackData resolvePoolTarget(String query) {
         RecipeCatalog favorites = pool.catalog();
         try {
-            return ItemResolver.resolve(query, favorites.knownItems());
+            return lookup.resolveKnownItem(query, favorites.knownItems());
         } catch (RpcException e) {
             if (e.code == ErrorCodes.NOT_FOUND) {
                 throw new RpcException(
                     ErrorCodes.NOT_FOUND,
-                    "No crafting-table recipe in the favorite recipe pool produces item matching '"
-                        + ItemAliases.abbreviateQuery(query)
+                    "No crafting-table recipe in the favorite recipe pool produces item matching '" + query
                         + "'. Use recipe.find and recipe.pool.add first.");
             }
             throw e;
@@ -347,7 +345,7 @@ public final class CraftJobEngine implements ApiModule {
         ItemStackData target = resolvePoolTarget(query);
         StockSnapshot stock = StockAccess.buildStockSnapshot(gateway);
         CraftPlan plan = planner.plan(target, count, stock, pool.catalog());
-        return plan.toJson();
+        return plan.toJson(lookup);
     }
 
     JsonObject handleCraftOrder(JsonObject params) {
@@ -381,7 +379,7 @@ public final class CraftJobEngine implements ApiModule {
         if (!plan.feasible) {
             JsonObject data = new JsonObject();
             JsonArray missing = new JsonArray();
-            for (MissingItem m : plan.missing) missing.add(m.toJson());
+            for (MissingItem m : plan.missing) missing.add(m.toJson(lookup));
             data.add("missing", missing);
             throw new RpcException(
                 ErrorCodes.CRAFT_FAILED,
@@ -445,7 +443,7 @@ public final class CraftJobEngine implements ApiModule {
         boolean dryRun = JsonParams.optionalBoolean(p, "dryRun", "dryRun", false);
         try {
             return toolRedemption.redeem(from, to, dryRun)
-                .toJson();
+                .toJson(lookup);
         } catch (TeaException e) {
             throw new RpcException(e.code, e.getMessage());
         }
@@ -493,7 +491,7 @@ public final class CraftJobEngine implements ApiModule {
             return;
         }
         if (job.phase == PHASE_INIT) {
-            runInitialWithdraw(job);
+            job.phase = PHASE_STEP;
             return;
         }
         if (job.phase == PHASE_STEP) {
@@ -507,27 +505,6 @@ public final class CraftJobEngine implements ApiModule {
         if (job.phase == PHASE_DELIVER) {
             finishDone(job);
         }
-    }
-
-    private void runInitialWithdraw(Job job) {
-        List<ItemStackData> needs = CraftPlanner.aggregateStacks(job.plan.initialStock);
-        if (!needs.isEmpty()) {
-            List<StockAccess.SlotRef> slots = StockAccess.eligibleSlots(gateway);
-            List<ItemStackData> withdrawn = StockAccess.withdrawDetailed(slots, needs);
-            if (withdrawn == null) {
-                failJob(
-                    job,
-                    "Stock changed: missing existing stock " + describeStacks(needs)
-                        + " for target "
-                        + describeStack(job.target, job.count));
-                return;
-            }
-            for (ItemStackData stack : withdrawn) {
-                job.buffer.add(stack);
-                job.produced.add(stack);
-            }
-        }
-        job.phase = PHASE_STEP;
     }
 
     private void executeCurrentStep(Job job, CraftStep step) {
@@ -675,10 +652,9 @@ public final class CraftJobEngine implements ApiModule {
                 if (pattern.isOre()) {
                     option.addProperty("ore", pattern.ore);
                 } else {
-                    option.addProperty("item", ItemAliases.abbreviate(pattern.item));
+                    option.addProperty("item", pattern.item);
                     option.addProperty("meta", pattern.meta);
-                    String displayZh = ItemNameIndex.current()
-                        .displayZhFor(pattern.item, pattern.meta, false);
+                    String displayZh = lookup.displayZh(pattern.item, pattern.meta, false);
                     if (!displayZh.isEmpty()) option.addProperty("displayZh", displayZh);
                 }
                 options.add(option);
@@ -694,7 +670,7 @@ public final class CraftJobEngine implements ApiModule {
         }
         o.add("outputs", recipeOutputsJson(recipe));
         if (!recipe.byproducts.isEmpty()) {
-            o.add("byproducts", CraftPlan.stacksToJson(recipe.byproducts));
+            o.add("byproducts", CraftPlan.stacksToJson(recipe.byproducts, lookup));
         }
         if (!recipe.fluidOutputs.isEmpty()) {
             o.add("fluidOutputs", recipeFluidOutputsJson(recipe));
@@ -703,11 +679,11 @@ public final class CraftJobEngine implements ApiModule {
         return o;
     }
 
-    private static JsonArray recipeOutputsJson(RecipeDef recipe) {
+    private JsonArray recipeOutputsJson(RecipeDef recipe) {
         JsonArray outputs = new JsonArray();
         for (int i = 0; i < recipe.outputs.size(); i++) {
             JsonObject output = recipe.outputs.get(i)
-                .toJson(false);
+                .toJson(false, lookup);
             addChance(output, recipe.outputChance(i));
             outputs.add(output);
         }
@@ -759,11 +735,11 @@ public final class CraftJobEngine implements ApiModule {
         return o;
     }
 
-    private static JsonObject resultJson(Job job) {
+    private JsonObject resultJson(Job job) {
         JsonObject result = new JsonObject();
-        result.add("delivered", CraftPlan.stacksToJson(job.delivered.entries()));
-        result.add("produced", CraftPlan.stacksToJson(job.produced.entries()));
-        result.add("leftoverDropped", CraftPlan.stacksToJson(job.dropped.entries()));
+        result.add("delivered", CraftPlan.stacksToJson(job.delivered.entries(), lookup));
+        result.add("produced", CraftPlan.stacksToJson(job.produced.entries(), lookup));
+        result.add("leftoverDropped", CraftPlan.stacksToJson(job.dropped.entries(), lookup));
         return result;
     }
 
@@ -866,11 +842,11 @@ public final class CraftJobEngine implements ApiModule {
     }
 
     private static String itemString(ItemStackData stack) {
-        return ItemAliases.format(stack.item, stack.meta);
+        return ItemLookup.formatItem(stack.item, stack.meta);
     }
 
     private static String describeStack(ItemStackData stack, int count) {
-        return count + "x " + ItemAliases.format(stack.item, stack.meta);
+        return count + "x " + ItemLookup.formatItem(stack.item, stack.meta);
     }
 
     private static String describeStacks(List<ItemStackData> stacks) {

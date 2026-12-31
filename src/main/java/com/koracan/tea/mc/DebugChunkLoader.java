@@ -11,38 +11,33 @@ import net.minecraftforge.common.ForgeChunkManager.Ticket;
 
 import com.koracan.tea.TeaMod;
 
-/**
- * Keeps debug/e2e test areas loaded with Forge chunk loading tickets. Used only by the debug test commands; normal
- * operation relies on chunks already being loaded by the server (player loaders, admin anchors).
- */
 public final class DebugChunkLoader {
 
-    private static final Map<Integer, Ticket> TICKETS = new HashMap<Integer, Ticket>();
+    private final Map<Integer, Ticket> tickets = new HashMap<Integer, Ticket>();
+    private final Object mod;
 
-    private DebugChunkLoader() {}
-
-    /** Drops cached tickets on server stop. */
-    public static void clear() {
-        TICKETS.clear();
+    public DebugChunkLoader(Object mod) {
+        this.mod = mod;
     }
 
-    /**
-     * Forces and immediately loads all chunks covering the inclusive block area. Returns false when not a server world.
-     */
-    public static boolean forceArea(World world, int minX, int minZ, int maxX, int maxZ) {
+    public void clear() {
+        tickets.clear();
+    }
+
+    public boolean forceArea(World world, int minX, int minZ, int maxX, int maxZ) {
         if (!(world instanceof WorldServer)) {
             return false;
         }
         WorldServer ws = (WorldServer) world;
         int dim = world.provider.dimensionId;
-        Ticket ticket = TICKETS.get(dim);
+        Ticket ticket = tickets.get(dim);
         if (ticket == null || ticket.world != world) {
-            ticket = ForgeChunkManager.requestTicket(TeaMod.instance(), world, ForgeChunkManager.Type.NORMAL);
+            ticket = ForgeChunkManager.requestTicket(mod, world, ForgeChunkManager.Type.NORMAL);
             if (ticket == null) {
                 TeaMod.LOG.warn("Could not request a chunk loading ticket for dimension {}", dim);
                 return false;
             }
-            TICKETS.put(dim, ticket);
+            tickets.put(dim, ticket);
         }
         for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
             for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {

@@ -8,7 +8,7 @@ import java.util.List;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.ae.AeStoredResource;
-import com.koracan.tea.model.ItemAliases;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 
 /** Decoded, condensed view of one encoded pattern stored in a provider slot. */
@@ -56,9 +56,9 @@ public final class PatternViewData {
     }
 
     /** True when query is empty or matches any input or output resource (name or display contains, ignoring case). */
-    public boolean matchesQuery(String query) {
+    public boolean matchesQuery(String query, ItemLookup lookup) {
         if (query == null || query.isEmpty()) return true;
-        return matchesQueryCompiled(ItemQuery.compile(ItemAliases.expandQuery(query)));
+        return matchesQueryCompiled(lookup.compile(query));
     }
 
     public boolean matchesQueryCompiled(ItemQuery.Compiled query) {
@@ -72,9 +72,9 @@ public final class PatternViewData {
         return false;
     }
 
-    public static boolean matchesResourceQuery(AeStoredResource resource, String query) {
+    public static boolean matchesResourceQuery(AeStoredResource resource, String query, ItemLookup lookup) {
         if (query == null || query.isEmpty()) return true;
-        return matchesResourceQueryCompiled(resource, ItemQuery.compile(ItemAliases.expandQuery(query)));
+        return matchesResourceQueryCompiled(resource, lookup.compile(query));
     }
 
     public static boolean matchesResourceQueryCompiled(AeStoredResource resource, ItemQuery.Compiled query) {
@@ -94,34 +94,34 @@ public final class PatternViewData {
         return false;
     }
 
-    public JsonObject toJson() {
-        return toJson(null, null);
+    public JsonObject toJson(ItemLookup lookup) {
+        return toJson(null, null, lookup);
     }
 
     /** Builds the pattern view JSON, optionally prefixed with provider node and slot. */
-    public JsonObject toJson(String provider, Integer slot) {
+    public JsonObject toJson(String provider, Integer slot, ItemLookup lookup) {
         JsonObject o = new JsonObject();
         if (provider != null) o.addProperty("provider", provider);
         if (slot != null) o.addProperty("slot", slot.intValue());
-        addFields(o);
+        addFields(o, lookup);
         return o;
     }
 
-    public void addFields(JsonObject o) {
+    public void addFields(JsonObject o, ItemLookup lookup) {
         o.addProperty("type", type);
-        o.add("inputs", resourcesJson(inputs));
-        o.add("outputs", resourcesJson(outputs));
+        o.add("inputs", resourcesJson(inputs, lookup));
+        o.add("outputs", resourcesJson(outputs, lookup));
         o.addProperty("substitutes", substitutes);
         o.addProperty("beSubstitute", beSubstitute);
         o.addProperty("valid", valid);
     }
 
-    private static JsonArray resourcesJson(List<AeStoredResource> resources) {
+    private static JsonArray resourcesJson(List<AeStoredResource> resources, ItemLookup lookup) {
         JsonArray array = new JsonArray();
         if (resources != null) {
             for (AeStoredResource resource : resources) {
                 if (resource == null) continue;
-                JsonObject json = resource.toJson(false);
+                JsonObject json = resource.toJson(false, lookup);
                 if (json != null) array.add(json);
             }
         }

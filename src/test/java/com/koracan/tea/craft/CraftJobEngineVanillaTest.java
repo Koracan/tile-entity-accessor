@@ -17,6 +17,7 @@ import org.junit.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.Roles;
 import com.koracan.tea.rpc.RpcException;
@@ -42,9 +43,10 @@ public class CraftJobEngineVanillaTest {
                 gateway,
                 events,
                 catalog,
-                RecipePool.withAllRecipes(catalog),
-                new CraftPlanner(),
-                drops);
+                RecipePool.withAllRecipes(catalog, catalog.lookup),
+                new CraftPlanner(catalog.lookup),
+                drops,
+                catalog.lookup);
             engine.register(api);
             source = gateway.add(new Fakes.FakeContainer("c-source", "chest", "Chest", new Pos(0, 64, 0, 0), null));
             for (int i = 0; i < 9; i++) source.addSlot(i, Roles.STORAGE, null);
@@ -95,7 +97,7 @@ public class CraftJobEngineVanillaTest {
     }
 
     private static Fakes.TestCatalog vanillaChainCatalog() {
-        return new Fakes.TestCatalog().add(
+        return new Fakes.TestCatalog(ItemLookup.empty()).add(
             new RecipeDef(
                 "vanilla:planks",
                 RecipeDef.KIND_VANILLA,
@@ -113,7 +115,7 @@ public class CraftJobEngineVanillaTest {
     }
 
     private static Fakes.TestCatalog simpleConversionCatalog(String in, int inCount, String out, int outCount) {
-        return new Fakes.TestCatalog().add(
+        return new Fakes.TestCatalog(ItemLookup.empty()).add(
             new RecipeDef(
                 "vanilla:convert",
                 RecipeDef.KIND_VANILLA,

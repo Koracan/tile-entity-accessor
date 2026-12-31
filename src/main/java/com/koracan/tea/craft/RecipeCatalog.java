@@ -7,9 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
-import com.koracan.tea.model.OreDictionaryLookup;
 
 /** Source of recipes for the planner. */
 public interface RecipeCatalog {
@@ -27,7 +27,7 @@ public interface RecipeCatalog {
         Collection<RecipeDef> all = allRecipes();
         if (all != null) {
             for (RecipeDef recipe : all) {
-                if (recipe != null && recipe.uses(target)) out.add(recipe);
+                if (recipe != null && recipe.uses(target, ItemLookup.empty())) out.add(recipe);
             }
         }
         return Collections.unmodifiableList(out);
@@ -50,19 +50,6 @@ public interface RecipeCatalog {
                     for (ItemPattern pattern : ingredient.options) {
                         if (pattern == null) continue;
                         if (pattern.isOre()) {
-                            List<ItemStackData> members = OreDictionaryLookup.current()
-                                .ores(pattern.ore);
-                            if (members != null) {
-                                for (ItemStackData member : members) {
-                                    if (member == null || member.item == null || member.item.isEmpty()) continue;
-                                    String key = member.item + "\u0000" + member.meta;
-                                    if (!known.containsKey(key)) {
-                                        known.put(
-                                            key,
-                                            new ItemStackData(member.item, member.meta, 1, member.display, null, ""));
-                                    }
-                                }
-                            }
                             continue;
                         }
                         String key = pattern.item + "\u0000" + pattern.meta;
@@ -134,12 +121,11 @@ public interface RecipeCatalog {
         return Collections.emptyList();
     }
 
-    /** Resolves an item query against known recipe outputs; throws AMBIGUOUS / NOT_FOUND RpcException. */
-    default ItemStackData resolveItem(String query, Collection<ItemStackData> knownItems) {
-        return ItemResolver.resolve(query, knownItems);
+    default ItemStackData resolveItem(String query, Collection<ItemStackData> knownItems, ItemLookup lookup) {
+        return lookup.resolveKnownItem(query, knownItems);
     }
 
-    default ItemStackData resolveItem(String query) {
-        return ItemResolver.resolve(query, knownItems());
+    default ItemStackData resolveItem(String query, ItemLookup lookup) {
+        return lookup.resolveKnownItem(query, knownItems());
     }
 }

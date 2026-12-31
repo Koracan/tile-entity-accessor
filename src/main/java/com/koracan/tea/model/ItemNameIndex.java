@@ -29,7 +29,6 @@ public final class ItemNameIndex {
     public static final String MATCH_CONTAINS = "contains";
 
     private static final ItemNameIndex EMPTY = new ItemNameIndex(Collections.<Entry>emptyList(), false);
-    private static volatile ItemNameIndex current = EMPTY;
 
     /** One unique row from the item panel CSV. */
     public static final class Entry {
@@ -54,7 +53,7 @@ public final class ItemNameIndex {
 
         public JsonObject toJson() {
             JsonObject o = new JsonObject();
-            o.addProperty("item", ItemAliases.abbreviate(item));
+            o.addProperty("item", item);
             if (meta != 0) o.addProperty("meta", meta);
             o.addProperty("displayZh", displayZh);
             if (hasNbt) o.addProperty("hasNbt", true);
@@ -108,14 +107,6 @@ public final class ItemNameIndex {
 
     public static ItemNameIndex empty() {
         return EMPTY;
-    }
-
-    public static ItemNameIndex current() {
-        return current;
-    }
-
-    public static void install(ItemNameIndex index) {
-        current = index == null ? EMPTY : index;
     }
 
     /** Loads an item panel CSV file. Missing or malformed files raise IOException. */
@@ -250,7 +241,7 @@ public final class ItemNameIndex {
 
     /** All matching rows sorted by match tier (exact registry/meta, exact name, prefix name, substring name). */
     public List<Match> search(String query) {
-        String q = normalize(ItemAliases.expandQuery(query));
+        String q = normalize(query);
         if (q.isEmpty()) return Collections.emptyList();
         List<Match> tier0 = new ArrayList<Match>();
         List<Match> tier1 = new ArrayList<Match>();
@@ -278,7 +269,7 @@ public final class ItemNameIndex {
      * considered. Results keep CSV order within the same tier.
      */
     public List<Match> bestMatches(String query, Integer metaFilter) {
-        String q = normalize(ItemAliases.expandQuery(query));
+        String q = normalize(query);
         List<Match> best = new ArrayList<Match>();
         if (q.isEmpty()) return best;
         int bestTier = Integer.MAX_VALUE;

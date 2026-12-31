@@ -14,6 +14,7 @@ import com.koracan.tea.ae.AeTopologyQuery;
 import com.koracan.tea.core.JsonParams;
 import com.koracan.tea.core.SlotSelector;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.TeaException;
@@ -30,10 +31,12 @@ public final class AePatternsService {
     public static final int MAX_LIMIT = 1000;
 
     private final AePatternAccess access;
+    private final ItemLookup lookup;
 
-    public AePatternsService(AePatternAccess access) {
+    public AePatternsService(AePatternAccess access, ItemLookup lookup) {
         if (access == null) throw new IllegalArgumentException("access must not be null");
         this.access = access;
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
     // ---------------------------------------------------------------------
@@ -101,7 +104,7 @@ public final class AePatternsService {
         }
         sortProviders(providers);
 
-        ItemQuery.Compiled compiledQuery = ItemQuery.compile(query);
+        ItemQuery.Compiled compiledQuery = lookup.compile(query);
         List<PatternEntry> entries = new ArrayList<PatternEntry>();
         for (PatternProviderSnapshot provider : providers) {
             if (box != null && !box.contains(provider.pos)) continue;
@@ -121,7 +124,7 @@ public final class AePatternsService {
         JsonArray array = new JsonArray();
         for (int i = start; i < end; i++) {
             PatternEntry entry = entries.get(i);
-            array.add(entry.view.toJson(entry.provider, Integer.valueOf(entry.slot)));
+            array.add(entry.view.toJson(entry.provider, Integer.valueOf(entry.slot), lookup));
         }
         JsonObject out = new JsonObject();
         out.add("patterns", array);
@@ -225,7 +228,7 @@ public final class AePatternsService {
         JsonObject out = new JsonObject();
         out.addProperty("provider", before.node);
         out.addProperty("slot", slot);
-        out.add("pattern", stored.view.toJson());
+        out.add("pattern", stored.view.toJson(lookup));
         return out;
     }
 
@@ -319,7 +322,7 @@ public final class AePatternsService {
         }
 
         JsonObject out = new JsonObject();
-        out.add("removed", removedView.toJson());
+        out.add("removed", removedView.toJson(lookup));
         return out;
     }
 

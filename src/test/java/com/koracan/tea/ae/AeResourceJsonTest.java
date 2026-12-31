@@ -19,6 +19,7 @@ import com.google.gson.JsonParser;
 import com.koracan.tea.mc.McItemCodec;
 import com.koracan.tea.mc.NbtJson;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.rpc.RpcException;
 
@@ -78,7 +79,7 @@ public class AeResourceJsonTest {
         String digest = NbtJson.digest(nbt);
         ItemStackData data = new ItemStackData("minecraft:coal", 2, 1, "Coal", nbt, digest);
 
-        JsonObject compact = AeResourceViews.itemToJson(data, 5000000000L, false);
+        JsonObject compact = AeResourceViews.itemToJson(data, 5000000000L, false, ItemLookup.empty());
         assertEquals(
             "item",
             compact.get("kind")
@@ -105,7 +106,7 @@ public class AeResourceJsonTest {
                 .getAsString());
         assertFalse(compact.has("nbt"));
 
-        JsonObject full = AeResourceViews.itemToJson(data, 1L, true);
+        JsonObject full = AeResourceViews.itemToJson(data, 1L, true, ItemLookup.empty());
         assertEquals(nbt, full.get("nbt"));
         assertEquals(
             digest,
@@ -113,12 +114,12 @@ public class AeResourceJsonTest {
                 .getAsString());
 
         ItemStackData noMetaNoNbt = new ItemStackData("minecraft:stone", 0, 1, "", null, "");
-        JsonObject plain = AeResourceViews.itemToJson(noMetaNoNbt, 3L, true);
+        JsonObject plain = AeResourceViews.itemToJson(noMetaNoNbt, 3L, true, ItemLookup.empty());
         assertFalse(plain.has("meta"));
         assertFalse(plain.has("display"));
         assertFalse(plain.has("nbtDigest"));
         assertFalse(plain.has("nbt"));
-        assertNull(AeResourceViews.itemToJson(null, 1L, false));
+        assertNull(AeResourceViews.itemToJson(null, 1L, false, ItemLookup.empty()));
     }
 
     @Test
@@ -162,13 +163,13 @@ public class AeResourceJsonTest {
     @Test
     public void queryMatchingIsCaseInsensitiveForItemsAndFluids() {
         ItemStackData coal = new ItemStackData("minecraft:coal", 2, 1, "Charcoal", null, "");
-        assertTrue(AeResourceViews.matchesItemQuery(coal, "minecraft:coal"));
-        assertTrue(AeResourceViews.matchesItemQuery(coal, "MINECRAFT:COAL@2"));
-        assertTrue(AeResourceViews.matchesItemQuery(coal, "CHARCOAL"));
-        assertFalse(AeResourceViews.matchesItemQuery(coal, "missing"));
-        assertTrue(AeResourceViews.matchesItemQuery(coal, ""));
-        assertTrue(AeResourceViews.matchesItemQuery(coal, null));
-        assertFalse(AeResourceViews.matchesItemQuery(null, "x"));
+        assertTrue(AeResourceViews.matchesItemQuery(coal, "minecraft:coal", ItemLookup.empty()));
+        assertTrue(AeResourceViews.matchesItemQuery(coal, "MINECRAFT:COAL@2", ItemLookup.empty()));
+        assertTrue(AeResourceViews.matchesItemQuery(coal, "CHARCOAL", ItemLookup.empty()));
+        assertFalse(AeResourceViews.matchesItemQuery(coal, "missing", ItemLookup.empty()));
+        assertTrue(AeResourceViews.matchesItemQuery(coal, "", ItemLookup.empty()));
+        assertTrue(AeResourceViews.matchesItemQuery(coal, null, ItemLookup.empty()));
+        assertFalse(AeResourceViews.matchesItemQuery(null, "x", ItemLookup.empty()));
 
         FluidStackData water = new FluidStackData("water", 1000, "Water");
         assertTrue(AeResourceViews.matchesFluidQuery(water, "WATER"));
@@ -182,7 +183,8 @@ public class AeResourceJsonTest {
     public void parseKeyNormalizesResourceKeys() {
         JsonObject item = AeResourceViews.parseKey(
             json("{\"kind\":\"item\",\"item\":\"minecraft:coal\",\"meta\":0,\"nbtDigest\":\"\",\"count\":5}"),
-            "resource");
+            "resource",
+            ItemLookup.empty());
         assertEquals(
             "item",
             item.get("kind")
@@ -197,7 +199,8 @@ public class AeResourceJsonTest {
 
         JsonObject tagged = AeResourceViews.parseKey(
             json("{\"kind\":\"item\",\"item\":\"minecraft:coal\",\"meta\":2,\"nbtDigest\":\"abc\"}"),
-            "resource");
+            "resource",
+            ItemLookup.empty());
         assertEquals(
             2,
             tagged.get("meta")
@@ -208,7 +211,7 @@ public class AeResourceJsonTest {
                 .getAsString());
 
         JsonObject fluid = AeResourceViews
-            .parseKey(json("{\"kind\":\"fluid\",\"fluid\":\"water\",\"amount\":1000}"), "resource");
+            .parseKey(json("{\"kind\":\"fluid\",\"fluid\":\"water\",\"amount\":1000}"), "resource", ItemLookup.empty());
         assertEquals(
             "fluid",
             fluid.get("kind")
@@ -237,7 +240,7 @@ public class AeResourceJsonTest {
 
     private static void assertInvalidKey(JsonObject key) {
         try {
-            AeResourceViews.parseKey(key, "resource");
+            AeResourceViews.parseKey(key, "resource", ItemLookup.empty());
             fail("expected RpcException");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);
@@ -264,7 +267,8 @@ public class AeResourceJsonTest {
         assertInvalidStack(json("{\"kind\":\"fluid\",\"fluid\":\"water\",\"amount\":0}"));
         assertInvalidStack(json("{\"kind\":\"fluid\",\"fluid\":\"definitely_missing\"}"));
         try {
-            AeResourceViews.parseStackSpec(json("{\"kind\":\"item\",\"item\":\"a\"}"), 0L, "resource");
+            AeResourceViews
+                .parseStackSpec(json("{\"kind\":\"item\",\"item\":\"a\"}"), 0L, "resource", ItemLookup.empty());
             fail("expected RpcException for non-positive default count");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);
@@ -273,7 +277,7 @@ public class AeResourceJsonTest {
 
     private static void assertInvalidStack(JsonObject spec) {
         try {
-            AeResourceViews.parseStackSpec(spec, 1L, "resource");
+            AeResourceViews.parseStackSpec(spec, 1L, "resource", ItemLookup.empty());
             fail("expected RpcException");
         } catch (RpcException e) {
             assertEquals(-32602, e.code);

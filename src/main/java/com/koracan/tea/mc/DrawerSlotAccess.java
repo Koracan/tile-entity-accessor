@@ -4,7 +4,6 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawer;
-import com.koracan.tea.model.ItemAliases;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.SlotAccess;
 
@@ -121,8 +120,7 @@ public final class DrawerSlotAccess implements SlotAccess {
         }
         ItemStack itemStack = McItemCodec.toStack(stack);
         if (itemStack == null) {
-            throw new IllegalArgumentException(
-                "Cannot resolve item '" + ItemAliases.abbreviate(stack.item) + "' into an ItemStack");
+            throw new IllegalArgumentException("Cannot resolve item '" + stack.item + "' into an ItemStack");
         }
         itemStack.stackSize = 1;
         drawer.setStoredItem(itemStack, stack.count);

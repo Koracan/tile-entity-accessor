@@ -16,6 +16,7 @@ import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.FluidQuery;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.PartInfo;
@@ -33,9 +34,11 @@ import com.koracan.tea.model.WorldGateway;
 public final class TransferService {
 
     private final WorldGateway gateway;
+    private final ItemLookup lookup;
 
-    public TransferService(WorldGateway gateway) {
+    public TransferService(WorldGateway gateway, ItemLookup lookup) {
         this.gateway = Objects.requireNonNull(gateway, "gateway");
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
     /**
@@ -48,7 +51,7 @@ public final class TransferService {
         ContainerAccess toAccess = to.handle.equals(from.handle) ? fromAccess : gateway.open(to.handle);
         List<SlotAccess> sources = selectSlots(fromAccess, from);
         List<SlotAccess> targets = selectSlots(toAccess, to);
-        final ItemQuery.Compiled query = ItemQuery.compile(itemQuery);
+        final ItemQuery.Compiled query = lookup.compile(itemQuery);
         return moveSlotsInternal(sources, targets, new Predicate<ItemStackData>() {
 
             @Override
