@@ -10,6 +10,8 @@ import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.LongSupplier;
 
+import com.koracan.tea.TeaMod;
+
 public final class EventLog {
 
     public static final int DEFAULT_CAPACITY = 4096;
@@ -64,7 +66,9 @@ public final class EventLog {
         for (Listener listener : listeners) {
             try {
                 listener.onEvent(event);
-            } catch (RuntimeException ignored) {}
+            } catch (RuntimeException e) {
+                TeaMod.LOG.warn("event listener failed for event seq " + event.seq + " type " + event.type, e);
+            }
         }
     }
 

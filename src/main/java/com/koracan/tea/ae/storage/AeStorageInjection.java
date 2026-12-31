@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.koracan.tea.TeaMod;
 import com.koracan.tea.ae.AeResourceViews;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.ae.ResourceRef;
@@ -98,7 +99,9 @@ final class AeStorageInjection {
                     } catch (RuntimeException failure) {
                         try {
                             slot.set(live);
-                        } catch (RuntimeException ignored) {}
+                        } catch (RuntimeException e) {
+                            TeaMod.LOG.warn("storage move: failed to restore source slot after failed update", e);
+                        }
                         throw failure;
                     }
                 }, () -> { if (liveHolder[0] != null) slot.set(liveHolder[0]); });

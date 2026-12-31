@@ -11,6 +11,8 @@ import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 import net.minecraftforge.fluids.IFluidTank;
 
+import com.koracan.tea.TeaMod;
+import com.koracan.tea.ThrottledLog;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.Roles;
@@ -25,6 +27,8 @@ import com.koracan.tea.model.Roles;
  * documented limitation of the one-port-per-handler model; fill/drain still go through the real handler.
  */
 final class McFluidPorts {
+
+    private static final ThrottledLog FLUID_WARN = new ThrottledLog();
 
     private McFluidPorts() {}
 
@@ -52,8 +56,8 @@ final class McFluidPorts {
         try {
             String localized = stack.getLocalizedName();
             if (localized != null) display = localized;
-        } catch (RuntimeException | LinkageError ignored) {
-            // display is optional
+        } catch (RuntimeException | LinkageError e) {
+            TeaMod.LOG.debug("fluid port: failed to read localized fluid name " + name, e);
         }
         return new FluidStackData(name, stack.amount, display);
     }
@@ -109,8 +113,8 @@ final class McFluidPorts {
                 IFluidTank tank = (IFluidTank) tile;
                 out.add(tankPort(owner, out.size(), Roles.STORAGE, label, tank, null, null, McFluidPorts::toStack));
             }
-        } catch (RuntimeException ignored) {
-            // A broken fluid tile must not break listing/inspection.
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("fluid port: failed to build fluid ports for " + owner, e);
         }
     }
 
@@ -179,24 +183,24 @@ final class McFluidPorts {
         if (probe != null) {
             try {
                 if (handler.canFill(dir, probe)) return true;
-            } catch (RuntimeException ignored) {
-                // fall through
+            } catch (RuntimeException e) {
+                FLUID_WARN.warn("fluid port: canFill probe failed", e);
             }
         }
         Fluid fallback = safeFluidByName("water");
         if (fallback != null && !fallback.equals(probe)) {
             try {
                 if (handler.canFill(dir, fallback)) return true;
-            } catch (RuntimeException ignored) {
-                // fall through
+            } catch (RuntimeException e) {
+                FLUID_WARN.warn("fluid port: canFill water probe failed", e);
             }
         }
         fallback = safeFluidByName("lava");
         if (fallback != null && !fallback.equals(probe)) {
             try {
                 if (handler.canFill(dir, fallback)) return true;
-            } catch (RuntimeException ignored) {
-                // fall through
+            } catch (RuntimeException e) {
+                FLUID_WARN.warn("fluid port: canFill lava probe failed", e);
             }
         }
         if (probe == null && safeFluidByName("water") == null && safeFluidByName("lava") == null) {
@@ -210,24 +214,24 @@ final class McFluidPorts {
         if (probe != null) {
             try {
                 if (handler.canDrain(dir, probe)) return true;
-            } catch (RuntimeException ignored) {
-                // fall through
+            } catch (RuntimeException e) {
+                FLUID_WARN.warn("fluid port: canDrain probe failed", e);
             }
         }
         Fluid fallback = safeFluidByName("water");
         if (fallback != null && !fallback.equals(probe)) {
             try {
                 if (handler.canDrain(dir, fallback)) return true;
-            } catch (RuntimeException ignored) {
-                // fall through
+            } catch (RuntimeException e) {
+                FLUID_WARN.warn("fluid port: canDrain water probe failed", e);
             }
         }
         fallback = safeFluidByName("lava");
         if (fallback != null && !fallback.equals(probe)) {
             try {
                 if (handler.canDrain(dir, fallback)) return true;
-            } catch (RuntimeException ignored) {
-                // fall through
+            } catch (RuntimeException e) {
+                FLUID_WARN.warn("fluid port: canDrain lava probe failed", e);
             }
         }
         if (probe == null && safeFluidByName("water") == null && safeFluidByName("lava") == null) {
@@ -241,8 +245,8 @@ final class McFluidPorts {
         if (first != null) {
             try {
                 return first.getFluid();
-            } catch (RuntimeException ignored) {
-                // fall through
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("fluid port: failed to read probe fluid", e);
             }
         }
         return null;
@@ -259,7 +263,8 @@ final class McFluidPorts {
         FluidTankInfo[] infos = null;
         try {
             infos = handler.getTankInfo(dir);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            FLUID_WARN.warn("fluid port: failed to read fluid tank info", e);
             infos = null;
         }
         if (infos != null) {
@@ -273,8 +278,8 @@ final class McFluidPorts {
         if (handler instanceof IFluidTank) {
             try {
                 return ((IFluidTank) handler).getFluid();
-            } catch (RuntimeException ignored) {
-                // fall through
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("fluid port: failed to read tank fluid", e);
             }
         }
         return null;
@@ -291,7 +296,8 @@ final class McFluidPorts {
         FluidTankInfo[] infos = null;
         try {
             infos = handler.getTankInfo(dir);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            FLUID_WARN.warn("fluid port: failed to read fluid tank info for capacity", e);
             infos = null;
         }
         if (infos != null && infos.length > 0) {
@@ -308,8 +314,8 @@ final class McFluidPorts {
         if (handler instanceof IFluidTank) {
             try {
                 return Math.max(0, ((IFluidTank) handler).getCapacity());
-            } catch (RuntimeException ignored) {
-                // fall through
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("fluid port: failed to read direct tank capacity", e);
             }
         }
         return 0;
@@ -326,7 +332,8 @@ final class McFluidPorts {
         FluidTankInfo[] infos = null;
         try {
             infos = handler.getTankInfo(dir);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            FLUID_WARN.warn("fluid port: failed to read fluid tank info for contents", e);
             infos = null;
         }
         if (infos != null && infos.length > 0) {
@@ -360,8 +367,8 @@ final class McFluidPorts {
         if (handler instanceof IFluidTank) {
             try {
                 return toData(((IFluidTank) handler).getFluid());
-            } catch (RuntimeException ignored) {
-                // fall through
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("fluid port: failed to read direct tank fluid", e);
             }
         }
         return null;

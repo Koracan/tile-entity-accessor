@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.koracan.tea.TeaMod;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.TeaException;
@@ -181,7 +182,8 @@ public final class ToolRedemption {
         if ("false".equalsIgnoreCase(raw)) return false;
         try {
             return new BigDecimal(raw).compareTo(BigDecimal.ZERO) != 0;
-        } catch (NumberFormatException ignored) {
+        } catch (NumberFormatException e) {
+            TeaMod.LOG.debug("tool redemption: invalid boolean tag value " + raw, e);
             return false;
         }
     }
@@ -196,7 +198,8 @@ public final class ToolRedemption {
             return new BigDecimal(
                 value.getAsJsonPrimitive()
                     .getAsString()).longValueExact();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("tool redemption: invalid numeric tag for " + key, e);
             return fallback;
         }
     }

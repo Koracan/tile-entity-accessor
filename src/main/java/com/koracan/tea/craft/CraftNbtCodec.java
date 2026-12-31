@@ -28,6 +28,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.koracan.tea.TeaMod;
 
 final class CraftNbtCodec {
 
@@ -224,7 +225,9 @@ final class CraftNbtCodec {
         try {
             Object raw = TAG_LIST_FIELD.get(list);
             if (raw instanceof List) return new ArrayList<NBTBase>((List<NBTBase>) raw);
-        } catch (Throwable ignored) {}
+        } catch (Throwable e) {
+            TeaMod.LOG.debug("craft nbt: failed to read NBTTagList elements", e);
+        }
         return Collections.emptyList();
     }
 

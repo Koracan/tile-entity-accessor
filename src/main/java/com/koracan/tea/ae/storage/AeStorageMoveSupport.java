@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.koracan.tea.TeaMod;
 import com.koracan.tea.ae.AeResourceViews;
 import com.koracan.tea.ae.AeStoredResource;
 import com.koracan.tea.model.ContainerAccess;
@@ -34,7 +35,9 @@ final class AeStorageMoveSupport {
             } catch (RuntimeException failure) {
                 try {
                     slot.set(initial);
-                } catch (RuntimeException ignored) {}
+                } catch (RuntimeException e) {
+                    TeaMod.LOG.warn("storage move: failed to restore slot after failed write", e);
+                }
                 throw failure;
             }
         }, () -> slot.set(initial));
@@ -180,7 +183,9 @@ final class AeStorageMoveSupport {
         if (port == null || fluid == null || fluid.amount <= 0) return;
         try {
             port.fill(fluid, false);
-        } catch (RuntimeException ignored) {}
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("storage move: failed to refill fluid port", e);
+        }
     }
 
     static boolean hasSelectableSlots(ContainerAccess container, String role) {

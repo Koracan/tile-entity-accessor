@@ -11,6 +11,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 
+import com.koracan.tea.TeaMod;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.EventSink;
 import com.koracan.tea.model.ItemLookup;
@@ -115,8 +116,8 @@ public final class AeCraftService {
         if (rec.state == CraftJobState.RUNNING) {
             try {
                 rec.handle.cancel();
-            } catch (RuntimeException ignored) {
-                // Fall through to the link state check below.
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("ae craft: failed to cancel crafting handle for job " + rec.jobId, e);
             }
             syncJob(rec);
             if (rec.state == CraftJobState.RUNNING) {
@@ -206,8 +207,8 @@ public final class AeCraftService {
             }
             CraftProgress progress = rec.handle.progress();
             if (progress != null) rec.progress = progress;
-        } catch (RuntimeException ignored) {
-            // A misbehaving handle must not break status/list or the tick task.
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("ae craft: failed to read crafting job state for job " + rec.jobId, e);
         }
     }
 

@@ -87,8 +87,8 @@ public class WebSocketRpcServer {
             if (socket != null) {
                 try {
                     socket.close();
-                } catch (IOException ignored) {
-                    // Best effort cleanup.
+                } catch (IOException closeFailure) {
+                    LOG.debug("Failed to close TEA server socket after bind failure", closeFailure);
                 }
             }
             LOG.error("Failed to bind TEA WebSocket RPC server on " + bindAddress + ":" + port + ": " + e.getMessage());
@@ -116,8 +116,8 @@ public class WebSocketRpcServer {
         if (socket != null) {
             try {
                 socket.close();
-            } catch (IOException ignored) {
-                // Best effort cleanup.
+            } catch (IOException e) {
+                LOG.debug("Failed to close TEA server socket", e);
             }
         }
         for (Socket pending : new ArrayList<>(handshakeSockets)) {
@@ -426,8 +426,8 @@ public class WebSocketRpcServer {
         if (socket != null) {
             try {
                 socket.close();
-            } catch (IOException ignored) {
-                // Best effort cleanup.
+            } catch (IOException e) {
+                LOG.debug("Failed to close TEA WebSocket socket", e);
             }
         }
     }

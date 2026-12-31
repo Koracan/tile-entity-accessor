@@ -14,6 +14,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.google.common.collect.ImmutableSet;
 import com.koracan.tea.TeaMod;
+import com.koracan.tea.ThrottledLog;
 import com.koracan.tea.ae.AeNetworkIndex;
 import com.koracan.tea.ae.AeResourceJson;
 import com.koracan.tea.ae.AeSystem;
@@ -48,6 +49,7 @@ import appeng.tile.crafting.TileCraftingTile;
  */
 public final class Ae2CraftAccess implements AeCraftAccess {
 
+    private static final ThrottledLog CRAFT_WARN = new ThrottledLog();
     private final AeNetworkIndex index;
     private final ItemLookup lookup;
 
@@ -133,8 +135,8 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         if (jobId == null || jobId.isEmpty()) {
             try {
                 link.cancel();
-            } catch (RuntimeException ignored) {
-                // best effort
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("ae craft: failed to cancel crafting link without job id", e);
             }
             throw new TeaException(ErrorCodes.INTERNAL, "Crafting link has no crafting id");
         }
@@ -144,8 +146,8 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         if (chosen == null) {
             try {
                 link.cancel();
-            } catch (RuntimeException ignored) {
-                // best effort
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("ae craft: failed to cancel crafting link without CPU", e);
             }
             throw new TeaException(ErrorCodes.INTERNAL, "Could not identify the crafting CPU that accepted the job");
         }
@@ -182,27 +184,31 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         if (job instanceof Future) {
             try {
                 cancelled = ((Future<?>) job).isCancelled();
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException e) {
+                CRAFT_WARN.warn("ae craft: failed to read crafting job cancelled state", e);
                 cancelled = false;
             }
         }
         boolean simulation = false;
         try {
             simulation = job.isSimulation();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting job simulation flag", e);
             simulation = false;
         }
         String errorMessage = "";
         try {
             String message = job.getErrorMessage();
             if (message != null) errorMessage = message.trim();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting job error message", e);
             errorMessage = "";
         }
         long bytes = 0L;
         try {
             bytes = job.getByteTotal();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting job byte total", e);
             bytes = 0L;
         }
         List<ResourceStack> plan = planOf(job, lookup);
@@ -281,8 +287,8 @@ public final class Ae2CraftAccess implements AeCraftAccess {
                 World world = pivot.getWorld();
                 if (world != null) return world;
             }
-        } catch (RuntimeException ignored) {
-            // fall through to node scan
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("ae craft: failed to read AE grid pivot world", e);
         }
         try {
             for (IGridNode node : grid.getNodes()) {
@@ -290,8 +296,8 @@ public final class Ae2CraftAccess implements AeCraftAccess {
                 World world = node.getWorld();
                 if (world != null) return world;
             }
-        } catch (RuntimeException ignored) {
-            // no world available
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("ae craft: failed to scan AE grid node worlds", e);
         }
         return null;
     }
@@ -300,15 +306,15 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         try {
             IGridNode pivot = grid.getPivot();
             if (pivot != null) return pivot;
-        } catch (RuntimeException ignored) {
-            // fall through
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("ae craft: failed to read AE grid pivot node", e);
         }
         try {
             for (IGridNode node : grid.getNodes()) {
                 if (node != null) return node;
             }
-        } catch (RuntimeException ignored) {
-            // no node available
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("ae craft: failed to scan AE grid nodes", e);
         }
         return null;
     }
@@ -319,8 +325,8 @@ public final class Ae2CraftAccess implements AeCraftAccess {
             try {
                 ICraftingLink last = ((CraftingCPUCluster) cpu).getLastCraftingLink();
                 if (last != null && jobId.equals(last.getCraftingID())) return cpu;
-            } catch (RuntimeException ignored) {
-                // try next cpu
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("ae craft: failed to inspect crafting CPU link", e);
             }
         }
         return null;
@@ -337,18 +343,18 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         try {
             String n = cpu.getName();
             if (n != null) name = n;
-        } catch (RuntimeException ignored) {
-            // optional fallback input
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU name", e);
         }
         try {
             co = cpu.getCoProcessors();
-        } catch (RuntimeException ignored) {
-            // optional fallback input
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU co-processors", e);
         }
         try {
             available = cpu.getAvailableStorage();
-        } catch (RuntimeException ignored) {
-            // optional fallback input
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU available storage", e);
         }
         return CraftCpuIds.cpuHandle(0, name.hashCode(), co, (int) available, 0, 0, 0);
     }
@@ -403,63 +409,73 @@ public final class Ae2CraftAccess implements AeCraftAccess {
         try {
             String n = cpu.getName();
             if (n != null) name = n;
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU name", e);
             name = "";
         }
         boolean busy = false;
         try {
             busy = cpu.isBusy();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU busy state", e);
             busy = false;
         }
         int coProcessors = 0;
         try {
             coProcessors = cpu.getCoProcessors();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU co-processors", e);
             coProcessors = 0;
         }
         long availableBytes = 0L;
         try {
             availableBytes = cpu.getAvailableStorage();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU available storage", e);
             availableBytes = 0L;
         }
         Long usedBytes = null;
         try {
             usedBytes = Long.valueOf(cpu.getUsedStorage());
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU used storage", e);
             usedBytes = null;
         }
         Long startCount = null;
         try {
             startCount = Long.valueOf(cpu.getStartItemCount());
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU start item count", e);
             startCount = null;
         }
         Long remainingCount = null;
         try {
             remainingCount = Long.valueOf(cpu.getRemainingItemCount());
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU remaining item count", e);
             remainingCount = null;
         }
         Long elapsedTicks = null;
         try {
             elapsedTicks = Long.valueOf(cpu.getElapsedTime());
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU elapsed time", e);
             elapsedTicks = null;
         }
         ResourceStack finalOutput = null;
         try {
             IAEStack<?> out = cpu.getFinalMultiOutput();
             if (out != null) finalOutput = AeResourceJson.toResourceStack(out, false, lookup);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU final output", e);
             finalOutput = null;
         }
         String craftingAllow = null;
         try {
             CraftingAllow mode = cpu.getCraftingAllowMode();
             if (mode != null) craftingAllow = mode.name();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            CRAFT_WARN.warn("ae craft: failed to read crafting CPU crafting mode", e);
             craftingAllow = null;
         }
         return new CraftCpuInfo(

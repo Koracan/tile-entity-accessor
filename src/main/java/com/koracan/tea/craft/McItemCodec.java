@@ -7,6 +7,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
 import com.google.gson.JsonObject;
+import com.koracan.tea.TeaMod;
 import com.koracan.tea.model.ItemStackData;
 
 public final class McItemCodec {
@@ -69,7 +70,8 @@ public final class McItemCodec {
                 nbt = CraftNbtCodec.toJson(tag);
                 digest = CraftNbtCodec.digest(nbt);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
+            TeaMod.LOG.debug("item codec: failed to encode item NBT", e);
             nbt = null;
             digest = "";
         }
@@ -104,7 +106,9 @@ public final class McItemCodec {
         String display = "";
         try {
             display = stack.getDisplayName();
-        } catch (Throwable ignored) {}
+        } catch (Throwable e) {
+            TeaMod.LOG.debug("item codec: failed to read item display name", e);
+        }
         return display == null ? "" : display;
     }
 

@@ -14,6 +14,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 
 import com.koracan.tea.TeaMod;
+import com.koracan.tea.ThrottledLog;
 import com.koracan.tea.ae.AeHandles;
 import com.koracan.tea.ae.AeNetworkIndex;
 import com.koracan.tea.ae.AeNodeRef;
@@ -56,6 +57,7 @@ import appeng.util.IConfigManagerHost;
  */
 public final class Ae2PartConfigAccess implements AePartConfigAccess {
 
+    private static final ThrottledLog HOST_WARN = new ThrottledLog();
     private final AeNetworkIndex index;
     private final ItemLookup lookup;
 
@@ -481,7 +483,7 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
                     }
                 }
             } catch (RuntimeException e) {
-                // leave empty options; the setting is still reported
+                TeaMod.LOG.debug("ae.part.get: failed to read possible values of setting " + name, e);
             }
             optionsOut.put(name, values);
         }
@@ -669,8 +671,8 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
                 if (save.getParameterTypes().length == 0) {
                     save.invoke(host);
                 }
-            } catch (NoSuchMethodException ignored) {
-                // host has no explicit save hook
+            } catch (NoSuchMethodException e) {
+                HOST_WARN.warn("ae.part.update: AE host has no saveChanges method", e);
             } catch (Exception e) {
                 TeaMod.LOG.warn("ae.part.update: failed to invoke host saveChanges", e);
             }
@@ -683,7 +685,7 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
                 IAEStackInventory inventory = ((IIAEStackInventory) host).getAEInventoryByName(StorageName.CONFIG);
                 if (inventory != null) return FilterInventory.ofAe(inventory);
             } catch (RuntimeException e) {
-                // fall through to segmented inventory
+                HOST_WARN.warn("ae.part.get: failed to read AE stack config inventory", e);
             }
         }
         if (host instanceof ISegmentedInventory) {
@@ -691,7 +693,7 @@ public final class Ae2PartConfigAccess implements AePartConfigAccess {
                 IInventory inventory = ((ISegmentedInventory) host).getInventoryByName("config");
                 if (inventory != null) return FilterInventory.ofItem(inventory);
             } catch (RuntimeException e) {
-                // no config inventory
+                HOST_WARN.warn("ae.part.get: failed to read segmented config inventory", e);
             }
         }
         return null;

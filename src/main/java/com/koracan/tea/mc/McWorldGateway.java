@@ -17,6 +17,7 @@ import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 
+import com.koracan.tea.TeaMod;
 import com.koracan.tea.chat.ChatGateway;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ContainerRef;
@@ -296,7 +297,7 @@ public class McWorldGateway implements WorldGateway, ChatGateway {
         try {
             all.addAll(world.loadedTileEntityList);
         } catch (RuntimeException e) {
-            // fall through to the chunk map scan
+            TeaMod.LOG.debug("world gateway: failed to list loaded tile entities", e);
         }
         // Tiles whose canUpdate() is false (for example AE tiles) are not in loadedTileEntityList; scan the loaded
         // chunks' tile entity maps as well so generic containers are not missed.
@@ -317,7 +318,7 @@ public class McWorldGateway implements WorldGateway, ChatGateway {
                 }
             }
         } catch (RuntimeException e) {
-            // best effort
+            TeaMod.LOG.debug("world gateway: failed to scan loaded chunk tile entities", e);
         }
         return new ArrayList<TileEntity>(all);
     }

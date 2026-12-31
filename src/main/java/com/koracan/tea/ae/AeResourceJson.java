@@ -7,6 +7,7 @@ import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.koracan.tea.TeaMod;
 import com.koracan.tea.mc.NbtJson;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidStackData;
@@ -65,7 +66,8 @@ public final class AeResourceJson {
                 IAEFluidStack fluidStack = (IAEFluidStack) stack;
                 try {
                     forgeStack = fluidStack.getFluidStack();
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException e) {
+                    TeaMod.LOG.debug("ae resource: failed to read fluid stack of " + stack, e);
                     forgeStack = null;
                 }
                 if (forgeStack != null && forgeStack.getFluid() != null) {
@@ -81,15 +83,16 @@ public final class AeResourceJson {
             try {
                 String d = stack.getDisplayName();
                 if (d != null) display = d;
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("ae resource: failed to read fluid display name of " + name, e);
                 display = "";
             }
             if (display.isEmpty() && forgeStack != null) {
                 try {
                     String d = forgeStack.getLocalizedName();
                     if (d != null) display = d;
-                } catch (RuntimeException | LinkageError ignored) {
-                    // display is optional
+                } catch (RuntimeException | LinkageError e) {
+                    TeaMod.LOG.debug("ae resource: failed to read localized fluid name of " + name, e);
                 }
             }
             long size = stack.getStackSize();

@@ -16,6 +16,8 @@ import net.minecraftforge.fluids.FluidStack;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawerGroup;
+import com.koracan.tea.TeaMod;
+import com.koracan.tea.ThrottledLog;
 import com.koracan.tea.model.CircuitSlotAccess;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.FluidPortAccess;
@@ -49,6 +51,7 @@ import gtPlusPlus.xmod.gregtech.api.metatileentity.implementations.base.MTESteam
 /** Builds live {@link ContainerAccess} views from Minecraft/GT tile entities. Tick thread only. */
 final class McAccessBuilder {
 
+    private static final ThrottledLog ACCESS_WARN = new ThrottledLog();
     private static volatile Field cokeHatchesField;
     private static volatile boolean cokeHatchesFieldResolved;
 
@@ -520,8 +523,8 @@ final class McAccessBuilder {
                 if (existing.index() == slot && owner.equals(existing.ownerHandle())) return;
             }
             circuits.add(new McCircuitSlotAccess(base, slot, owner, label));
-        } catch (RuntimeException ignored) {
-            // Broken/unsupported machines must not break building access to the rest of the machine.
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("access: failed to add circuit slot for " + ownerHandle, e);
         }
     }
 
@@ -659,8 +662,11 @@ final class McAccessBuilder {
                     RecipeMap<?> cast = (RecipeMap<?>) result;
                     map = cast;
                 }
-            } catch (Throwable ignored) {
-                // Machine has no recipe map; fine.
+            } catch (Throwable e) {
+                ACCESS_WARN.warn(
+                    "access: failed to reflect recipe map from " + mte.getClass()
+                        .getName(),
+                    e);
             }
         }
         if (map == null) return Collections.emptyList();
@@ -674,14 +680,14 @@ final class McAccessBuilder {
         try {
             String n = mte.getLocalName();
             if (n != null && !n.isEmpty()) return n;
-        } catch (RuntimeException ignored) {
-            // fall through
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("access: failed to read machine local name", e);
         }
         try {
             String n = mte.getInventoryName();
             if (n != null && !n.isEmpty()) return n;
-        } catch (RuntimeException ignored) {
-            // fall through
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("access: failed to read machine inventory name", e);
         }
         String meta = mte.getMetaName();
         return meta == null ? mte.getClass()
@@ -697,8 +703,8 @@ final class McAccessBuilder {
                 if (translated != null && !translated.isEmpty() && !translated.equals(raw)) return translated;
                 return raw;
             }
-        } catch (RuntimeException ignored) {
-            // fall through to block/class name
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("access: failed to read inventory name", e);
         }
         try {
             Block block = te == null ? null : te.getBlockType();
@@ -706,8 +712,8 @@ final class McAccessBuilder {
                 String n = block.getLocalizedName();
                 if (n != null && !n.isEmpty()) return n;
             }
-        } catch (RuntimeException ignored) {
-            // fall through
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("access: failed to read block localized name", e);
         }
         return te == null ? ""
             : te.getClass()
@@ -721,8 +727,8 @@ final class McAccessBuilder {
                 String n = block.getLocalizedName();
                 if (n != null && !n.isEmpty()) return n;
             }
-        } catch (RuntimeException ignored) {
-            // fall through
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("access: failed to read tile block localized name", e);
         }
         return te == null ? ""
             : te.getClass()
@@ -747,7 +753,8 @@ final class McAccessBuilder {
                 if (o instanceof MTEHatchCokeOven) out.add((MTEHatchCokeOven) o);
             }
             return out;
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            ACCESS_WARN.warn("access: failed to read coke oven hatches", e);
             return Collections.emptyList();
         }
     }
@@ -762,8 +769,8 @@ final class McAccessBuilder {
                 try {
                     found = c.getDeclaredField("hatches");
                     break;
-                } catch (NoSuchFieldException ignored) {
-                    // search superclass
+                } catch (NoSuchFieldException e) {
+                    TeaMod.LOG.debug("access: coke oven hatches field not found on " + c.getName(), e);
                 }
             }
             if (found == null) {

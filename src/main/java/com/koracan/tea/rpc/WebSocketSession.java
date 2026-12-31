@@ -12,8 +12,8 @@ import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.logging.log4j.LogManager;
@@ -28,6 +28,7 @@ final class WebSocketSession {
 
     private static final Logger LOG = LogManager.getLogger("tea");
     private static final int MAX_MESSAGE_SIZE = 4 * 1024 * 1024;
+    private static final int OUTBOX_CAPACITY = 64;
 
     private static final int OP_CONTINUATION = 0x0;
     private static final int OP_TEXT = 0x1;
@@ -44,7 +45,7 @@ final class WebSocketSession {
     private final RpcDispatcher dispatcher;
     private final Runnable onClosed;
     private final RpcConnection connection;
-    private final BlockingQueue<Outbound> outbox = new LinkedBlockingQueue<>();
+    private final BlockingQueue<Outbound> outbox;
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     private Thread readerThread;
@@ -52,12 +53,21 @@ final class WebSocketSession {
 
     WebSocketSession(Socket socket, InputStream in, OutputStream out, String connectionId, RpcDispatcher dispatcher,
         Runnable onClosed) {
+        this(socket, in, out, connectionId, dispatcher, onClosed, OUTBOX_CAPACITY);
+    }
+
+    WebSocketSession(Socket socket, InputStream in, OutputStream out, String connectionId, RpcDispatcher dispatcher,
+        Runnable onClosed, int outboxCapacity) {
+        if (outboxCapacity <= 0) {
+            throw new IllegalArgumentException("outboxCapacity must be positive");
+        }
         this.socket = socket;
         this.in = in;
         this.out = out;
         this.dispatcher = dispatcher;
         this.onClosed = onClosed;
         this.connection = new RpcConnection(connectionId, dispatcher.tickQueue(), this::offerText);
+        this.outbox = new ArrayBlockingQueue<Outbound>(outboxCapacity);
     }
 
     RpcConnection connection() {
@@ -88,8 +98,8 @@ final class WebSocketSession {
         outbox.offer(POISON);
         try {
             socket.close();
-        } catch (IOException ignored) {
-            // Closing is best effort.
+        } catch (IOException e) {
+            LOG.debug("Failed to close TEA WebSocket connection " + connection.connectionId(), e);
         }
         Thread reader = readerThread;
         if (reader != null && reader != Thread.currentThread()) {
@@ -111,10 +121,19 @@ final class WebSocketSession {
     }
 
     private void offerText(String json) {
+        enqueue(Outbound.text(json));
+    }
+
+    private boolean enqueue(Outbound message) {
         if (closed.get()) {
-            return;
+            return false;
         }
-        outbox.offer(Outbound.text(json));
+        if (outbox.offer(message)) {
+            return true;
+        }
+        LOG.warn("TEA WebSocket outbox full for connection {}; closing slow connection", connection.connectionId());
+        close();
+        return false;
     }
 
     private void writerLoop() {
@@ -134,7 +153,7 @@ final class WebSocketSession {
             Thread.currentThread()
                 .interrupt();
         } catch (IOException e) {
-            // Peer disconnected or socket was closed; nothing else to do.
+            LOG.debug("WebSocket writer stopped on connection " + connection.connectionId() + ": " + e.getMessage());
         } catch (RuntimeException e) {
             LOG.debug("WebSocket writer failure on connection " + connection.connectionId(), e);
         } finally {
@@ -157,7 +176,7 @@ final class WebSocketSession {
                         return;
                     case OP_PING:
                         if (!closed.get()) {
-                            outbox.offer(Outbound.frame(OP_PONG, frame.payload, false));
+                            enqueue(Outbound.frame(OP_PONG, frame.payload, false));
                         }
                         break;
                     case OP_PONG:
@@ -219,7 +238,7 @@ final class WebSocketSession {
             }
         }
         if (!closed.get()) {
-            outbox.offer(Outbound.frame(OP_CLOSE, payload, true));
+            enqueue(Outbound.frame(OP_CLOSE, payload, true));
         }
     }
 
@@ -235,7 +254,7 @@ final class WebSocketSession {
         payload[0] = (byte) ((code >>> 8) & 0xFF);
         payload[1] = (byte) (code & 0xFF);
         System.arraycopy(reasonBytes, 0, payload, 2, reasonBytes.length);
-        outbox.offer(Outbound.frame(OP_CLOSE, payload, true));
+        enqueue(Outbound.frame(OP_CLOSE, payload, true));
     }
 
     private void deliverText(byte[] payload) throws WebSocketProtocolException {

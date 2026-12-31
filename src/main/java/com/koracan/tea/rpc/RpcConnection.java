@@ -128,7 +128,7 @@ public class RpcConnection implements RpcContext {
         }
         List<Runnable> snapshot = new ArrayList<>(callbacks);
         try {
-            tickQueue.submit(() -> {
+            boolean accepted = tickQueue.submit(() -> {
                 for (Runnable callback : snapshot) {
                     try {
                         callback.run();
@@ -137,6 +137,9 @@ public class RpcConnection implements RpcContext {
                     }
                 }
             });
+            if (!accepted) {
+                LOG.debug("TEA tick queue full; dropped onClose callbacks for connection " + id);
+            }
         } catch (RuntimeException e) {
             LOG.debug("Failed to schedule onClose callbacks for connection " + id, e);
         }

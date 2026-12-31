@@ -14,6 +14,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.oredict.OreDictionary;
 
+import com.koracan.tea.ThrottledLog;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.OreDictionaryLookup;
 
@@ -21,6 +22,7 @@ import com.koracan.tea.model.OreDictionaryLookup;
 public final class McOreDictionaryLookup implements OreDictionaryLookup {
 
     public static final McOreDictionaryLookup INSTANCE = new McOreDictionaryLookup();
+    private static final ThrottledLog ORE_WARN = new ThrottledLog();
 
     private final ConcurrentHashMap<String, List<String>> oreNamesCache = new ConcurrentHashMap<String, List<String>>();
     private final ConcurrentHashMap<String, List<ItemStackData>> oresCache = new ConcurrentHashMap<String, List<ItemStackData>>();
@@ -51,8 +53,8 @@ public final class McOreDictionaryLookup implements OreDictionaryLookup {
                             if (name != null && !name.isEmpty() && !"Unknown".equals(name)) names.add(name);
                         }
                     }
-                } catch (RuntimeException | LinkageError ignored) {
-                    // Broken item registrations simply have no ore names.
+                } catch (RuntimeException | LinkageError e) {
+                    ORE_WARN.warn("ore lookup: failed to read ore names for " + key, e);
                 }
             }
         }
@@ -70,7 +72,8 @@ public final class McOreDictionaryLookup implements OreDictionaryLookup {
         try {
             if (!OreDictionary.doesOreNameExist(oreName)) return Collections.emptyList();
             stacks = OreDictionary.getOres(oreName);
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (RuntimeException | LinkageError e) {
+            ORE_WARN.warn("ore lookup: failed to read ores for " + oreName, e);
             return Collections.emptyList();
         }
         if (stacks == null || stacks.isEmpty()) {
@@ -134,7 +137,8 @@ public final class McOreDictionaryLookup implements OreDictionaryLookup {
         try {
             String[] names = OreDictionary.getOreNames();
             return names == null ? new String[0] : names;
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (RuntimeException | LinkageError e) {
+            ORE_WARN.warn("ore lookup: failed to read ore dictionary names", e);
             return new String[0];
         }
     }
@@ -175,7 +179,8 @@ public final class McOreDictionaryLookup implements OreDictionaryLookup {
         try {
             if (!OreDictionary.doesOreNameExist(oreName)) return Collections.emptyList();
             return OreDictionary.getOres(oreName);
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (RuntimeException | LinkageError e) {
+            ORE_WARN.warn("ore lookup: failed to read ores for " + oreName, e);
             return Collections.emptyList();
         }
     }
@@ -184,7 +189,8 @@ public final class McOreDictionaryLookup implements OreDictionaryLookup {
         try {
             String name = Item.itemRegistry.getNameForObject(item);
             return name == null ? "" : name;
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (RuntimeException | LinkageError e) {
+            ORE_WARN.warn("ore lookup: failed to read item registry name", e);
             return "";
         }
     }
@@ -195,7 +201,8 @@ public final class McOreDictionaryLookup implements OreDictionaryLookup {
             Object obj = Item.itemRegistry.getObject(item);
             if (!(obj instanceof Item)) return null;
             return new ItemStack((Item) obj, 1, meta);
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (RuntimeException | LinkageError e) {
+            ORE_WARN.warn("ore lookup: failed to create item stack for " + item + "@" + meta, e);
             return null;
         }
     }

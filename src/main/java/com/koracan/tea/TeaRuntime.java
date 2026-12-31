@@ -142,6 +142,11 @@ public final class TeaRuntime {
         } catch (Exception e) {
             TeaMod.LOG.warn("Error detaching tick queue", e);
         }
+        try {
+            dispatcher.close();
+        } catch (Exception e) {
+            TeaMod.LOG.warn("Error closing RPC dispatcher", e);
+        }
         debugChunkLoader.clear();
     }
 

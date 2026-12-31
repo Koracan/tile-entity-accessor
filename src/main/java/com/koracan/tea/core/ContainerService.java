@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
+import com.koracan.tea.TeaMod;
 import com.koracan.tea.model.CircuitSlotAccess;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ContainerRef;
@@ -161,10 +162,15 @@ public final class ContainerService {
                                 port.canInsert(),
                                 port.canExtract(),
                                 fluid));
-                    } catch (RuntimeException ignored) {}
+                    } catch (RuntimeException e) {
+                        TeaMod.LOG
+                            .debug("container.inspect: failed to read fluid port " + port.index() + " of " + handle, e);
+                    }
                 }
             }
-        } catch (RuntimeException ignored) {}
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("container.inspect: failed to read fluid ports of " + handle, e);
+        }
         return new InspectView(
             handle,
             access.kind(),

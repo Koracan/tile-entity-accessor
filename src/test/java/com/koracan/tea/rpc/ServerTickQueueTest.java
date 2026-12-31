@@ -127,4 +127,23 @@ public class ServerTickQueueTest {
         queue.runTick();
         assertEquals(Arrays.asList(1, 2, 3), order);
     }
+
+    @Test
+    public void submitRejectsWhenQueueIsFull() {
+        ServerTickQueue queue = new ServerTickQueue(2, 1000L, () -> 0L);
+        List<Integer> order = new ArrayList<>();
+        assertTrue(queue.submit(() -> order.add(1)));
+        assertTrue(queue.submit(() -> order.add(2)));
+        assertFalse(queue.submit(() -> order.add(3)));
+        queue.runTick();
+        assertEquals(Arrays.asList(1, 2), order);
+        assertTrue(queue.submit(() -> order.add(4)));
+        queue.runTick();
+        assertEquals(Arrays.asList(1, 2, 4), order);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsNonPositiveCapacity() {
+        new ServerTickQueue(0, 1000L, () -> 0L);
+    }
 }

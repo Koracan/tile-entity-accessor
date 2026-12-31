@@ -307,8 +307,8 @@ public class TeaDebugCommand extends CommandBase {
         try {
             gt.getMetaTileEntity()
                 .initDefaultModes(null);
-        } catch (RuntimeException ignored) {
-            // Not all machines need default mode initialization.
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("debug setup: failed to initialize default MTE modes", e);
         }
         world.markBlockForUpdate(x, y, z);
         return gt;

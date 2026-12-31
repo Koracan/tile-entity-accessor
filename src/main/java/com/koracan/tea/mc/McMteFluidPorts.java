@@ -5,6 +5,8 @@ import java.util.List;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.koracan.tea.TeaMod;
+import com.koracan.tea.ThrottledLog;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.FluidStackData;
 import com.koracan.tea.model.Roles;
@@ -19,6 +21,8 @@ import gregtech.common.tileentities.machines.multi.MTECokeOven;
 
 /** GregTech MTE/hatch/tank fluid port adapters. Tick thread only. */
 final class McMteFluidPorts {
+
+    private static final ThrottledLog MTE_WARN = new ThrottledLog();
 
     private McMteFluidPorts() {}
 
@@ -49,7 +53,8 @@ final class McMteFluidPorts {
         int cap = 0;
         try {
             cap = mte.getCapacity();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            MTE_WARN.warn("mte fluid: failed to read fluid capacity", e);
             cap = 0;
         }
         if (cap > 0) return cap;
@@ -57,13 +62,15 @@ final class McMteFluidPorts {
             try {
                 cap = ((MTEBasicTank) mte).getFluidTank()
                     .getCapacity();
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException e) {
+                MTE_WARN.warn("mte fluid: failed to read basic tank capacity", e);
                 cap = 0;
             }
             if (cap > 0) return cap;
             try {
                 cap = ((MTEBasicTank) mte).getRealCapacity();
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException e) {
+                MTE_WARN.warn("mte fluid: failed to read basic tank real capacity", e);
                 cap = 0;
             }
         }
@@ -82,7 +89,8 @@ final class McMteFluidPorts {
             FluidStackData current = null;
             try {
                 current = McFluidPorts.toData(mte.getFluid());
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("mte fluid: failed to read current MTE fluid", e);
                 current = null;
             }
             if (cap <= 0 && current == null) return;
@@ -109,8 +117,8 @@ final class McMteFluidPorts {
             }
             String resolvedRole = role == null || role.isEmpty() ? defaultMteRole(mte) : role;
             out.add(new MteHandlerPort(owner, out.size(), resolvedRole, labelPrefix, mte, cap, canInsert, canExtract));
-        } catch (RuntimeException ignored) {
-            // Broken MTE/hatch: expose no port for it.
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("mte fluid: failed to build fluid port for " + owner, e);
         }
     }
 
@@ -121,12 +129,14 @@ final class McMteFluidPorts {
         FluidStackData drainable = null;
         try {
             fillable = McFluidPorts.toData(machine.getFillableStack());
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("mte fluid: failed to read machine fillable fluid", e);
             fillable = null;
         }
         try {
             drainable = McFluidPorts.toData(machine.getDrainableStack());
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            TeaMod.LOG.debug("mte fluid: failed to read machine drainable fluid", e);
             drainable = null;
         }
         boolean canFill;

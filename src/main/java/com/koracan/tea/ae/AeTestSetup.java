@@ -679,8 +679,8 @@ public final class AeTestSetup {
             boolean canAdd = false;
             try {
                 canAdd = host.canAddPart(partStack, side);
-            } catch (RuntimeException ignored) {
-                // Best-effort diagnostic only.
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("AeTestSetup: canAddPart diagnostic failed for " + type, e);
             }
             throw new IllegalStateException(
                 "Could not add " + type
@@ -881,8 +881,8 @@ public final class AeTestSetup {
                 if (obj instanceof Item) {
                     return (Item) obj;
                 }
-            } catch (RuntimeException ignored) {
-                // Try the next candidate name.
+            } catch (RuntimeException e) {
+                TeaMod.LOG.debug("AeTestSetup: failed to resolve item registry name " + name, e);
             }
         }
         return null;

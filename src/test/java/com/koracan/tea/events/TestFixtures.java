@@ -52,8 +52,9 @@ final class TestFixtures {
         final List<Runnable> tickTasks = new ArrayList<>();
 
         @Override
-        public void submit(Runnable task) {
+        public boolean submit(Runnable task) {
             submitted.add(task);
+            return true;
         }
 
         @Override
