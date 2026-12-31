@@ -80,7 +80,7 @@ public class ToolRedemptionServiceTest {
         assertEquals(ToolRedemption.SINGLE_USE_TOOL_ITEM, after.item);
         assertEquals(7, after.meta);
         assertEquals(45, after.count);
-        JsonObject json = result.toJson(ItemLookup.empty());
+        JsonObject json = CraftViews.toolRedemption(result, ItemLookup.empty());
         assertTrue(
             json.get("redeemed")
                 .getAsJsonObject()
@@ -154,6 +154,28 @@ public class ToolRedemptionServiceTest {
             }
         });
         assertEquals(tool, chest.slot(0).stack);
+    }
+
+    @Test
+    public void writeFailureRollsBackAllSlotsWithNote() throws Exception {
+        Fakes.FakeWorldGateway gateway = new Fakes.FakeWorldGateway();
+        final Fakes.FakeContainer chest = gateway.add(chest(3));
+        final ItemStackData tool = gtSaw(20000L, 0L);
+        chest.slot(0).stack = tool;
+        chest.slot(1).setFailures = 1;
+        final ToolRedemptionService service = new ToolRedemptionService(gateway);
+        try {
+            service.redeem(SlotSelector.bySlot("c-chest", 0), null, false);
+            fail("expected write failure");
+        } catch (TeaException e) {
+            assertEquals(ErrorCodes.INTERNAL, e.code);
+            assertTrue(
+                e.getMessage(),
+                e.getMessage()
+                    .contains("rolled back"));
+        }
+        assertEquals(tool, chest.slot(0).stack);
+        assertNull(chest.slot(1).stack);
     }
 
     @Test

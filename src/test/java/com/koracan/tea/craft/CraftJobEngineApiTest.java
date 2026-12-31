@@ -40,15 +40,11 @@ public class CraftJobEngineApiTest {
         }
 
         Harness(Fakes.TestCatalog catalog, RecipePool pool) {
-            engine = new CraftJobEngine(
-                gateway,
-                events,
-                catalog,
-                pool,
-                new CraftPlanner(catalog.lookup),
-                drops,
-                catalog.lookup);
-            engine.register(api);
+            engine = new CraftJobEngine(gateway, events, pool, new CraftPlanner(catalog.lookup), drops, catalog.lookup);
+            new RecipeApi(catalog, pool, catalog.lookup).register(api);
+            new CraftApi(engine, catalog.lookup).register(api);
+            new JobApi(engine, catalog.lookup).register(api);
+            new ToolApi(new ToolRedemptionService(gateway), catalog.lookup).register(api);
             chest = gateway.add(new Fakes.FakeContainer("c-chest", "chest", "Chest", new Pos(0, 64, 0, 0), null));
             for (int i = 0; i < 9; i++) chest.addSlot(i, Roles.STORAGE, null);
         }

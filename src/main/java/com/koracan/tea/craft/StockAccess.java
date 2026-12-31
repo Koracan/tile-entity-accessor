@@ -16,11 +16,8 @@ import com.koracan.tea.model.MachineState;
 import com.koracan.tea.model.Roles;
 import com.koracan.tea.model.SlotAccess;
 import com.koracan.tea.model.WorldGateway;
+import com.koracan.tea.world.WriteTransaction;
 
-/**
- * Slot level stock transactions shared by the job engine: eligible stock slot selection, all-or-nothing withdrawals
- * and simulated (optionally all-or-nothing) insertions respecting canInsert/canExtract and slot capacity.
- */
 final class StockAccess {
 
     private StockAccess() {}
@@ -47,7 +44,6 @@ final class StockAccess {
         }
     }
 
-    /** Priority ordered eligible withdrawal slots: plain containers, idle machine outputs, idle machine inputs. */
     static List<SlotRef> eligibleSlots(WorldGateway gateway) {
         List<SlotRef> plain = new ArrayList<SlotRef>();
         List<SlotRef> machineOut = new ArrayList<SlotRef>();
@@ -71,7 +67,6 @@ final class StockAccess {
                 }
                 continue;
             }
-            // Never withdraw from running machines; unknown machine state is also skipped.
             if (machine == null || machine.running) continue;
             for (SlotAccess slot : slots) {
                 if (slot == null || !slot.canExtract()) continue;
@@ -109,16 +104,13 @@ final class StockAccess {
         return snapshot;
     }
 
-    /**
-     * All-or-nothing withdrawal of the given concrete stacks from the ordered eligible slots. Either every requested
-     * amount is removed (and applied to slots) or nothing is written.
-     */
-    static boolean withdraw(List<SlotRef> slots, List<ItemStackData> needs) {
-        return withdrawDetailed(slots, needs) != null;
+    static boolean withdraw(WriteTransaction transaction, List<SlotRef> slots, List<ItemStackData> needs) {
+        return withdrawDetailed(transaction, slots, needs) != null;
     }
 
-    /** Same as {@link #withdraw}, returning the concrete withdrawn stacks (full NBT) or null on failure. */
-    static List<ItemStackData> withdrawDetailed(List<SlotRef> slots, List<ItemStackData> needs) {
+    static List<ItemStackData> withdrawDetailed(WriteTransaction transaction, List<SlotRef> slots,
+        List<ItemStackData> needs) {
+        if (transaction == null) throw new NullPointerException("transaction");
         if (needs == null || needs.isEmpty()) return new ArrayList<ItemStackData>();
         if (slots == null) return null;
         LinkedHashMap<String, ItemStackData> required = new LinkedHashMap<String, ItemStackData>();
@@ -140,7 +132,6 @@ final class StockAccess {
         Set<SlotAccess> touched = Collections.newSetFromMap(new IdentityHashMap<SlotAccess, Boolean>());
         List<SlotAccess> touchedOrder = new ArrayList<SlotAccess>();
         LinkedHashMap<String, ItemStackData> taken = new LinkedHashMap<String, ItemStackData>();
-        // Read every candidate slot's lightweight view once so repeated needs do not re-read or re-convert NBT.
         for (SlotRef ref : slots) {
             SlotAccess slot = ref.slot;
             if (slot == null || !slot.canExtract() || working.containsKey(slot)) continue;
@@ -189,12 +180,14 @@ final class StockAccess {
             if (remaining > 0) return null;
         }
         for (SlotAccess slot : touchedOrder) {
-            slot.set(working.get(slot));
+            final SlotAccess target = slot;
+            final ItemStackData next = working.get(slot);
+            final ItemStackData previous = slot.get();
+            transaction.apply("withdraw slot " + slot.index(), () -> target.set(next), () -> target.set(previous));
         }
         return new ArrayList<ItemStackData>(taken.values());
     }
 
-    /** Result of simulating an insertion into a set of slots. */
     static final class InsertPlan {
 
         final List<ItemStackData> remaining;
@@ -211,18 +204,17 @@ final class StockAccess {
             return remaining.isEmpty();
         }
 
-        void apply() {
+        void apply(WriteTransaction transaction) {
+            if (transaction == null) throw new NullPointerException("transaction");
             for (int i = 0; i < slots.size(); i++) {
-                slots.get(i)
-                    .set(after.get(i));
+                final SlotAccess slot = slots.get(i);
+                final ItemStackData next = after.get(i);
+                final ItemStackData previous = slot.get();
+                transaction.apply("insert slot " + slot.index(), () -> slot.set(next), () -> slot.set(previous));
             }
         }
     }
 
-    /**
-     * Simulates inserting the stacks into targetSlots (merging same items first, then filling empty slots). Does not
-     * write until {@link InsertPlan#apply()}. Uninserted amounts are returned in remaining.
-     */
     static InsertPlan planInsert(List<SlotAccess> targetSlots, List<ItemStackData> stacks) {
         List<SlotAccess> usable = new ArrayList<SlotAccess>();
         Map<SlotAccess, ItemStackData> working = new IdentityHashMap<SlotAccess, ItemStackData>();
@@ -244,7 +236,6 @@ final class StockAccess {
             for (ItemStackData input : stacks) {
                 if (input == null || input.count <= 0) continue;
                 int rem = input.count;
-                // Pass 1: merge into existing matching stacks.
                 for (SlotAccess slot : usable) {
                     if (rem <= 0) break;
                     ItemStackData current = working.get(slot);
@@ -269,7 +260,6 @@ final class StockAccess {
                     markModified(slot, modified, touchedOrder);
                     rem -= add;
                 }
-                // Pass 2: fill empty slots.
                 for (SlotAccess slot : usable) {
                     if (rem <= 0) break;
                     ItemStackData current = working.get(slot);
@@ -296,12 +286,10 @@ final class StockAccess {
         if (modified.add(slot)) touchedOrder.add(slot);
     }
 
-    /** Plain containers (chest/container) in gateway listing order. */
     static List<ContainerAccess> plainContainers(WorldGateway gateway) {
         return plainContainers(gateway, null);
     }
 
-    /** Plain containers in gateway listing order, excluding one handle before it is opened. */
     static List<ContainerAccess> plainContainers(WorldGateway gateway, String excludeHandle) {
         List<ContainerAccess> out = new ArrayList<ContainerAccess>();
         if (gateway == null) return out;
@@ -319,7 +307,6 @@ final class StockAccess {
         return out;
     }
 
-    /** Destination slots, optionally restricted to a slot index. canInsert is checked by planInsert. */
     static List<SlotAccess> destinationSlots(ContainerAccess container, Integer slotIndex) {
         List<SlotAccess> out = new ArrayList<SlotAccess>();
         if (container == null) return out;
@@ -332,7 +319,6 @@ final class StockAccess {
         return out;
     }
 
-    /** Returns the stacks in {@code before} that are no longer present in {@code after}, by identity difference. */
     static List<ItemStackData> subtract(List<ItemStackData> before, List<ItemStackData> after) {
         LinkedHashMap<String, Integer> afterCounts = new LinkedHashMap<String, Integer>();
         if (after != null) {

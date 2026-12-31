@@ -13,9 +13,14 @@ import com.koracan.tea.core.ContainerApi;
 import com.koracan.tea.core.ItemApi;
 import com.koracan.tea.core.MachineCircuitApi;
 import com.koracan.tea.craft.CompositeRecipeCatalog;
+import com.koracan.tea.craft.CraftApi;
 import com.koracan.tea.craft.CraftJobEngine;
+import com.koracan.tea.craft.JobApi;
+import com.koracan.tea.craft.RecipeApi;
 import com.koracan.tea.craft.RecipeCatalog;
 import com.koracan.tea.craft.RecipePool;
+import com.koracan.tea.craft.ToolApi;
+import com.koracan.tea.craft.ToolRedemptionService;
 import com.koracan.tea.craft.gt.GtRecipeSource;
 import com.koracan.tea.craft.vanilla.VanillaRecipeSource;
 import com.koracan.tea.events.EventLog;
@@ -81,7 +86,7 @@ public final class TeaRuntime {
             new GtRecipeSource(itemLookup));
         File poolFile = configDirectory == null ? null : new File(configDirectory, "tea-pool.json");
         RecipePool pool = new RecipePool(catalog, poolFile, itemLookup);
-        this.craftEngine = new CraftJobEngine(gateway, eventLog, catalog, pool, itemLookup);
+        this.craftEngine = new CraftJobEngine(gateway, eventLog, pool, itemLookup);
         tickQueue.addTickTask(craftEngine::onTick);
 
         this.aeIndex = new AeNetworkIndex(net.minecraft.server.MinecraftServer::getServer);
@@ -98,7 +103,10 @@ public final class TeaRuntime {
         dispatcher.registerModule(new ContainerApi(gateway, itemLookup));
         dispatcher.registerModule(new MachineCircuitApi(gateway));
         dispatcher.registerModule(new ItemApi(itemLookup));
-        dispatcher.registerModule(craftEngine);
+        dispatcher.registerModule(new RecipeApi(catalog, pool, itemLookup));
+        dispatcher.registerModule(new CraftApi(craftEngine, itemLookup));
+        dispatcher.registerModule(new JobApi(craftEngine, itemLookup));
+        dispatcher.registerModule(new ToolApi(new ToolRedemptionService(gateway), itemLookup));
         dispatcher.registerModule(aeApi);
         dispatcher.registerModule(aeStorageApi);
         dispatcher.registerModule(aePatternsApi);

@@ -4,19 +4,17 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 
-import com.google.gson.JsonObject;
-import com.koracan.tea.core.JsonParams;
 import com.koracan.tea.core.SlotSelector;
 import com.koracan.tea.core.TransferService;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ErrorCodes;
-import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.SlotAccess;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.model.WorldGateway;
+import com.koracan.tea.world.WriteTransaction;
+import com.koracan.tea.world.WriteTransactionException;
 
-/** Explicit ordinary-tool-to-single-use-tool redemption over live world slots. All writes are all-or-nothing. */
 public final class ToolRedemptionService {
 
     private final WorldGateway gateway;
@@ -31,7 +29,7 @@ public final class ToolRedemptionService {
         ContainerAccess fromAccess = gateway.open(from.handle);
         List<SlotAccess> selected = TransferService.selectSlots(fromAccess, from);
         if (selected.size() != 1) {
-            throw JsonParams.invalid("'from' selector must match exactly one slot, matched " + selected.size());
+            throw ErrorCodes.invalidParams("'from' selector must match exactly one slot, matched " + selected.size());
         }
         SlotAccess source = selected.get(0);
         if (!source.canExtract()) {
@@ -110,7 +108,7 @@ public final class ToolRedemptionService {
                     + " item(s) do not fit; pass 'to' with more space");
         }
         int capacityLeft = capacityLeft(states.values());
-        if (!dryRun) applyChanges(states.values());
+        applyChanges(states.values(), dryRun);
         return new Result(dryRun, redemption, fromAccess.handle(), source, toAccess.handle(), capacityLeft);
     }
 
@@ -122,39 +120,17 @@ public final class ToolRedemptionService {
         return changed;
     }
 
-    private static void applyChanges(Iterable<SlotState> states) {
-        List<SlotState> changed = changedStates(states);
-        List<SlotState> applied = new ArrayList<SlotState>();
-        for (SlotState state : changed) {
-            try {
-                state.slot.set(state.current);
-                applied.add(state);
-            } catch (RuntimeException failure) {
-                RuntimeException rollbackFailure = null;
-                try {
-                    state.slot.set(state.initial);
-                } catch (RuntimeException ex) {
-                    rollbackFailure = ex;
-                }
-                for (int i = applied.size() - 1; i >= 0; i--) {
-                    SlotState done = applied.get(i);
-                    try {
-                        done.slot.set(done.initial);
-                    } catch (RuntimeException ex) {
-                        if (rollbackFailure == null) rollbackFailure = ex;
-                    }
-                }
-                String note = rollbackFailure == null ? " (rolled back)"
-                    : " (rollback incomplete: " + rollbackFailure.getMessage() + ")";
-                if (failure instanceof TeaException) {
-                    TeaException be = (TeaException) failure;
-                    throw new TeaException(be.code, be.getMessage() + note, failure);
-                }
-                throw new TeaException(
-                    ErrorCodes.INTERNAL,
-                    "slot write failed: " + failure.getMessage() + note,
-                    failure);
+    private static void applyChanges(Iterable<SlotState> states, boolean dryRun) {
+        try (WriteTransaction transaction = WriteTransaction.of(dryRun)) {
+            for (SlotState state : changedStates(states)) {
+                final SlotAccess slot = state.slot;
+                final ItemStackData next = state.current;
+                final ItemStackData previous = state.initial;
+                transaction.apply("update slot " + slot.index(), () -> slot.set(next), () -> slot.set(previous));
             }
+            transaction.commit();
+        } catch (WriteTransactionException failure) {
+            throw failure.toTeaException(ErrorCodes.INTERNAL, "slot write failed");
         }
     }
 
@@ -220,28 +196,6 @@ public final class ToolRedemptionService {
             this.sourceSlot = sourceSlot;
             this.destinationHandle = destinationHandle;
             this.toCapacityLeft = toCapacityLeft;
-        }
-
-        public JsonObject toJson(ItemLookup lookup) {
-            JsonObject out = new JsonObject();
-            out.addProperty("dryRun", dryRun);
-            out.add("tool", redemption.tool.toJson(false, lookup));
-            out.addProperty("toolType", redemption.type.name());
-            out.addProperty("maxDurability", redemption.maxDurability);
-            out.addProperty("damage", redemption.damage);
-            out.addProperty("remainingDurability", redemption.remainingDurability);
-            out.addProperty("durabilityPerUse", redemption.durabilityPerUse);
-            out.addProperty("uses", redemption.uses);
-            out.addProperty("unusedDurability", redemption.unusedDurability);
-            out.add("redeemed", redemption.redeemed.toJson(false, lookup));
-            JsonObject source = new JsonObject();
-            source.addProperty("handle", sourceHandle);
-            source.addProperty("owner", sourceSlot.ownerHandle());
-            source.addProperty("slot", sourceSlot.index());
-            out.add("source", source);
-            out.addProperty("destination", destinationHandle);
-            out.addProperty("toCapacityLeft", toCapacityLeft);
-            return out;
         }
     }
 }

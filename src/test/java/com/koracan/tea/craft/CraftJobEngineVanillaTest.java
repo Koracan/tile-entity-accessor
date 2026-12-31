@@ -39,15 +39,12 @@ public class CraftJobEngineVanillaTest {
         final Fakes.FakeContainer dest;
 
         Harness(Fakes.TestCatalog catalog) {
-            engine = new CraftJobEngine(
-                gateway,
-                events,
-                catalog,
-                RecipePool.withAllRecipes(catalog, catalog.lookup),
-                new CraftPlanner(catalog.lookup),
-                drops,
-                catalog.lookup);
-            engine.register(api);
+            RecipePool pool = RecipePool.withAllRecipes(catalog, catalog.lookup);
+            engine = new CraftJobEngine(gateway, events, pool, new CraftPlanner(catalog.lookup), drops, catalog.lookup);
+            new RecipeApi(catalog, pool, catalog.lookup).register(api);
+            new CraftApi(engine, catalog.lookup).register(api);
+            new JobApi(engine, catalog.lookup).register(api);
+            new ToolApi(new ToolRedemptionService(gateway), catalog.lookup).register(api);
             source = gateway.add(new Fakes.FakeContainer("c-source", "chest", "Chest", new Pos(0, 64, 0, 0), null));
             for (int i = 0; i < 9; i++) source.addSlot(i, Roles.STORAGE, null);
             dest = gateway.add(new Fakes.FakeContainer("c-dest", "chest", "Chest", new Pos(1, 64, 0, 0), null));
@@ -690,6 +687,53 @@ public class CraftJobEngineVanillaTest {
             h.dest.slot(0)
                 .get());
         assertTrue(h.drops.drops.isEmpty());
+    }
+
+    @Test
+    public void withdrawalWriteFailureRollsBackAndFailsJob() throws Exception {
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog(ItemLookup.empty()).add(
+            new RecipeDef(
+                "vanilla:pair",
+                RecipeDef.KIND_VANILLA,
+                null,
+                Collections.singletonList(new Ingredient(new ItemPattern("item:x", 0), 2)),
+                Collections.singletonList(stack("item:z", 0, 1)),
+                0));
+        Harness h = new Harness(catalog);
+        h.source.slot(0)
+            .set(stack("item:x", 1));
+        h.source.slot(1)
+            .set(stack("item:x", 1));
+        h.source.slot(1).setFailures = 1;
+        String jobId = h.order("item:z", 1, "c-dest");
+        JsonObject failed = h.waitTerminal(jobId, 20);
+        assertEquals(
+            "failed",
+            failed.get("state")
+                .getAsString());
+        assertTrue(
+            failed.get("error")
+                .getAsString()
+                .contains("rolled back"));
+        assertEquals(
+            "item:x",
+            h.source.slot(0)
+                .get().item);
+        assertEquals(
+            1,
+            h.source.slot(0)
+                .get().count);
+        assertEquals(
+            "item:x",
+            h.source.slot(1)
+                .get().item);
+        assertEquals(
+            1,
+            h.source.slot(1)
+                .get().count);
+        assertNull(
+            h.dest.slot(0)
+                .get());
     }
 
     @Test

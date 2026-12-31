@@ -29,10 +29,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
-/**
- * Small self-contained typed NBT &lt;-&gt; JSON codec used by the craft package (independent of the mc package so
- * craft can be built and unit tested in isolation). Every tag is represented as {"type":...,"value":...}.
- */
 final class CraftNbtCodec {
 
     private static final Field TAG_LIST_FIELD = findField(NBTTagList.class, "tagList");

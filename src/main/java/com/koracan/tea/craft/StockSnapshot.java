@@ -10,7 +10,6 @@ import java.util.List;
 import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
-/** Multiset of item stacks keyed by full item identity (item, meta, NBT digest), ignoring stack counts. */
 public final class StockSnapshot {
 
     private static final class Entry {
@@ -42,7 +41,6 @@ public final class StockSnapshot {
         return snapshot;
     }
 
-    /** Full identity key used by the snapshot (item, meta and NBT digest). */
     public static String keyOf(ItemStackData stack) {
         return stack.item + "\u0000" + stack.meta + "\u0000" + stack.nbtDigest;
     }
@@ -72,7 +70,6 @@ public final class StockSnapshot {
         }
     }
 
-    /** Total count of items matching the pattern. */
     public int count(ItemPattern pattern, ItemLookup lookup) {
         if (pattern == null) return 0;
         int total = 0;
@@ -82,22 +79,16 @@ public final class StockSnapshot {
         return total;
     }
 
-    /** Count of items with the exact same identity (including NBT digest). */
     public int countExact(ItemStackData prototype) {
         if (prototype == null) return 0;
         Entry e = entries.get(keyOf(prototype));
         return e == null ? 0 : e.count;
     }
 
-    /** Simulates consuming up to {@code amount} items matching the pattern; returns how many were taken. */
     public int take(ItemPattern pattern, int amount, ItemLookup lookup) {
         return sum(takeDetailed(pattern, amount, lookup));
     }
 
-    /**
-     * Consumes up to {@code amount} items matching the pattern in insertion order and returns the concrete stacks
-     * taken (counts are the taken amounts).
-     */
     public List<ItemStackData> takeDetailed(ItemPattern pattern, int amount, ItemLookup lookup) {
         if (pattern == null || amount <= 0) return Collections.emptyList();
         List<ItemStackData> taken = new ArrayList<ItemStackData>();
@@ -117,7 +108,6 @@ public final class StockSnapshot {
         return taken;
     }
 
-    /** Consumes up to {@code amount} items with the exact identity and returns the concrete stacks taken. */
     public List<ItemStackData> takeExactDetailed(ItemStackData prototype, int amount) {
         if (prototype == null || amount <= 0) return Collections.emptyList();
         String key = keyOf(prototype);
@@ -134,7 +124,6 @@ public final class StockSnapshot {
         return sum(takeExactDetailed(prototype, amount));
     }
 
-    /** Entries in insertion order with their current counts. */
     public List<ItemStackData> entries() {
         List<ItemStackData> out = new ArrayList<ItemStackData>(entries.size());
         for (Entry e : entries.values()) out.add(e.prototype.withCount(e.count));
@@ -143,6 +132,10 @@ public final class StockSnapshot {
 
     public boolean isEmpty() {
         return entries.isEmpty();
+    }
+
+    public void clear() {
+        entries.clear();
     }
 
     public int totalCount() {
