@@ -4,7 +4,7 @@ DeepSeek Harness (DSH) 插件：把 Minecraft 服务器的 `/teabot` 公共聊�
 
 ## 功能
 
-- 通过 tea mod 的 WebSocket JSON-RPC（协议 v3）连接 Minecraft 服务器。
+ - 通过 tea mod 的 WebSocket JSON-RPC（协议 v4）连接 Minecraft 服务器。
 - 轮询 `chat.next`，把每条 Minecraft 消息格式化为带来源标注的模型可见文本，调用 `qqbot.submitInbound({ channel: 'minecraft', ... })` 注入到指定的 QQ 会话（群聊或私聊）。
 - 注入成功后才 `chat.ack`；注入失败不 ack，短暂等待后断开重连以释放租约并重试。
 - 提供宿主服务 `tea`：`connected` 状态与 `sendMessage(texts)`（逐条 `chat.send` 广播到 Minecraft 公共聊天）。

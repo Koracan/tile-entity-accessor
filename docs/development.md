@@ -1,6 +1,6 @@
 # 开发与调试
 
-面向模组贡献者/维护者：构建、单元测试、常驻开发服务器、attach 脚本与验收流程。安装和协议见 [server-setup.md](server-setup.md) / [protocol.md](protocol.md) / [protocol-ae.md](protocol-ae.md)。
+面向模组贡献者/维护者：构建、单元测试、常驻开发服务器、attach 脚本与端到端验收。安装和配置见 [server-setup.md](server-setup.md)，协议见 [protocol.md](protocol.md)。
 
 ## 构建与单元测试
 
@@ -12,7 +12,11 @@ scripts/gradle test            # 单元测试，无需启动 MC
 scripts/gradle build           # spotlessCheck + test + reobfJar -> build/libs/tea-0.1.0.jar
 ```
 
-纯逻辑单元测试位于 `src/test/java`，覆盖：RPC/传输与槽位搬运、容器/机器/流体端口与 `transfer` 流体逻辑、机器虚拟编程电路读取/设置/错误映射、事件、合成规划与 job 引擎、配方池、AE 节点/网络句柄、拓扑范围/过滤/分页、物品/流体资源视图与 key/spec 解析、AE 存储 list/get/extract/inject 事务与回滚、样板规格/列表/添加移除事务、AE 合成状态机与事件、AE 部件配置读取/校验/更新、聊天桥队列/租约/ack/TTL/队列满/发送格式化、调试命令解析等。这些测试跑得快，逻辑改动应优先用单测验证。
+纯逻辑单元测试位于 `src/test/java`；逻辑改动应优先用单测验证。提交前运行 `scripts/gradle spotlessApply && scripts/gradle build`。
+
+## 协议契约
+
+`src/main/resources/com/koracan/tea/protocol.json` 是协议的唯一机器可读来源（当前 protocolVersion 4）。修改协议后运行 `node scripts/protocol.mjs` 重新生成 `docs/protocol.md`（不要手改生成文档）；`node scripts/protocol.mjs --check` 校验生成文档与契约一致。
 
 ## 高效调试链路（不反复重启服务器）
 
@@ -52,19 +56,11 @@ node tools/dev.mjs run .tmp/dev/my-scenario.mjs      # 运行自定义异步脚�
 
 连接参数可用环境变量覆盖：`TEA_WS_URL`、`TEA_WS_PORT`、`TEA_TOKEN`（默认 token 为测试配置里的 `e2e-token-1234567890`）。
 
-调试/测试命令通过 `debug.command` RPC 执行（见 [server-setup.md](server-setup.md)），因此常驻后台进程不需要 stdin 控制台。修改 `config/tea-pool.json` 后调用 `recipe.pool.reload` 即生效，不需要重启；世界状态用 `/tea debug clear/chest/cokeoven/tank` 和 `/teadebug setup` 等命令重建。
-
-同一测试世界可以连续多次跑验收脚本而不重启：`/tea debug cokeoven`/`chest`/`tank` 可重复执行（`chest` 要求目标为空气），`clear` 可清理指定位置，`/teadebug setup` 会清理并重建自己的测试区域。
+调试/测试命令通过 `debug.command` RPC 执行（命令语法见 [protocol.md](protocol.md) 的“调试命令”），因此常驻后台进程不需要 stdin 控制台。修改 `config/tea-pool.json` 后调用 `recipe.pool.reload` 即生效，不需要重启；世界状态用 `/tea debug clear/chest/cokeoven/tank` 和 `/teadebug setup` 等命令重建。同一测试世界可以连续多次跑验收脚本而不重启。
 
 ### 3. 跳过慢速等待
 
-验收里的焦炉烧炼原本需要真实 1800 tick（约 90 秒）。测试辅助命令：
-
-```
-/tea debug finish <x> <y> <z>
-```
-
-会把正在运行的 GT 多方块进度推进到最后一 tick，下一游戏 tick 即产出，因此默认验收几秒内完成。需要验证真实烧炼时间/过程时，设置环境变量 `TEA_E2E_REALTIME=1` 再跑验收。
+验收里的焦炉烧炼原本需要真实 1800 tick（约 90 秒）。使用 `/tea debug finish <x> <y> <z>` 把正在运行的 GT 多方块进度推进到最后一 tick，下一游戏 tick 即产出；需要验证真实烧炼时间/过程时，设置环境变量 `TEA_E2E_REALTIME=1` 再跑验收。
 
 ### 4. 端到端验收
 
@@ -73,13 +69,11 @@ node tools/e2e.mjs            # 自动全新启动测试服、跑完整验收并
 node tools/e2e.mjs --attach   # 连接已运行的常驻测试服跑同一验收（不重启、不删世界、不关闭服务器）
 ```
 
-验收内容（协议 v3 场景）：会话与 `protocolVersion: 3`；聊天桥 `/tea debug chat` 入队、`chat.next` 字段/租约/长轮询超时与消息唤醒、`chat.ack` 确认、`chat.send` 去样式码/切块/空行与无在线玩家 `players:0`、非法参数 `-32602`；焦炉/箱子/测试储罐搭建与查找；物品与流体搬运（`transfer` 物品/流体模式、`dryRun`、容量限制）；`events.poll`；焦炉加速完成与产物取出；`recipe.find` → `recipe.pool.add` → `craft.plan/order` 递归合成与投递，以及矿辞 `items.resolve`/`recipe.find` 与配方按矿辞显示；清空池后拒绝规划；AE 测试网络（`/teadebug setup`、`/teadebug addpart` 含 `fluid_storage_bus`）与拓扑摘要/范围分页/边界连线/`ae.network.resolve`；AE 存储物品/流体 list/get/extract/inject（含 dryRun、容量限制与储罐间流体移动）；样板供应器/样板列表、添加工作台样板（消耗空白样板）、移除并回收编码样板；AE 合成 plan（可行/不可行）、order/status/list/cancel 与 `ae.craft.state` 事件、产物出现在网络存储；部件配置 list/get/update（接口设置/优先级/过滤槽、存储总线优先级/过滤/矿辞过滤、等级发射器阈值）。
-
-`--attach` 会在测试坐标清理箱子并清空配方池后重建场景；测试过程中服务器保持运行，可以在同一进程上反复执行。默认不要为了改一行脚本或断言重复启动全新服务器。
+验收覆盖核心 RPC 读写路径（聊天桥、物品/流体搬运、配方池与合成、AE 拓扑/存储/样板/合成/部件配置、事件）并校验 `protocolVersion: 4`。`--attach` 会在测试坐标清理箱子并清空配方池后重建场景；测试过程中服务器保持运行，可以在同一进程上反复执行。默认不要为了改一行脚本或断言重复启动全新服务器。
 
 ## 环境与目录提示
 
 - 仓库根：`D:/Koracan/source/java/tile-entity-accessor`；测试服解压目录：`.tmp/server`（gitignored）。
 - `.tmp/` 下是本地测试产物（测试存档、日志、临时场景脚本等），不要提交。
-- 协议和配置变更时同步维护：`docs/protocol.md`、`docs/protocol-ae.md`、`docs/server-setup.md`、`README.md` 以及当前规格 `docs/spec/v3.md`（v2/v1 历史规格见 `docs/spec/v2.md`、`docs/spec/v1.md`）。
+- 协议变更只修改 `protocol.json` 并运行生成器更新 `docs/protocol.md`；配置/管理员文档改动见 [server-setup.md](server-setup.md)。
 - 提交前运行 `scripts/gradle spotlessApply && scripts/gradle build`。
