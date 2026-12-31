@@ -8,7 +8,6 @@ import static org.junit.Assert.fail;
 import java.io.IOException;
 import java.util.List;
 
-import org.junit.After;
 import org.junit.Test;
 
 import com.google.gson.JsonObject;
@@ -27,11 +26,6 @@ public class ItemNameIndexTest {
         + "EnderIO:item.darkSteel_helmet,2,0,false,玄钢头盔\r\n"
         + "EnderIO:item.darkSteel_helmet,2,0,true,玄钢头盔\r\n"
         + "abc\"quoted,9,0,false,\"引号, 与逗号\"\r\n";
-
-    @After
-    public void cleanup() {
-        ItemNameIndex.install(null);
-    }
 
     @Test
     public void parsesHeaderBomQuotesDuplicatesAndNbtFlags() throws IOException {
@@ -93,15 +87,16 @@ public class ItemNameIndexTest {
     }
 
     @Test
-    public void stackJsonAndItemQueryUseInstalledIndex() throws IOException {
-        ItemNameIndex.install(ItemNameIndex.parse(CSV));
+    public void stackJsonAndItemQueryUseLookupIndex() throws IOException {
+        ItemNameIndex index = ItemNameIndex.parse(CSV);
+        ItemLookup lookup = new ItemLookup(index, OreDictionaryLookup.NONE, ItemRegistryLookup.NONE);
         ItemStackData steel = new ItemStackData("gregtech:gt.metaitem.01", 11315, 3, "Steel Ingot", null, "");
-        assertTrue(ItemQuery.matches(steel, "钢锭"));
-        assertTrue(ItemQuery.matches(steel, "钢"));
-        assertFalse(ItemQuery.matches(steel, "铁"));
-        JsonObject json = steel.toJson(false);
+        assertTrue(lookup.matches(steel, "钢锭"));
+        assertTrue(lookup.matches(steel, "钢"));
+        assertFalse(lookup.matches(steel, "铁"));
+        JsonObject json = steel.toJson(false, lookup);
         assertEquals(
-            ":gmi",
+            "gregtech:gt.metaitem.01",
             json.get("item")
                 .getAsString());
         assertEquals(

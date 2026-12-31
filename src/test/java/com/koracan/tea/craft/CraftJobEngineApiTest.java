@@ -16,7 +16,9 @@ import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FakeOreDictionary;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.model.ItemRegistryLookup;
 import com.koracan.tea.model.OreDictionaryLookup;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.Roles;
@@ -34,11 +36,18 @@ public class CraftJobEngineApiTest {
         final Fakes.FakeContainer chest;
 
         Harness(Fakes.TestCatalog catalog) {
-            this(catalog, RecipePool.withAllRecipes(catalog));
+            this(catalog, RecipePool.withAllRecipes(catalog, catalog.lookup));
         }
 
         Harness(Fakes.TestCatalog catalog, RecipePool pool) {
-            engine = new CraftJobEngine(gateway, events, catalog, pool, new CraftPlanner(), drops);
+            engine = new CraftJobEngine(
+                gateway,
+                events,
+                catalog,
+                pool,
+                new CraftPlanner(catalog.lookup),
+                drops,
+                catalog.lookup);
             engine.register(api);
             chest = gateway.add(new Fakes.FakeContainer("c-chest", "chest", "Chest", new Pos(0, 64, 0, 0), null));
             for (int i = 0; i < 9; i++) chest.addSlot(i, Roles.STORAGE, null);
@@ -64,7 +73,7 @@ public class CraftJobEngineApiTest {
     }
 
     private static Fakes.TestCatalog simpleCatalog(String in, String out) {
-        return new Fakes.TestCatalog().add(
+        return new Fakes.TestCatalog(ItemLookup.empty()).add(
             new RecipeDef(
                 "vanilla:convert",
                 RecipeDef.KIND_VANILLA,
@@ -235,7 +244,7 @@ public class CraftJobEngineApiTest {
         expectCode(ErrorCodes.NOT_FOUND, callPlan(h, unknown));
 
         final Harness ambiguous = new Harness(
-            new Fakes.TestCatalog().add(
+            new Fakes.TestCatalog(ItemLookup.empty()).add(
                 new RecipeDef(
                     "r0",
                     RecipeDef.KIND_VANILLA,
@@ -404,7 +413,7 @@ public class CraftJobEngineApiTest {
     @Test
     public void craftingRequiresRecipeInFavoritePool() throws Exception {
         final Fakes.TestCatalog catalog = simpleCatalog("item:x", "item:z");
-        final RecipePool pool = new RecipePool(catalog, null);
+        final RecipePool pool = new RecipePool(catalog, null, catalog.lookup);
         final Harness h = new Harness(catalog, pool);
         h.chest.slot(0)
             .set(stack("item:x", 1));
@@ -499,7 +508,7 @@ public class CraftJobEngineApiTest {
     @Test
     public void recipeGetAndPoolAddRejectUnknownRecipeIds() throws Exception {
         final Fakes.TestCatalog catalog = simpleCatalog("item:x", "item:z");
-        final Harness h = new Harness(catalog, new RecipePool(catalog, null));
+        final Harness h = new Harness(catalog, new RecipePool(catalog, null, catalog.lookup));
         JsonObject getParams = new JsonObject();
         getParams.addProperty("recipeId", "vanilla:nope");
         expectCode(ErrorCodes.NOT_FOUND, new RunnableWithException() {
@@ -527,7 +536,7 @@ public class CraftJobEngineApiTest {
 
     @Test
     public void recipeGetShowsOutputChancesOnlyWhenBelowFull() throws Exception {
-        Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog(ItemLookup.empty()).add(
             new RecipeDef(
                 "gt:centrifuge:0",
                 RecipeDef.KIND_MACHINE,
@@ -540,7 +549,7 @@ public class CraftJobEngineApiTest {
                 Arrays.asList(Integer.valueOf(1000), Integer.valueOf(10000)),
                 Arrays.asList(Integer.valueOf(2500), Integer.valueOf(10000)),
                 20));
-        Harness h = new Harness(catalog, new RecipePool(catalog, null));
+        Harness h = new Harness(catalog, new RecipePool(catalog, null, catalog.lookup));
         JsonObject params = new JsonObject();
         params.addProperty("recipeId", "gt:centrifuge:0");
         JsonObject recipe = h.call("recipe.get", params);
@@ -582,7 +591,14 @@ public class CraftJobEngineApiTest {
 
     @Test
     public void recipeGetIncludesChineseNamesAndKeepsItemIdentity() throws Exception {
-        Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
+        ItemLookup lookup = new ItemLookup(
+            ItemNameIndex.parse(
+                "Item Name,Item ID,Item meta,Has NBT,Display Name\n" + "gregtech:gt.metaitem.01,1,17305,false,测试输入\n"
+                    + "minecraft:stick,1,0,false,木棍\n"
+                    + "gregtech:gt.metaitem.01,1,11305,false,测试输出\n"),
+            OreDictionaryLookup.NONE,
+            ItemRegistryLookup.NONE);
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog(lookup).add(
             new RecipeDef(
                 "vanilla:gt",
                 RecipeDef.KIND_VANILLA,
@@ -596,55 +612,46 @@ public class CraftJobEngineApiTest {
                 Collections.singletonList(
                     new com.koracan.tea.model.ItemStackData("gregtech:gt.metaitem.01", 11305, 1, "", null, "")),
                 0));
-        ItemNameIndex.install(
-            ItemNameIndex.parse(
-                "Item Name,Item ID,Item meta,Has NBT,Display Name\n" + "gregtech:gt.metaitem.01,1,17305,false,测试输入\n"
-                    + "minecraft:stick,1,0,false,木棍\n"
-                    + "gregtech:gt.metaitem.01,1,11305,false,测试输出\n"));
-        try {
-            Harness h = new Harness(catalog, new RecipePool(catalog, null));
-            JsonObject params = new JsonObject();
-            params.addProperty("recipeId", "vanilla:gt");
-            JsonObject recipe = h.call("recipe.get", params);
-            JsonArray options = recipe.getAsJsonArray("inputs")
-                .get(0)
-                .getAsJsonObject()
-                .getAsJsonArray("options");
-            JsonObject first = options.get(0)
-                .getAsJsonObject();
-            assertEquals(
-                ":gmi",
-                first.get("item")
-                    .getAsString());
-            assertEquals(
-                17305,
-                first.get("meta")
-                    .getAsInt());
-            assertEquals(
-                "测试输入",
-                first.get("displayZh")
-                    .getAsString());
-            JsonObject second = options.get(1)
-                .getAsJsonObject();
-            assertEquals(
-                "木棍",
-                second.get("displayZh")
-                    .getAsString());
-            JsonObject output = recipe.getAsJsonArray("outputs")
-                .get(0)
-                .getAsJsonObject();
-            assertEquals(
-                "测试输出",
-                output.get("displayZh")
-                    .getAsString());
-        } finally {
-            ItemNameIndex.install(null);
-        }
+        Harness h = new Harness(catalog, new RecipePool(catalog, null, catalog.lookup));
+        JsonObject params = new JsonObject();
+        params.addProperty("recipeId", "vanilla:gt");
+        JsonObject recipe = h.call("recipe.get", params);
+        JsonArray options = recipe.getAsJsonArray("inputs")
+            .get(0)
+            .getAsJsonObject()
+            .getAsJsonArray("options");
+        JsonObject first = options.get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "gregtech:gt.metaitem.01",
+            first.get("item")
+                .getAsString());
+        assertEquals(
+            17305,
+            first.get("meta")
+                .getAsInt());
+        assertEquals(
+            "测试输入",
+            first.get("displayZh")
+                .getAsString());
+        JsonObject second = options.get(1)
+            .getAsJsonObject();
+        assertEquals(
+            "木棍",
+            second.get("displayZh")
+                .getAsString());
+        JsonObject output = recipe.getAsJsonArray("outputs")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "测试输出",
+            output.get("displayZh")
+                .getAsString());
     }
 
     @Test
     public void recipeFindSupportsUsesMachineFiltersAndFluids() throws Exception {
-        Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog(ItemLookup.empty()).add(
             new RecipeDef(
                 "vanilla:convert",
                 RecipeDef.KIND_VANILLA,
@@ -669,7 +676,7 @@ public class CraftJobEngineApiTest {
                 "LV",
                 30,
                 1));
-        Harness h = new Harness(catalog, new RecipePool(catalog, null));
+        Harness h = new Harness(catalog, new RecipePool(catalog, null, catalog.lookup));
 
         JsonObject usesParams = new JsonObject();
         usesParams.addProperty("item", "item:x");
@@ -840,9 +847,9 @@ public class CraftJobEngineApiTest {
     @Test
     public void recipeViewsShowOreOptionsAndRecipeFindAcceptsOreQueries() throws Exception {
         FakeOreDictionary ores = new FakeOreDictionary().register("ingotIron", "minecraft:iron_ingot", 0);
-        OreDictionaryLookup.install(ores);
-        try {
-            Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
+        ItemLookup lookup = new ItemLookup(ItemNameIndex.empty(), ores, ItemRegistryLookup.NONE);
+        {
+            Fakes.TestCatalog catalog = new Fakes.TestCatalog(lookup).add(
                 new RecipeDef(
                     "vanilla:ore_plate",
                     RecipeDef.KIND_VANILLA,
@@ -850,7 +857,7 @@ public class CraftJobEngineApiTest {
                     Collections.singletonList(new Ingredient(ItemPattern.ore("ingotIron"), 2)),
                     Collections.singletonList(stack("item:plate", 0, 1)),
                     0));
-            Harness h = new Harness(catalog, new RecipePool(catalog, null));
+            Harness h = new Harness(catalog, new RecipePool(catalog, null, catalog.lookup));
             JsonObject getParams = new JsonObject();
             getParams.addProperty("recipeId", "vanilla:ore_plate");
             JsonObject recipe = h.call("recipe.get", getParams);
@@ -884,14 +891,12 @@ public class CraftJobEngineApiTest {
                 h.call("recipe.find", byMember)
                     .get("total")
                     .getAsInt());
-        } finally {
-            OreDictionaryLookup.install(null);
         }
     }
 
     @Test
     public void recipeFindUsesSeparatesInputMetasAndIncludesWildcardPatterns() throws Exception {
-        Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog(ItemLookup.empty()).add(
             new RecipeDef(
                 "vanilla:meta0",
                 RecipeDef.KIND_VANILLA,
@@ -913,7 +918,7 @@ public class CraftJobEngineApiTest {
                 Collections.singletonList(new Ingredient(new ItemPattern("item:x", ItemPattern.WILDCARD_META), 1)),
                 Collections.singletonList(stack("item:out2", 0, 1)),
                 0));
-        Harness h = new Harness(catalog, new RecipePool(catalog, null));
+        Harness h = new Harness(catalog, new RecipePool(catalog, null, catalog.lookup));
         JsonObject meta0 = new JsonObject();
         meta0.addProperty("item", "item:x@0");
         meta0.addProperty("direction", "uses");

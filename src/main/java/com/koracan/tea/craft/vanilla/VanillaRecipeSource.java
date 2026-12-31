@@ -23,9 +23,9 @@ import com.koracan.tea.craft.McItemCodec;
 import com.koracan.tea.craft.RecipeCatalog;
 import com.koracan.tea.craft.RecipeDef;
 import com.koracan.tea.craft.RecipeIndex;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
-import com.koracan.tea.model.OreDictionaryLookup;
 
 /**
  * Recipe catalog built from vanilla/Forge crafted recipes in {@link CraftingManager}. Ore dictionary alternatives
@@ -34,22 +34,24 @@ import com.koracan.tea.model.OreDictionaryLookup;
  */
 public final class VanillaRecipeSource implements RecipeCatalog {
 
-    private final RecipeIndex index = new RecipeIndex(1024);
+    private final RecipeIndex index;
     private final List<String> skipped = new ArrayList<String>();
 
-    public VanillaRecipeSource() {
+    public VanillaRecipeSource(ItemLookup lookup) {
         this(
             CraftingManager.getInstance()
-                .getRecipeList());
+                .getRecipeList(),
+            lookup);
     }
 
-    public VanillaRecipeSource(List<IRecipe> recipes) {
+    public VanillaRecipeSource(List<IRecipe> recipes, ItemLookup lookup) {
+        this.index = new RecipeIndex(1024, lookup);
         if (recipes == null) return;
         for (int i = 0; i < recipes.size(); i++) {
             IRecipe recipe = recipes.get(i);
             if (recipe == null) continue;
             try {
-                RecipeDef def = convert(i, recipe);
+                RecipeDef def = convert(i, recipe, lookup);
                 if (def != null) index.add(def);
             } catch (Throwable t) {
                 // Introspection failure on a modded recipe should never break the catalog.
@@ -63,7 +65,7 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         }
     }
 
-    private static RecipeDef convert(int index, IRecipe recipe) {
+    private static RecipeDef convert(int index, IRecipe recipe, ItemLookup lookup) {
         ItemStack output;
         try {
             output = recipe.getRecipeOutput();
@@ -76,7 +78,7 @@ public final class VanillaRecipeSource implements RecipeCatalog {
 
         List<Ingredient> inputs = new ArrayList<Ingredient>();
         List<ItemStackData> byproducts = new ArrayList<ItemStackData>();
-        if (!extractInputs(recipe, inputs, byproducts)) return null;
+        if (!extractInputs(recipe, inputs, byproducts, lookup)) return null;
         if (inputs.isEmpty()) return null;
         return RecipeDef.trusted(
             "vanilla:" + index,
@@ -89,12 +91,13 @@ public final class VanillaRecipeSource implements RecipeCatalog {
     }
 
     /** Returns true when every input cell could be converted; fills inputs and container-return byproducts. */
-    private static boolean extractInputs(IRecipe recipe, List<Ingredient> inputs, List<ItemStackData> byproducts) {
+    private static boolean extractInputs(IRecipe recipe, List<Ingredient> inputs, List<ItemStackData> byproducts,
+        ItemLookup lookup) {
         if (recipe instanceof ShapedOreRecipe) {
             Object[] grid = ((ShapedOreRecipe) recipe).getInput();
             if (grid == null) return false;
             for (Object cell : grid) {
-                if (!addCell(cell, inputs, byproducts)) return false;
+                if (!addCell(cell, inputs, byproducts, lookup)) return false;
             }
             return true;
         }
@@ -102,7 +105,7 @@ public final class VanillaRecipeSource implements RecipeCatalog {
             ArrayList<Object> cells = ((ShapelessOreRecipe) recipe).getInput();
             if (cells == null) return false;
             for (Object cell : cells) {
-                if (!addCell(cell, inputs, byproducts)) return false;
+                if (!addCell(cell, inputs, byproducts, lookup)) return false;
             }
             return true;
         }
@@ -110,7 +113,7 @@ public final class VanillaRecipeSource implements RecipeCatalog {
             ItemStack[] grid = ((ShapedRecipes) recipe).recipeItems;
             if (grid == null) return false;
             for (ItemStack cell : grid) {
-                if (!addCell(cell, inputs, byproducts)) return false;
+                if (!addCell(cell, inputs, byproducts, lookup)) return false;
             }
             return true;
         }
@@ -118,7 +121,7 @@ public final class VanillaRecipeSource implements RecipeCatalog {
             List<ItemStack> cells = ((ShapelessRecipes) recipe).recipeItems;
             if (cells == null) return false;
             for (ItemStack cell : cells) {
-                if (!addCell(cell, inputs, byproducts)) return false;
+                if (!addCell(cell, inputs, byproducts, lookup)) return false;
             }
             return true;
         }
@@ -127,7 +130,8 @@ public final class VanillaRecipeSource implements RecipeCatalog {
     }
 
     /** Adds one ingredient slot occurrence; null cells mean an empty shaped grid cell and are ignored. */
-    private static boolean addCell(Object cell, List<Ingredient> inputs, List<ItemStackData> byproducts) {
+    private static boolean addCell(Object cell, List<Ingredient> inputs, List<ItemStackData> byproducts,
+        ItemLookup lookup) {
         if (cell == null) return true;
         // A single explicit container item (for example a water bucket) is consumable: the recipe returns its
         // container item (an empty bucket) after crafting. Record that return as a byproduct so planning and job
@@ -153,8 +157,7 @@ public final class VanillaRecipeSource implements RecipeCatalog {
         if (!rawOptions.isEmpty() && !containsToolOrContainerItem(cell)) {
             List<ItemStackData> originalMembers = new ArrayList<ItemStackData>();
             if (collectAllStacks(cell, originalMembers)) {
-                String oreName = OreDictionaryLookup.current()
-                    .findOreName(originalMembers);
+                String oreName = lookup.findOreName(originalMembers);
                 if (oreName != null) {
                     inputs.add(new Ingredient(Collections.singletonList(ItemPattern.ore(oreName)), 1));
                     return true;

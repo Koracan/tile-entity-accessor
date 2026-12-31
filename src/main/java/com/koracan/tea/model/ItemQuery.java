@@ -6,35 +6,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** String based item filter used by search and transfer. */
 public final class ItemQuery {
 
     private ItemQuery() {}
 
-    /**
-     * Matches when query equals the registry name (case-insensitive), equals or is contained in the display name
-     * (case-insensitive), or equals "registry@meta". Also matches localized display names and ore dictionary names.
-     */
-    public static boolean matches(ItemStackData stack, String query) {
-        return compile(query).matches(stack);
-    }
-
-    /** Compiles a query once so batch scans do not repeat normalization, aliasing and ore lookups per item. */
-    public static Compiled compile(String query) {
-        return new Compiled(query);
-    }
-
-    /** True when the query names an existing ore dictionary and the stack belongs to it. */
-    public static boolean matchesOre(ItemStackData stack, String query) {
-        return compile(query).matchesOre(stack);
-    }
-
-    /** Precomputed query state; reusable across many stacks for one RPC call. */
     public static final class Compiled {
 
         private final String raw;
         private final boolean matchAll;
-        private final String expanded;
         private final String lowerQuery;
         private final String normalizedQuery;
         private final ItemNameIndex nameIndex;
@@ -47,12 +26,11 @@ public final class ItemQuery {
         private final Map<String, int[]> oreExactMetas;
         private final List<ItemStackData> oreMembers;
 
-        private Compiled(String query) {
+        Compiled(String query, ItemNameIndex nameIndex, OreDictionaryLookup oreLookup) {
             this.raw = query == null ? "" : query;
             this.matchAll = raw.isEmpty();
-            this.expanded = matchAll ? "" : ItemAliases.expandQuery(raw);
-            this.lowerQuery = expanded.toLowerCase(Locale.ROOT);
-            this.nameIndex = ItemNameIndex.current();
+            this.lowerQuery = raw.toLowerCase(Locale.ROOT);
+            this.nameIndex = nameIndex;
             this.normalizedQuery = ItemNameIndex.normalize(raw);
             String atItem = null;
             int atMeta = 0;
@@ -84,7 +62,7 @@ public final class ItemQuery {
             this.exactAtItem = atItem;
             this.exactAtMeta = atMeta;
 
-            OreDictionaryLookup lookup = OreDictionaryLookup.current();
+            OreDictionaryLookup lookup = oreLookup == null ? OreDictionaryLookup.NONE : oreLookup;
             String canonical = matchAll ? null : lookup.canonicalOreName(raw);
             this.canonicalOre = canonical;
             if (canonical == null) {
@@ -130,10 +108,6 @@ public final class ItemQuery {
             return matchAll;
         }
 
-        public String expandedQuery() {
-            return expanded;
-        }
-
         public String rawQuery() {
             return raw;
         }
@@ -142,12 +116,10 @@ public final class ItemQuery {
             return lowerQuery;
         }
 
-        /** Registry-name part of the query when it is an item id or item@meta, else the lowercased query. */
         public String itemNameQuery() {
             return hasExactAt ? exactAtItem : lowerQuery;
         }
 
-        /** True when the query includes an explicit {@code item@meta} suffix. */
         public boolean hasExactMeta() {
             return hasExactAt;
         }
@@ -160,7 +132,6 @@ public final class ItemQuery {
             return oreMembers;
         }
 
-        /** Chinese display rows whose normalized display contains the normalized raw query. */
         public List<ItemNameIndex.Entry> matchingChineseDisplayEntries() {
             if (nameIndex == null || normalizedQuery.isEmpty()) return Collections.emptyList();
             return nameIndex.matchingDisplayEntries(raw);
@@ -178,7 +149,7 @@ public final class ItemQuery {
 
         public boolean matchesExactRegistry(ItemStackData stack) {
             if (matchAll || stack == null) return false;
-            if (stack.item.equalsIgnoreCase(expanded)) return true;
+            if (stack.item.equalsIgnoreCase(raw)) return true;
             return matchesItemAtMeta(stack);
         }
 
@@ -221,7 +192,6 @@ public final class ItemQuery {
             return false;
         }
 
-        /** Pattern-style check: registry name or registry@meta contains the lowercased expanded query. */
         public boolean registryNameContains(String item) {
             return item != null && !item.isEmpty() && containsIgnoreCase(item, lowerQuery);
         }
@@ -236,7 +206,6 @@ public final class ItemQuery {
             return containsIgnoreCase(stack.display, lowerQuery);
         }
 
-        /** True when the lowercased expanded query is contained in the text, ignoring case. */
         public boolean textContains(String text) {
             return text != null && !text.isEmpty() && containsIgnoreCase(text, lowerQuery);
         }

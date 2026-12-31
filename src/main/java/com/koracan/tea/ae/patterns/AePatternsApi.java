@@ -2,7 +2,7 @@ package com.koracan.tea.ae.patterns;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.ae.AeNetworkIndex;
-import com.koracan.tea.mc.McWorldGateway;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.WorldGateway;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
@@ -10,23 +10,19 @@ import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcMethod;
 
 /**
- * AE v2 pattern API module registering {@code ae.providers.list}, {@code ae.patterns.list},
+ * AE pattern API module registering {@code ae.providers.list}, {@code ae.patterns.list},
  * {@code ae.patterns.add} and {@code ae.patterns.remove}.
  */
 public final class AePatternsApi implements ApiModule {
 
     private final AePatternsService service;
 
-    public AePatternsApi() {
-        this(new AeNetworkIndex(), new McWorldGateway());
+    public AePatternsApi(AeNetworkIndex index, WorldGateway gateway, ItemLookup lookup) {
+        this(new Ae2PatternAccess(index, gateway, lookup), lookup);
     }
 
-    public AePatternsApi(AeNetworkIndex index, WorldGateway gateway) {
-        this(new Ae2PatternAccess(index, gateway));
-    }
-
-    public AePatternsApi(AePatternAccess access) {
-        this(new AePatternsService(access));
+    public AePatternsApi(AePatternAccess access, ItemLookup lookup) {
+        this(new AePatternsService(access, lookup));
     }
 
     public AePatternsApi(AePatternsService service) {

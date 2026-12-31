@@ -23,7 +23,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
-import com.koracan.tea.TeaConfig;
+import com.koracan.tea.TeaSettings;
 import com.koracan.tea.model.TeaException;
 
 /**
@@ -49,12 +49,13 @@ public class RpcDispatcher implements ApiRegistry {
     private final Map<String, RpcConnection> connections = new ConcurrentHashMap<>();
     private final AuditLogger audit;
 
-    /** Production constructor: audit log is logs/tea-audit.log and follows TeaConfig.auditLog. */
-    public RpcDispatcher(TickQueue tickQueue) {
-        this(tickQueue, Paths.get("logs", "tea-audit.log"), () -> TeaConfig.auditLog);
+    public RpcDispatcher(TickQueue tickQueue, TeaSettings settings) {
+        this(
+            tickQueue,
+            Paths.get("logs", "tea-audit.log"),
+            () -> (settings == null ? TeaSettings.defaults() : settings).auditLog);
     }
 
-    /** Testable constructor with injectable audit path and enabled flag. */
     public RpcDispatcher(TickQueue tickQueue, Path auditFile, BooleanSupplier auditEnabled) {
         if (tickQueue == null) {
             throw new NullPointerException("tickQueue");
@@ -74,7 +75,7 @@ public class RpcDispatcher implements ApiRegistry {
         methods.put(method, implementation);
     }
 
-    /** Convenience helper for the lead wiring: registers all methods of an API module. */
+    /** Registers all methods of an API module. */
     public void registerModule(ApiModule module) {
         if (module == null) {
             throw new NullPointerException("module");

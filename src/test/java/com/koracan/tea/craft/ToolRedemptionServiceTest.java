@@ -11,6 +11,7 @@ import org.junit.Test;
 import com.google.gson.JsonObject;
 import com.koracan.tea.core.SlotSelector;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.Roles;
@@ -79,7 +80,7 @@ public class ToolRedemptionServiceTest {
         assertEquals(ToolRedemption.SINGLE_USE_TOOL_ITEM, after.item);
         assertEquals(7, after.meta);
         assertEquals(45, after.count);
-        JsonObject json = result.toJson();
+        JsonObject json = result.toJson(ItemLookup.empty());
         assertTrue(
             json.get("redeemed")
                 .getAsJsonObject()

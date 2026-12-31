@@ -14,6 +14,8 @@ import java.util.List;
 
 import org.junit.Test;
 
+import com.koracan.tea.model.ItemLookup;
+
 public class RecipePoolTest {
 
     private static RecipeDef recipe(String id, String in, String out) {
@@ -27,13 +29,14 @@ public class RecipePoolTest {
     }
 
     private static Fakes.TestCatalog catalog() {
-        return new Fakes.TestCatalog().add(recipe("r1", "item:a", "item:b"), recipe("r2", "item:b", "item:c"));
+        return new Fakes.TestCatalog(ItemLookup.empty())
+            .add(recipe("r1", "item:a", "item:b"), recipe("r2", "item:b", "item:c"));
     }
 
     @Test
     public void poolContainsOnlyFavoritesInOrderAndResolvesCatalog() {
         Fakes.TestCatalog lookup = catalog();
-        RecipePool pool = new RecipePool(lookup, null);
+        RecipePool pool = new RecipePool(lookup, null, ItemLookup.empty());
         assertTrue(
             pool.ids()
                 .isEmpty());
@@ -69,14 +72,14 @@ public class RecipePoolTest {
     public void poolPersistsAndReloadsFromFile() throws Exception {
         File file = File.createTempFile("tea-pool-", ".json");
         try {
-            RecipePool pool = new RecipePool(catalog(), file);
+            RecipePool pool = new RecipePool(catalog(), file, ItemLookup.empty());
             pool.add("r1");
             pool.add("r2");
             String json = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
             assertTrue(json.contains("r1"));
             assertTrue(json.contains("r2"));
 
-            RecipePool reloaded = new RecipePool(catalog(), file);
+            RecipePool reloaded = new RecipePool(catalog(), file, ItemLookup.empty());
             assertEquals(java.util.Arrays.asList("r1", "r2"), reloaded.ids());
 
             // External edit is applied on reload().
@@ -98,7 +101,7 @@ public class RecipePoolTest {
 
     @Test
     public void unknownIdsStayInPoolAndAreReportedUnresolved() {
-        RecipePool pool = new RecipePool(catalog(), null);
+        RecipePool pool = new RecipePool(catalog(), null, ItemLookup.empty());
         pool.add("r1");
         pool.add("vanilla:missing");
         assertEquals(
@@ -124,7 +127,7 @@ public class RecipePoolTest {
 
     @Test
     public void allRecipesSeedHelperCopiesEveryCatalogRecipe() {
-        RecipePool seeded = RecipePool.withAllRecipes(catalog());
+        RecipePool seeded = RecipePool.withAllRecipes(catalog(), ItemLookup.empty());
         assertEquals(java.util.Arrays.asList("r1", "r2"), seeded.ids());
     }
 
@@ -138,7 +141,7 @@ public class RecipePoolTest {
                 Collections.singletonList(new Ingredient(new ItemPattern("item:c", 0), 1)),
                 Collections.singletonList(stack("item:d", 0, 1)),
                 20));
-        RecipePool pool = new RecipePool(lookup, null);
+        RecipePool pool = new RecipePool(lookup, null, ItemLookup.empty());
         assertTrue(pool.add("gt:press:0"));
         assertTrue(pool.add("r1"));
         assertEquals(java.util.Arrays.asList("gt:press:0", "r1"), pool.ids());

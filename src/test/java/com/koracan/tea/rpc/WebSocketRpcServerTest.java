@@ -29,7 +29,7 @@ import org.junit.rules.TemporaryFolder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.koracan.tea.Tags;
-import com.koracan.tea.TeaConfig;
+import com.koracan.tea.TeaSettings;
 
 public class WebSocketRpcServerTest {
 
@@ -44,6 +44,23 @@ public class WebSocketRpcServerTest {
     private WebSocketRpcServer server;
     private int port;
 
+    private static TeaSettings settings(int port, String token) {
+        return new TeaSettings(
+            port,
+            "127.0.0.1",
+            token,
+            true,
+            false,
+            true,
+            "[Agent]",
+            64,
+            300,
+            600,
+            400,
+            512,
+            "itempanel.csv");
+    }
+
     @Before
     public void setUp() throws Exception {
         queue = new FakeTickQueue();
@@ -52,7 +69,7 @@ public class WebSocketRpcServerTest {
             .resolve("logs")
             .resolve("tea-audit.log");
         dispatcher = new RpcDispatcher(queue, auditFile, () -> true);
-        server = new WebSocketRpcServer("127.0.0.1", 0, TOKEN, dispatcher);
+        server = new WebSocketRpcServer(settings(0, TOKEN), dispatcher);
         server.start();
         assertTrue(server.isRunning());
         port = server.getPort();
@@ -165,9 +182,7 @@ public class WebSocketRpcServerTest {
 
         String weirdToken = "a+b/c=d";
         WebSocketRpcServer custom = new WebSocketRpcServer(
-            "127.0.0.1",
-            0,
-            weirdToken,
+            settings(0, weirdToken),
             new RpcDispatcher(new FakeTickQueue(), null, () -> false));
         custom.start();
         try {
@@ -468,7 +483,7 @@ public class WebSocketRpcServerTest {
 
     @Test
     public void serverInfoReturnsExpectedFieldsOverWebSocket() throws Exception {
-        dispatcher.registerModule(new SessionApi(() -> 4242L, dispatcher::connectionCount));
+        dispatcher.registerModule(new SessionApi(() -> 4242L, dispatcher::connectionCount, TeaSettings.defaults()));
         try (TestWsClient client = connectAuthorized()) {
             waitFor(() -> server.connectionCount() == 1, 5000);
             client.sendText("{\"jsonrpc\":\"2.0\",\"id\":\"info\",\"method\":\"session.info\"}");
@@ -489,7 +504,7 @@ public class WebSocketRpcServerTest {
                 result.get("protocolVersion")
                     .getAsInt());
             assertEquals(
-                TeaConfig.port,
+                TeaSettings.defaults().port,
                 result.get("port")
                     .getAsInt());
             assertEquals(

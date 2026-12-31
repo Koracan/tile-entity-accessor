@@ -2,6 +2,7 @@ package com.koracan.tea.ae.storage;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.ae.AeNetworkIndex;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.WorldGateway;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
@@ -16,17 +17,16 @@ public final class AeStorageApi implements ApiModule {
 
     private final AeStorageMoveService moves;
 
-    /** Runtime wiring constructor: uses a fresh {@link AeNetworkIndex} over the given world gateway. */
-    public AeStorageApi(WorldGateway gateway) {
-        this(new AeNetworkIndex(), gateway);
+    public AeStorageApi(WorldGateway gateway, ItemLookup lookup) {
+        this(new AeNetworkIndex(), gateway, lookup);
     }
 
-    public AeStorageApi(AeNetworkIndex index, WorldGateway gateway) {
-        this(new Ae2StorageAccess(index), gateway);
+    public AeStorageApi(AeNetworkIndex index, WorldGateway gateway, ItemLookup lookup) {
+        this(new Ae2StorageAccess(index), gateway, lookup);
     }
 
-    public AeStorageApi(AeStorageAccess access, WorldGateway gateway) {
-        this(new AeStorageMoveService(access, gateway));
+    public AeStorageApi(AeStorageAccess access, WorldGateway gateway, ItemLookup lookup) {
+        this(new AeStorageMoveService(access, gateway, lookup));
     }
 
     public AeStorageApi(AeStorageMoveService moves) {

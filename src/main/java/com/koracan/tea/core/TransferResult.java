@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 /** Outcome of a transfer simulation or apply. */
@@ -26,13 +27,13 @@ public final class TransferResult {
         this.toCapacityLeft = toCapacityLeft;
     }
 
-    public JsonObject toJson() {
+    public JsonObject toJson(ItemLookup lookup) {
         JsonObject o = new JsonObject();
         o.addProperty("moved", moved);
         o.addProperty("dryRun", dryRun);
         JsonArray array = new JsonArray();
         for (ItemStackData stack : items) {
-            array.add(stack.toJson(false));
+            array.add(stack.toJson(false, lookup));
         }
         o.add("items", array);
         o.addProperty("toCapacityLeft", toCapacityLeft);

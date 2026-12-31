@@ -9,7 +9,7 @@ import net.minecraft.command.ICommand;
 
 import org.junit.Test;
 
-import com.koracan.tea.TeaConfig;
+import com.koracan.tea.TeaSettings;
 import com.koracan.tea.ae.AeDebugCommand;
 import com.koracan.tea.ae.AeTestSetup;
 
@@ -17,7 +17,7 @@ public class TeaDebugCommandTest {
 
     @Test
     public void commandIsPublicICommandNamedTea() throws Exception {
-        TeaDebugCommand cmd = new TeaDebugCommand();
+        TeaDebugCommand cmd = new TeaDebugCommand(TeaSettings.defaults(), null, null);
         assertTrue(cmd instanceof ICommand);
         assertNotNull(
             ICommand.class.getMethod("processCommand", net.minecraft.command.ICommandSender.class, String[].class));
@@ -30,52 +30,46 @@ public class TeaDebugCommandTest {
 
     @Test
     public void commandIsInactiveWhenTestCommandsDisabled() {
-        boolean old = TeaConfig.enableTestCommands;
-        try {
-            TeaConfig.enableTestCommands = false;
-            TeaDebugCommand cmd = new TeaDebugCommand();
-            assertFalse(cmd.canCommandSenderUseCommand(null));
-            final StringBuilder messages = new StringBuilder();
-            net.minecraft.command.ICommandSender sender = new net.minecraft.command.ICommandSender() {
+        TeaDebugCommand cmd = new TeaDebugCommand(TeaSettings.defaults(), null, null);
+        assertFalse(cmd.canCommandSenderUseCommand(null));
+        final StringBuilder messages = new StringBuilder();
+        net.minecraft.command.ICommandSender sender = new net.minecraft.command.ICommandSender() {
 
-                @Override
-                public String getCommandSenderName() {
-                    return "test";
-                }
+            @Override
+            public String getCommandSenderName() {
+                return "test";
+            }
 
-                @Override
-                public net.minecraft.util.IChatComponent func_145748_c_() {
-                    return new net.minecraft.util.ChatComponentText("test");
-                }
+            @Override
+            public net.minecraft.util.IChatComponent func_145748_c_() {
+                return new net.minecraft.util.ChatComponentText("test");
+            }
 
-                @Override
-                public void addChatMessage(net.minecraft.util.IChatComponent message) {
-                    messages.append(message.getUnformattedText())
-                        .append("\n");
-                }
+            @Override
+            public void addChatMessage(net.minecraft.util.IChatComponent message) {
+                messages.append(message.getUnformattedText())
+                    .append("\n");
+            }
 
-                @Override
-                public boolean canCommandSenderUseCommand(int permissionLevel, String command) {
-                    return true;
-                }
+            @Override
+            public boolean canCommandSenderUseCommand(int permissionLevel, String command) {
+                return true;
+            }
 
-                @Override
-                public net.minecraft.util.ChunkCoordinates getPlayerCoordinates() {
-                    return null;
-                }
+            @Override
+            public net.minecraft.util.ChunkCoordinates getPlayerCoordinates() {
+                return null;
+            }
 
-                @Override
-                public net.minecraft.world.World getEntityWorld() {
-                    return null;
-                }
-            };
-            cmd.processCommand(sender, new String[] { "debug", "dump", "0", "0", "0" });
-            assertTrue(
-                messages.toString()
-                    .contains("disabled"));
-        } finally {
-            TeaConfig.enableTestCommands = old;
-        }
+            @Override
+            public net.minecraft.world.World getEntityWorld() {
+                return null;
+            }
+        };
+        cmd.processCommand(sender, new String[] { "debug", "dump", "0", "0", "0" });
+        assertTrue(
+            messages.toString()
+                .contains("disabled"));
     }
 
     @Test
@@ -92,10 +86,6 @@ public class TeaDebugCommandTest {
             .parseItemSpec("appliedenergistics2:item.ItemMultiMaterial@52");
         assertEquals("appliedenergistics2:item.ItemMultiMaterial", blankPattern.registryName);
         assertEquals(52, blankPattern.meta);
-
-        TeaDebugCommand.ItemSpec alias = TeaDebugCommand.parseItemSpec(":gmi@11305");
-        assertEquals("gregtech:gt.metaitem.01", alias.registryName);
-        assertEquals(11305, alias.meta);
     }
 
     @Test(expected = IllegalArgumentException.class)
@@ -115,7 +105,7 @@ public class TeaDebugCommandTest {
 
     @Test
     public void usageDocumentsNewSyntax() {
-        TeaDebugCommand cmd = new TeaDebugCommand();
+        TeaDebugCommand cmd = new TeaDebugCommand(TeaSettings.defaults(), null, null);
         String usage = cmd.getCommandUsage(null);
         assertTrue(usage.contains("<item[@meta]>"));
         assertTrue(usage.contains("/tea debug tank <x> <y> <z> <fluid> <amount>"));
@@ -130,7 +120,7 @@ public class TeaDebugCommandTest {
 
     @Test
     public void teadebugUsageAndCompletionIncludeAe2fcHelpers() {
-        AeDebugCommand cmd = new AeDebugCommand();
+        AeDebugCommand cmd = new AeDebugCommand(TeaSettings.defaults(), null, null);
         String usage = cmd.getCommandUsage(null);
         assertTrue(usage.contains("fluid_storage_bus"));
         assertTrue(usage.contains("addfluidcell"));

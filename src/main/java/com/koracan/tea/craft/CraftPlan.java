@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 /** Result of planning a craft. */
@@ -19,14 +20,9 @@ public final class CraftPlan {
     /** Target prototype with the requested count. */
     public final ItemStackData target;
     public final int count;
-    /**
-     * Legacy field kept for API compatibility. The root requirement is incremental, so existing target stock is never
-     * consumed and this list is always empty.
-     */
-    public final List<ItemStackData> initialStock;
 
     public CraftPlan(boolean feasible, List<CraftStep> steps, List<MissingItem> missing, ItemStackData target,
-        int count, List<ItemStackData> initialStock) {
+        int count) {
         this.feasible = feasible;
         this.steps = steps == null ? Collections.<CraftStep>emptyList()
             : Collections.unmodifiableList(new ArrayList<CraftStep>(steps));
@@ -34,14 +30,12 @@ public final class CraftPlan {
             : Collections.unmodifiableList(new ArrayList<MissingItem>(missing));
         this.target = target;
         this.count = count;
-        this.initialStock = initialStock == null ? Collections.<ItemStackData>emptyList()
-            : Collections.unmodifiableList(new ArrayList<ItemStackData>(initialStock));
     }
 
     /** JSON shape used by {@code craft.plan}. */
-    public JsonObject toJson() {
+    public JsonObject toJson(ItemLookup lookup) {
         JsonObject o = new JsonObject();
-        o.add("item", target == null ? null : target.toJson(false));
+        o.add("item", target == null ? null : target.toJson(false, lookup));
         o.addProperty("count", count);
         o.addProperty("feasible", feasible);
         JsonArray stepsJson = new JsonArray();
@@ -52,20 +46,20 @@ public final class CraftPlan {
             if (step.recipe.mapId != null) s.addProperty("mapId", step.recipe.mapId);
             s.addProperty("crafts", step.crafts);
             s.addProperty("durationTicks", step.recipe.durationTicks);
-            s.add("consumes", stacksToJson(step.consumes));
-            s.add("produces", stacksToJson(step.produces));
+            s.add("consumes", stacksToJson(step.consumes, lookup));
+            s.add("produces", stacksToJson(step.produces, lookup));
             stepsJson.add(s);
         }
         o.add("steps", stepsJson);
         JsonArray missingJson = new JsonArray();
-        for (MissingItem m : missing) missingJson.add(m.toJson());
+        for (MissingItem m : missing) missingJson.add(m.toJson(lookup));
         o.add("missing", missingJson);
         return o;
     }
 
-    public static JsonArray stacksToJson(List<ItemStackData> stacks) {
+    public static JsonArray stacksToJson(List<ItemStackData> stacks, ItemLookup lookup) {
         JsonArray arr = new JsonArray();
-        for (ItemStackData s : stacks) arr.add(s.toJson(false));
+        for (ItemStackData s : stacks) arr.add(s.toJson(false, lookup));
         return arr;
     }
 }

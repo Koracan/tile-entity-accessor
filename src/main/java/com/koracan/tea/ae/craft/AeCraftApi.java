@@ -5,6 +5,7 @@ import java.util.function.LongSupplier;
 import com.google.gson.JsonObject;
 import com.koracan.tea.ae.AeNetworkIndex;
 import com.koracan.tea.model.EventSink;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
 import com.koracan.tea.rpc.RpcContext;
@@ -18,12 +19,12 @@ public final class AeCraftApi implements ApiModule {
 
     private final AeCraftService service;
 
-    public AeCraftApi(EventSink events, LongSupplier gameTime) {
-        this(new AeNetworkIndex(), events, gameTime);
+    public AeCraftApi(EventSink events, LongSupplier gameTime, ItemLookup lookup) {
+        this(new AeNetworkIndex(), events, gameTime, lookup);
     }
 
-    public AeCraftApi(AeNetworkIndex index, EventSink events, LongSupplier gameTime) {
-        this(new AeCraftService(new Ae2CraftAccess(index), events, gameTime));
+    public AeCraftApi(AeNetworkIndex index, EventSink events, LongSupplier gameTime, ItemLookup lookup) {
+        this(new AeCraftService(new Ae2CraftAccess(index, lookup), events, gameTime, AeCraftTargets.parser(lookup)));
     }
 
     public AeCraftApi(AeCraftService service) {

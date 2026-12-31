@@ -12,6 +12,7 @@ import org.junit.Test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Roles;
 import com.koracan.tea.rpc.ApiRegistry;
@@ -47,7 +48,7 @@ public class AeStorageApiTest {
         chest.addSlot(0, Roles.STORAGE, 64, null);
         ItemStackData coal = new ItemStackData("minecraft:coal", 0, 1, "Coal", null, "");
         ae.addItem(coal, 12L);
-        AeStorageApi api = new AeStorageApi(ae, world);
+        AeStorageApi api = new AeStorageApi(ae, world, ItemLookup.empty());
         Map<String, RpcMethod> methods = register(api);
         assertEquals(2, methods.size());
         assertTrue(methods.containsKey("ae.storage.extract"));
@@ -87,7 +88,7 @@ public class AeStorageApiTest {
     public void propagatesHandleErrorsThroughModule() throws Exception {
         FakeStorageAccess ae = new FakeStorageAccess(NET);
         FakeWorld world = new FakeWorld();
-        AeStorageApi api = new AeStorageApi(ae, world);
+        AeStorageApi api = new AeStorageApi(ae, world, ItemLookup.empty());
         Map<String, RpcMethod> methods = register(api);
         try {
             methods.get("ae.storage.extract")

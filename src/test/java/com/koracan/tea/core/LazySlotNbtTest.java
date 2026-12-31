@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 import com.google.gson.JsonObject;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Roles;
 import com.koracan.tea.model.SlotAccess;
@@ -124,7 +125,7 @@ public class LazySlotNbtTest {
         src.slots.add(source);
         FakeContainer dst = new FakeContainer("c-dst", "chest", "Chest", new com.koracan.tea.model.Pos(0, 1, 64, 0));
         dst.slots.add(target);
-        TransferResult result = new TransferService(gatewayWith(src, dst))
+        TransferResult result = new TransferService(gatewayWith(src, dst), ItemLookup.empty())
             .transfer(SlotSelector.all("c-src"), SlotSelector.all("c-dst"), "minecraft:diamond", 64, false);
         assertEquals(0, result.moved);
         assertEquals(0, source.fullGets);
@@ -142,7 +143,7 @@ public class LazySlotNbtTest {
         src.slots.add(source);
         FakeContainer dst = new FakeContainer("c-dst", "chest", "Chest", new com.koracan.tea.model.Pos(0, 1, 64, 0));
         dst.slots.add(target);
-        TransferResult result = new TransferService(gatewayWith(src, dst))
+        TransferResult result = new TransferService(gatewayWith(src, dst), ItemLookup.empty())
             .transfer(SlotSelector.all("c-src"), SlotSelector.all("c-dst"), "minecraft:coal", 4, false);
         assertEquals(4, result.moved);
         assertNotNull(source.full);
@@ -167,7 +168,7 @@ public class LazySlotNbtTest {
         FakeContainer dst = new FakeContainer("c-dst", "chest", "Chest", new com.koracan.tea.model.Pos(0, 1, 64, 0));
         dst.slots.add(other);
         dst.slots.add(same);
-        TransferResult result = new TransferService(gatewayWith(src, dst))
+        TransferResult result = new TransferService(gatewayWith(src, dst), ItemLookup.empty())
             .transfer(SlotSelector.all("c-src"), SlotSelector.all("c-dst"), "minecraft:coal", 5, false);
         assertEquals(5, result.moved);
         assertNull(source.full);
@@ -185,7 +186,7 @@ public class LazySlotNbtTest {
         LazySlot slot = new LazySlot("c-nbt", 0, Roles.STORAGE, tagged("minecraft:coal", 10, "digest-a"));
         FakeContainer chest = new FakeContainer("c-nbt", "chest", "Chest", new com.koracan.tea.model.Pos(0, 1, 2, 3));
         chest.slots.add(slot);
-        ContainerService service = new ContainerService(gatewayWith(chest));
+        ContainerService service = new ContainerService(gatewayWith(chest), ItemLookup.empty());
 
         JsonObject search = service.search(TestData.json("{\"item\":\"minecraft:coal\"}"));
         JsonObject match = search.getAsJsonArray("results")

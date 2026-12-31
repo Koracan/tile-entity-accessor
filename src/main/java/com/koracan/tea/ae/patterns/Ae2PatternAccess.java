@@ -34,6 +34,7 @@ import com.koracan.tea.core.TransferService;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.SlotAccess;
 import com.koracan.tea.model.TeaException;
@@ -61,12 +62,14 @@ public final class Ae2PatternAccess implements AePatternAccess {
 
     private final AeNetworkIndex index;
     private final WorldGateway gateway;
+    private final ItemLookup lookup;
 
-    public Ae2PatternAccess(AeNetworkIndex index, WorldGateway gateway) {
+    public Ae2PatternAccess(AeNetworkIndex index, WorldGateway gateway, ItemLookup lookup) {
         if (index == null) throw new IllegalArgumentException("index must not be null");
         if (gateway == null) throw new IllegalArgumentException("gateway must not be null");
         this.index = index;
         this.gateway = gateway;
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
     // ---------------------------------------------------------------------
@@ -316,7 +319,7 @@ public final class Ae2PatternAccess implements AePatternAccess {
         return encodeProcessing(spec, world);
     }
 
-    private static PatternItemToken encodeCrafting(PatternSpecData spec, World world) {
+    private PatternItemToken encodeCrafting(PatternSpecData spec, World world) {
         if (world == null) {
             throw new TeaException(
                 ErrorCodes.NOT_LOADED,
@@ -337,7 +340,7 @@ public final class Ae2PatternAccess implements AePatternAccess {
                 continue;
             }
             String path = "spec.inputs[" + i + "]";
-            IAEStack<?> stack = AeResourceJson.parseStack(inputSpec, 1L, path);
+            IAEStack<?> stack = AeResourceJson.parseStack(inputSpec, 1L, path, lookup);
             if (!stack.isItem()) {
                 throw JsonParams.invalid("parameter '" + path + "' must be an item ResourceSpec");
             }
@@ -372,7 +375,7 @@ public final class Ae2PatternAccess implements AePatternAccess {
                 throw JsonParams.invalid("parameter 'spec.outputs' must match the crafting recipe result");
             }
             String path = "spec.outputs[0]";
-            IAEStack<?> provided = AeResourceJson.parseStack(spec.outputs.get(0), 1L, path);
+            IAEStack<?> provided = AeResourceJson.parseStack(spec.outputs.get(0), 1L, path, lookup);
             if (!provided.isItem()) {
                 throw JsonParams.invalid("parameter '" + path + "' must be an item ResourceSpec");
             }
@@ -394,13 +397,13 @@ public final class Ae2PatternAccess implements AePatternAccess {
         return token;
     }
 
-    private static PatternItemToken encodeProcessing(PatternSpecData spec, World world) {
+    private PatternItemToken encodeProcessing(PatternSpecData spec, World world) {
         NBTTagList tagIn = new NBTTagList();
         if (spec.inputs != null) {
             for (int i = 0; i < spec.inputs.size(); i++) {
                 JsonObject inputSpec = spec.inputs.get(i);
                 if (inputSpec == null) continue;
-                IAEStack<?> stack = AeResourceJson.parseStack(inputSpec, 1L, "spec.inputs[" + i + "]");
+                IAEStack<?> stack = AeResourceJson.parseStack(inputSpec, 1L, "spec.inputs[" + i + "]", lookup);
                 tagIn.appendTag(stack.toNBTGeneric());
             }
         }
@@ -409,7 +412,7 @@ public final class Ae2PatternAccess implements AePatternAccess {
             for (int i = 0; i < spec.outputs.size(); i++) {
                 JsonObject outputSpec = spec.outputs.get(i);
                 if (outputSpec == null) continue;
-                IAEStack<?> stack = AeResourceJson.parseStack(outputSpec, 1L, "spec.outputs[" + i + "]");
+                IAEStack<?> stack = AeResourceJson.parseStack(outputSpec, 1L, "spec.outputs[" + i + "]", lookup);
                 tagOut.appendTag(stack.toNBTGeneric());
             }
         }

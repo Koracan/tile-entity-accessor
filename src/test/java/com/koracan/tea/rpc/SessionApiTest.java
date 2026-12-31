@@ -16,7 +16,7 @@ import org.junit.Test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.koracan.tea.Tags;
-import com.koracan.tea.TeaConfig;
+import com.koracan.tea.TeaSettings;
 
 public class SessionApiTest {
 
@@ -24,7 +24,7 @@ public class SessionApiTest {
     public void registerProvidesSessionInfoFields() throws Exception {
         Map<String, RpcMethod> methods = new HashMap<>();
         ApiRegistry registry = (name, method) -> methods.put(name, method);
-        new SessionApi(() -> 12345L, () -> 3).register(registry);
+        new SessionApi(() -> 12345L, () -> 3, TeaSettings.defaults()).register(registry);
         assertTrue(methods.containsKey("session.info"));
 
         JsonObject result = (JsonObject) methods.get("session.info")
@@ -38,7 +38,7 @@ public class SessionApiTest {
             result.get("protocolVersion")
                 .getAsInt());
         assertEquals(
-            TeaConfig.port,
+            TeaSettings.defaults().port,
             result.get("port")
                 .getAsInt());
         assertEquals(
@@ -57,7 +57,7 @@ public class SessionApiTest {
         AtomicInteger connections = new AtomicInteger(0);
         Map<String, RpcMethod> methods = new HashMap<>();
         ApiRegistry registry = (name, method) -> methods.put(name, method);
-        new SessionApi(gameTime::get, connections::get).register(registry);
+        new SessionApi(gameTime::get, connections::get, TeaSettings.defaults()).register(registry);
         RpcMethod info = methods.get("session.info");
 
         JsonObject first = (JsonObject) info.invoke(new JsonObject(), null);
@@ -97,7 +97,7 @@ public class SessionApiTest {
         List<String> sent = new ArrayList<>();
         RpcConnection connection = new RpcConnection("c1", queue, sent::add);
         dispatcher.registerConnection(connection);
-        dispatcher.registerModule(new SessionApi(() -> 999L, dispatcher::connectionCount));
+        dispatcher.registerModule(new SessionApi(() -> 999L, dispatcher::connectionCount, TeaSettings.defaults()));
         dispatcher.handleFrame(connection, "{\"jsonrpc\":\"2.0\",\"id\":\"abc\",\"method\":\"session.info\"}");
         queue.runTick();
         assertEquals(1, sent.size());

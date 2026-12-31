@@ -9,6 +9,7 @@ import java.util.List;
 
 import org.junit.Test;
 
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 public class StockSnapshotTest {
@@ -23,10 +24,10 @@ public class StockSnapshotTest {
         stock.add(null);
         stock.add(stack("minecraft:coal", 0, 0));
 
-        assertEquals(5, stock.count(new ItemPattern("minecraft:planks", 0)));
-        assertEquals(10, stock.count(new ItemPattern("minecraft:planks", -1)));
-        assertEquals(4, stock.count(new ItemPattern("minecraft:stick", 0)));
-        assertEquals(0, stock.count(new ItemPattern("minecraft:coal", 0)));
+        assertEquals(5, stock.count(new ItemPattern("minecraft:planks", 0), ItemLookup.empty()));
+        assertEquals(10, stock.count(new ItemPattern("minecraft:planks", -1), ItemLookup.empty()));
+        assertEquals(4, stock.count(new ItemPattern("minecraft:stick", 0), ItemLookup.empty()));
+        assertEquals(0, stock.count(new ItemPattern("minecraft:coal", 0), ItemLookup.empty()));
         assertEquals(14, stock.totalCount());
         assertEquals(
             3,
@@ -40,11 +41,11 @@ public class StockSnapshotTest {
         stock.add(stack("minecraft:planks", 0, 2));
         stock.add(stack("minecraft:planks", 1, 3));
 
-        assertEquals(4, stock.take(new ItemPattern("minecraft:planks", -1), 4));
-        assertEquals(0, stock.count(new ItemPattern("minecraft:planks", 0)));
-        assertEquals(1, stock.count(new ItemPattern("minecraft:planks", 1)));
-        assertEquals(1, stock.take(new ItemPattern("minecraft:planks", -1), 5));
-        assertEquals(0, stock.take(new ItemPattern("minecraft:planks", -1), 5));
+        assertEquals(4, stock.take(new ItemPattern("minecraft:planks", -1), 4, ItemLookup.empty()));
+        assertEquals(0, stock.count(new ItemPattern("minecraft:planks", 0), ItemLookup.empty()));
+        assertEquals(1, stock.count(new ItemPattern("minecraft:planks", 1), ItemLookup.empty()));
+        assertEquals(1, stock.take(new ItemPattern("minecraft:planks", -1), 5, ItemLookup.empty()));
+        assertEquals(0, stock.take(new ItemPattern("minecraft:planks", -1), 5, ItemLookup.empty()));
         assertTrue(stock.isEmpty());
     }
 
@@ -54,7 +55,7 @@ public class StockSnapshotTest {
         stock.add(stack("minecraft:planks", 0, 2));
         stock.add(stack("minecraft:planks", 1, 3));
 
-        List<ItemStackData> taken = stock.takeDetailed(new ItemPattern("minecraft:planks", -1), 3);
+        List<ItemStackData> taken = stock.takeDetailed(new ItemPattern("minecraft:planks", -1), 3, ItemLookup.empty());
         assertEquals(2, taken.size());
         assertEquals(0, taken.get(0).meta);
         assertEquals(2, taken.get(0).count);
@@ -74,8 +75,8 @@ public class StockSnapshotTest {
     public void copyIsIndependent() {
         StockSnapshot stock = StockSnapshot.of(stack("minecraft:log", 0, 1));
         StockSnapshot copy = stock.copy();
-        copy.take(new ItemPattern("minecraft:log", -1), 1);
-        assertEquals(1, stock.count(new ItemPattern("minecraft:log", -1)));
+        copy.take(new ItemPattern("minecraft:log", -1), 1, ItemLookup.empty());
+        assertEquals(1, stock.count(new ItemPattern("minecraft:log", -1), ItemLookup.empty()));
         assertTrue(copy.isEmpty());
         assertFalse(stock.isEmpty());
     }

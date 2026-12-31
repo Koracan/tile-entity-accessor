@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.List;
 
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 /** A crafting or machine recipe description, independent of Minecraft. */
@@ -252,14 +253,14 @@ public final class RecipeDef {
     }
 
     /** True when any item input option matches the target item identity (meta -1 is a wildcard on either side). */
-    public boolean uses(ItemStackData target) {
+    public boolean uses(ItemStackData target, ItemLookup lookup) {
         if (target == null) return false;
         for (Ingredient ingredient : inputs) {
             if (ingredient == null) continue;
             for (ItemPattern pattern : ingredient.options) {
                 if (pattern == null) continue;
                 if (pattern.isOre()) {
-                    if (pattern.matches(target)) return true;
+                    if (pattern.matches(target, lookup)) return true;
                     continue;
                 }
                 if (!pattern.item.equals(target.item)) continue;

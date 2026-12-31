@@ -10,6 +10,7 @@ import com.koracan.tea.core.SlotSelector;
 import com.koracan.tea.core.TransferService;
 import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.SlotAccess;
 import com.koracan.tea.model.TeaException;
@@ -221,10 +222,10 @@ public final class ToolRedemptionService {
             this.toCapacityLeft = toCapacityLeft;
         }
 
-        public JsonObject toJson() {
+        public JsonObject toJson(ItemLookup lookup) {
             JsonObject out = new JsonObject();
             out.addProperty("dryRun", dryRun);
-            out.add("tool", redemption.tool.toJson(false));
+            out.add("tool", redemption.tool.toJson(false, lookup));
             out.addProperty("toolType", redemption.type.name());
             out.addProperty("maxDurability", redemption.maxDurability);
             out.addProperty("damage", redemption.damage);
@@ -232,7 +233,7 @@ public final class ToolRedemptionService {
             out.addProperty("durabilityPerUse", redemption.durabilityPerUse);
             out.addProperty("uses", redemption.uses);
             out.addProperty("unusedDurability", redemption.unusedDurability);
-            out.add("redeemed", redemption.redeemed.toJson(false));
+            out.add("redeemed", redemption.redeemed.toJson(false, lookup));
             JsonObject source = new JsonObject();
             source.addProperty("handle", sourceHandle);
             source.addProperty("owner", sourceSlot.ownerHandle());

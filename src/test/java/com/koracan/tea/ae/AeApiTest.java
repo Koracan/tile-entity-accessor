@@ -19,6 +19,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Pos;
 import com.koracan.tea.model.TeaException;
@@ -126,7 +127,7 @@ public class AeApiTest {
     }
 
     private static Map<String, RpcMethod> methods() {
-        return register(new AeApi(fakeNetworks(), fakeStorageAccess()));
+        return register(new AeApi(fakeNetworks(), fakeStorageAccess(), ItemLookup.empty()));
     }
 
     @Test

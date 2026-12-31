@@ -5,21 +5,9 @@ import java.security.SecureRandom;
 
 import net.minecraftforge.common.config.Configuration;
 
-public class TeaConfig {
+public final class TeaConfig {
 
-    public static int port = 25580;
-    public static String bindAddress = "127.0.0.1";
-    public static String token = "";
-    public static boolean auditLog = true;
-    public static boolean enableTestCommands = false;
-    public static boolean agentChatEnabled = true;
-    public static String agentChatReplyPrefix = "[Agent]";
-    public static int agentChatQueueMax = 64;
-    public static int agentChatQueueTtlSeconds = 300;
-    public static int agentChatLeaseTicks = 600;
-    public static int agentChatReplyChunkLength = 400;
-    public static int agentChatMaxMessageLength = 512;
-    public static String itemPanelCsv = "itempanel.csv";
+    private TeaConfig() {}
 
     private static String randomToken() {
         byte[] bytes = new byte[24];
@@ -31,20 +19,21 @@ public class TeaConfig {
         return sb.toString();
     }
 
-    public static void synchronizeConfiguration(File configFile) {
+    public static TeaSettings load(File configFile) {
         Configuration configuration = new Configuration(configFile);
         configuration.load();
 
-        port = configuration.getInt("port", "server", port, 1, 65535, "WebSocket JSON-RPC listen port");
-        bindAddress = configuration.getString(
+        int port = configuration
+            .getInt("port", "server", TeaSettings.DEFAULT_PORT, 1, 65535, "WebSocket JSON-RPC listen port");
+        String bindAddress = configuration.getString(
             "bindAddress",
             "server",
-            bindAddress,
+            TeaSettings.DEFAULT_BIND_ADDRESS,
             "WebSocket JSON-RPC bind address. Keep 127.0.0.1 unless you really know what you are doing.");
-        token = configuration.getString(
+        String token = configuration.getString(
             "token",
             "server",
-            "",
+            TeaSettings.DEFAULT_TOKEN,
             "Bearer token required for WebSocket connections. Auto-generated when empty.");
         if (token == null || token.trim()
             .isEmpty()) {
@@ -52,64 +41,82 @@ public class TeaConfig {
             configuration.get("server", "token", "")
                 .set(token);
         }
-        auditLog = configuration.getBoolean("auditLog", "server", auditLog, "Write an audit log of every RPC call");
-        enableTestCommands = configuration
-            .getBoolean("enableTestCommands", "debug", enableTestCommands, "Enable /tea debug world-setup commands");
-        agentChatEnabled = configuration.getBoolean(
+        boolean auditLog = configuration
+            .getBoolean("auditLog", "server", TeaSettings.DEFAULT_AUDIT_LOG, "Write an audit log of every RPC call");
+        boolean enableTestCommands = configuration.getBoolean(
+            "enableTestCommands",
+            "debug",
+            TeaSettings.DEFAULT_ENABLE_TEST_COMMANDS,
+            "Enable /tea debug world-setup commands");
+        boolean agentChatEnabled = configuration.getBoolean(
             "enabled",
             "agentChat",
-            agentChatEnabled,
+            TeaSettings.DEFAULT_AGENT_CHAT_ENABLED,
             "Enable the player chat bridge (/teabot and chat.* RPC methods)");
-        agentChatReplyPrefix = configuration.getString(
+        String agentChatReplyPrefix = configuration.getString(
             "replyPrefix",
             "agentChat",
-            agentChatReplyPrefix,
+            TeaSettings.DEFAULT_AGENT_CHAT_REPLY_PREFIX,
             "Prefix added to every line broadcast by chat.send");
-        if (agentChatReplyPrefix == null) agentChatReplyPrefix = "[Agent]";
-        agentChatQueueMax = configuration.getInt(
+        if (agentChatReplyPrefix == null) agentChatReplyPrefix = TeaSettings.DEFAULT_AGENT_CHAT_REPLY_PREFIX;
+        int agentChatQueueMax = configuration.getInt(
             "queueMax",
             "agentChat",
-            agentChatQueueMax,
+            TeaSettings.DEFAULT_AGENT_CHAT_QUEUE_MAX,
             1,
             10000,
             "Maximum number of unacknowledged messages in the global chat queue");
-        agentChatQueueTtlSeconds = configuration.getInt(
+        int agentChatQueueTtlSeconds = configuration.getInt(
             "queueTtlSeconds",
             "agentChat",
-            agentChatQueueTtlSeconds,
+            TeaSettings.DEFAULT_AGENT_CHAT_QUEUE_TTL_SECONDS,
             0,
             86400,
             "Seconds before an unacknowledged queued message expires (0 disables expiry)");
-        agentChatLeaseTicks = configuration.getInt(
+        int agentChatLeaseTicks = configuration.getInt(
             "leaseTicks",
             "agentChat",
-            agentChatLeaseTicks,
+            TeaSettings.DEFAULT_AGENT_CHAT_LEASE_TICKS,
             1,
             72000,
             "Ticks a message stays leased to a connection after chat.next before returning to the queue");
-        agentChatReplyChunkLength = configuration.getInt(
+        int agentChatReplyChunkLength = configuration.getInt(
             "replyChunkLength",
             "agentChat",
-            agentChatReplyChunkLength,
+            TeaSettings.DEFAULT_AGENT_CHAT_REPLY_CHUNK_LENGTH,
             1,
             10000,
             "Maximum characters per broadcast chat chunk");
-        agentChatMaxMessageLength = configuration.getInt(
+        int agentChatMaxMessageLength = configuration.getInt(
             "maxMessageLength",
             "agentChat",
-            agentChatMaxMessageLength,
+            TeaSettings.DEFAULT_AGENT_CHAT_MAX_MESSAGE_LENGTH,
             1,
             10000,
             "Maximum characters accepted from a player message");
-        itemPanelCsv = configuration.getString(
+        String itemPanelCsv = configuration.getString(
             "itemPanelCsv",
             "itemNames",
-            itemPanelCsv,
+            TeaSettings.DEFAULT_ITEM_PANEL_CSV,
             "Path to the NEI Item Panel CSV dump, relative to the server config directory (absolute paths allowed). Empty disables localized item names.");
         if (itemPanelCsv == null) itemPanelCsv = "";
 
         if (configuration.hasChanged()) {
             configuration.save();
         }
+        return new TeaSettings(
+            port,
+            bindAddress,
+            token,
+            auditLog,
+            enableTestCommands,
+            agentChatEnabled,
+            agentChatReplyPrefix,
+            agentChatQueueMax,
+            agentChatQueueTtlSeconds,
+            agentChatLeaseTicks,
+            agentChatReplyChunkLength,
+            agentChatMaxMessageLength,
+            itemPanelCsv);
     }
 }

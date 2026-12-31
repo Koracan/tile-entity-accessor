@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
-import com.koracan.tea.model.OreDictionaryLookup;
 
 /**
  * Pure recursive crafting planner. Consumes a working copy of the given stock snapshot and returns ordered steps
@@ -27,16 +27,18 @@ public final class CraftPlanner {
 
     private final int maxSteps;
     private final int maxDepth;
+    private final ItemLookup lookup;
 
-    public CraftPlanner() {
-        this(DEFAULT_MAX_STEPS, DEFAULT_MAX_DEPTH);
+    public CraftPlanner(ItemLookup lookup) {
+        this(lookup, DEFAULT_MAX_STEPS, DEFAULT_MAX_DEPTH);
     }
 
-    public CraftPlanner(int maxSteps, int maxDepth) {
+    public CraftPlanner(ItemLookup lookup, int maxSteps, int maxDepth) {
         if (maxSteps <= 0) throw new IllegalArgumentException("maxSteps must be positive");
         if (maxDepth <= 0) throw new IllegalArgumentException("maxDepth must be positive");
         this.maxSteps = maxSteps;
         this.maxDepth = maxDepth;
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
     public int maxSteps() {
@@ -61,23 +63,11 @@ public final class CraftPlanner {
 
         boolean ok = satisfy(rootPattern, count, 0, ref, ctx, true, satisfied, missing);
         if (ok) {
-            return new CraftPlan(
-                true,
-                ref.s.steps,
-                Collections.<MissingItem>emptyList(),
-                normalizedTarget,
-                count,
-                Collections.<ItemStackData>emptyList());
+            return new CraftPlan(true, ref.s.steps, Collections.<MissingItem>emptyList(), normalizedTarget, count);
         }
         List<MissingItem> merged = mergeMissing(missing);
         if (merged.isEmpty()) merged = singleMissing(rootPattern, count);
-        return new CraftPlan(
-            false,
-            Collections.<CraftStep>emptyList(),
-            merged,
-            normalizedTarget,
-            count,
-            Collections.<ItemStackData>emptyList());
+        return new CraftPlan(false, Collections.<CraftStep>emptyList(), merged, normalizedTarget, count);
     }
 
     private boolean satisfy(ItemPattern pattern, int amount, int depth, StateRef ref, PlanContext ctx, boolean root,
@@ -87,7 +77,7 @@ public final class CraftPlanner {
         // Non-root requirements use existing stock first; the root requirement is incremental and always crafts the
         // full requested count without consuming existing stock of the target item.
         if (!root) {
-            List<ItemStackData> fromStock = ref.s.stock.takeDetailed(pattern, need);
+            List<ItemStackData> fromStock = ref.s.stock.takeDetailed(pattern, need, lookup);
             int taken = sum(fromStock);
             if (taken > 0) {
                 satisfied.addAll(fromStock);
@@ -139,8 +129,7 @@ public final class CraftPlanner {
 
     private boolean satisfyOre(ItemPattern orePattern, int need, int depth, StateRef ref, PlanContext ctx,
         List<ItemStackData> satisfied, List<MissingItem> missingOut) {
-        List<ItemStackData> members = OreDictionaryLookup.current()
-            .ores(orePattern.ore);
+        List<ItemStackData> members = lookup.ores(orePattern.ore);
         if (members != null) {
             Set<String> seen = new LinkedHashSet<String>();
             for (ItemStackData member : members) {
@@ -169,7 +158,7 @@ public final class CraftPlanner {
         ItemStackData sampleMatch = null;
         for (ItemStackData out : recipe.outputs) {
             if (out == null) continue;
-            if (pattern.matches(out)) {
+            if (pattern.matches(out, lookup)) {
                 perCraftLong += out.count;
                 if (sampleMatch == null) sampleMatch = out;
             }
@@ -231,7 +220,7 @@ public final class CraftPlanner {
 
         // Credit all outputs (including byproducts) to the trial stock, then consume what this need requires.
         for (ItemStackData produced : stepAllProduces) trialRef.s.stock.add(produced);
-        List<ItemStackData> finalTaken = trialRef.s.stock.takeDetailed(pattern, need);
+        List<ItemStackData> finalTaken = trialRef.s.stock.takeDetailed(pattern, need, lookup);
         if (sum(finalTaken) < need) return CandidateResult.fail(singleMissing(pattern, need));
         if (trialRef.s.steps.size() + 1 > maxSteps) return CandidateResult.fail(singleMissing(pattern, need));
 
@@ -270,7 +259,7 @@ public final class CraftPlanner {
         // Consume existing stock across all options in option order first.
         for (ItemPattern option : ingredient.options) {
             if (need <= 0) break;
-            List<ItemStackData> taken = ref.s.stock.takeDetailed(option, need);
+            List<ItemStackData> taken = ref.s.stock.takeDetailed(option, need, lookup);
             consumed.addAll(taken);
             need -= sum(taken);
         }

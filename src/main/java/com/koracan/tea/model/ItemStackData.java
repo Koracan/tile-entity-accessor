@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 /** Pure-data description of an item stack, independent of Minecraft classes. */
 public final class ItemStackData {
 
-    /** Registry name, e.g. "minecraft:coal". */
     public final String item;
     public final int meta;
     public final int count;
@@ -53,15 +52,13 @@ public final class ItemStackData {
         return !hasNbt || nbt != null;
     }
 
-    /** Compact JSON representation. NBT is only included when includeNbt is true. */
-    public JsonObject toJson(boolean includeNbt) {
+    public JsonObject toJson(boolean includeNbt, ItemLookup lookup) {
         JsonObject o = new JsonObject();
-        o.addProperty("item", ItemAliases.abbreviate(item));
+        o.addProperty("item", item);
         if (meta != 0) o.addProperty("meta", meta);
         o.addProperty("count", count);
         if (!display.isEmpty()) o.addProperty("display", display);
-        String displayZh = ItemNameIndex.current()
-            .displayZhFor(item, meta, hasNbt);
+        String displayZh = lookup == null ? "" : lookup.displayZh(item, meta, hasNbt);
         if (!displayZh.isEmpty()) o.addProperty("displayZh", displayZh);
         if (includeNbt && nbt != null) o.add("nbt", nbt);
         if (!nbtDigest.isEmpty()) o.addProperty("nbtDigest", nbtDigest);
@@ -70,6 +67,6 @@ public final class ItemStackData {
 
     @Override
     public String toString() {
-        return count + "x " + ItemAliases.format(item, meta) + (display.isEmpty() ? "" : " (" + display + ")");
+        return count + "x " + ItemLookup.formatItem(item, meta) + (display.isEmpty() ? "" : " (" + display + ")");
     }
 }

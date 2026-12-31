@@ -8,6 +8,7 @@ import java.util.List;
 import org.junit.Assert;
 import org.junit.Test;
 
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 public class PlanksPlanRegressionTest {
@@ -65,7 +66,8 @@ public class PlanksPlanRegressionTest {
         };
         StockSnapshot stock = new StockSnapshot();
         stock.add(stack("minecraft:log", 0, 4, "Oak Wood"));
-        CraftPlan plan = new CraftPlanner().plan(stack("minecraft:planks", 0, 1, "Oak Wood Planks"), 1, stock, catalog);
+        CraftPlan plan = new CraftPlanner(ItemLookup.empty())
+            .plan(stack("minecraft:planks", 0, 1, "Oak Wood Planks"), 1, stock, catalog);
         Assert.assertTrue("feasible: " + plan.missing, plan.feasible);
         Assert.assertEquals(1, plan.steps.size());
     }

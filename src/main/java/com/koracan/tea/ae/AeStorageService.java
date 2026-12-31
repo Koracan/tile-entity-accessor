@@ -11,6 +11,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.core.JsonParams;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 
@@ -21,10 +22,12 @@ public final class AeStorageService {
     public static final int MAX_LIMIT = 1000;
 
     private final AeStorageReadAccess access;
+    private final ItemLookup lookup;
 
-    public AeStorageService(AeStorageReadAccess access) {
+    public AeStorageService(AeStorageReadAccess access, ItemLookup lookup) {
         if (access == null) throw new IllegalArgumentException("access must not be null");
         this.access = access;
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
     public JsonObject list(JsonObject params) {
@@ -51,7 +54,7 @@ public final class AeStorageService {
 
         AeStorageSnapshot snapshot = access.snapshot(handle);
         Normalized normalized = normalize(snapshot);
-        ItemQuery.Compiled compiledQuery = ItemQuery.compile(query);
+        ItemQuery.Compiled compiledQuery = lookup.compile(query);
         List<AeStoredResource> matching = new ArrayList<AeStoredResource>();
         for (AeStoredResource entry : normalized.items) {
             if (entry.count <= 0) continue;
@@ -73,7 +76,7 @@ public final class AeStorageService {
         JsonArray resources = new JsonArray();
         for (int i = start; i < end; i++) {
             JsonObject resourceJson = matching.get(i)
-                .toJson(includeNbt);
+                .toJson(includeNbt, lookup);
             if (resourceJson != null) resources.add(resourceJson);
         }
         JsonObject out = new JsonObject();
@@ -91,7 +94,7 @@ public final class AeStorageService {
         JsonObject p = params == null ? new JsonObject() : params;
         String handle = JsonParams.requireNonEmptyString(p, "handle", "handle");
         JsonObject resourceKey = JsonParams.requireObject(p, "resource", "resource");
-        JsonObject normalizedKey = AeResourceViews.parseKey(resourceKey, "resource");
+        JsonObject normalizedKey = AeResourceViews.parseKey(resourceKey, "resource", lookup);
         String kind = normalizedKey.get("kind")
             .getAsString();
         String desiredKey;

@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.TeaException;
 import com.koracan.tea.model.WorldGateway;
 import com.koracan.tea.rpc.ApiModule;
@@ -17,11 +18,13 @@ public final class ContainerApi implements ApiModule {
 
     private final ContainerService containers;
     private final TransferService transfers;
+    private final ItemLookup lookup;
 
-    public ContainerApi(WorldGateway gateway) {
+    public ContainerApi(WorldGateway gateway, ItemLookup lookup) {
         Objects.requireNonNull(gateway, "gateway");
-        this.containers = new ContainerService(gateway);
-        this.transfers = new TransferService(gateway);
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
+        this.containers = new ContainerService(gateway, lookup);
+        this.transfers = new TransferService(gateway, lookup);
     }
 
     @Override
@@ -93,7 +96,7 @@ public final class ContainerApi implements ApiModule {
         String item = JsonParams.optionalString(p, "item", "item");
         try {
             return transfers.transfer(from, to, item, count, dryRun)
-                .toJson();
+                .toJson(lookup);
         } catch (TeaException ex) {
             throw toRpc(ex);
         }

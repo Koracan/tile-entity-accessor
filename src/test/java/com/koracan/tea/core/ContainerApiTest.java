@@ -15,6 +15,7 @@ import org.junit.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.ErrorCodes;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.MachineState;
 import com.koracan.tea.model.PartInfo;
@@ -96,7 +97,7 @@ public class ContainerApiTest {
     @Test
     public void registersAndInvokesMethods() throws Exception {
         FakeRegistry registry = new FakeRegistry();
-        ContainerApi api = new ContainerApi(sampleGateway());
+        ContainerApi api = new ContainerApi(sampleGateway(), ItemLookup.empty());
         api.register(registry);
         assertEquals(new HashSet<String>(Arrays.asList("search", "inspect", "transfer")), registry.methods.keySet());
 
@@ -130,7 +131,7 @@ public class ContainerApiTest {
 
     @Test
     public void searchAndInspectMapErrorsAndValidateParams() {
-        ContainerApi api = new ContainerApi(sampleGateway());
+        ContainerApi api = new ContainerApi(sampleGateway(), ItemLookup.empty());
         assertEquals(
             3,
             api.search(new JsonObject())
@@ -154,7 +155,7 @@ public class ContainerApiTest {
 
     @Test
     public void transferParsesCountSelectorsAndDryRun() {
-        ContainerApi api = new ContainerApi(sampleGateway());
+        ContainerApi api = new ContainerApi(sampleGateway(), ItemLookup.empty());
         JsonObject max = api.transfer(
             TestData.json("{\"from\":{\"handle\":\"c-src\"},\"to\":{\"handle\":\"c-dst\"},\"count\":\"max\"}"));
         assertEquals(
@@ -195,7 +196,7 @@ public class ContainerApiTest {
             max.get("toCapacityLeft")
                 .getAsInt());
 
-        ContainerApi filtered = new ContainerApi(sampleGateway());
+        ContainerApi filtered = new ContainerApi(sampleGateway(), ItemLookup.empty());
         JsonObject limited = filtered.transfer(
             TestData.json(
                 "{\"from\":{\"handle\":\"c-src\"},\"to\":{\"handle\":\"c-dst\"},\"item\":\"minecraft:coal\",\"count\":6}"));
@@ -215,7 +216,7 @@ public class ContainerApiTest {
                 .get("count")
                 .getAsInt());
 
-        ContainerApi defaultCount = new ContainerApi(sampleGateway());
+        ContainerApi defaultCount = new ContainerApi(sampleGateway(), ItemLookup.empty());
         JsonObject allCoal = defaultCount.transfer(
             TestData
                 .json("{\"from\":{\"handle\":\"c-src\"},\"to\":{\"handle\":\"c-dst\"},\"item\":\"minecraft:coal\"}"));
@@ -225,7 +226,7 @@ public class ContainerApiTest {
                 .getAsInt());
 
         FakeWorldGateway dryGw = sampleGateway();
-        ContainerApi dryApi = new ContainerApi(dryGw);
+        ContainerApi dryApi = new ContainerApi(dryGw, ItemLookup.empty());
         JsonObject dry = dryApi
             .transfer(TestData.json("{\"from\":{\"handle\":\"c-src\"},\"to\":{\"handle\":\"c-dst\"},\"dryRun\":true}"));
         assertTrue(
@@ -241,7 +242,7 @@ public class ContainerApiTest {
                 .get(0)
                 .get().count);
 
-        ContainerApi slotApi = new ContainerApi(sampleGateway());
+        ContainerApi slotApi = new ContainerApi(sampleGateway(), ItemLookup.empty());
         JsonObject slotMove = slotApi.transfer(
             TestData.json("{\"from\":{\"handle\":\"c-src\",\"slot\":1},\"to\":{\"handle\":\"c-dst\",\"slot\":1}}"));
         assertEquals(
@@ -256,7 +257,7 @@ public class ContainerApiTest {
                 .get("item")
                 .getAsString());
 
-        ContainerApi machineApi = new ContainerApi(sampleGateway());
+        ContainerApi machineApi = new ContainerApi(sampleGateway(), ItemLookup.empty());
         JsonObject machineMove = machineApi.transfer(
             TestData.json("{\"from\":{\"handle\":\"m-oven\",\"role\":\"output\"},\"to\":{\"handle\":\"c-dst\"}}"));
         assertEquals(
@@ -288,7 +289,7 @@ public class ContainerApiTest {
 
     @Test
     public void transferSupportsMachineOwnerPartSlotSelection() {
-        ContainerApi api = new ContainerApi(sampleGateway());
+        ContainerApi api = new ContainerApi(sampleGateway(), ItemLookup.empty());
         JsonObject moved = api.transfer(
             TestData.json(
                 "{\"from\":{\"handle\":\"m-oven\",\"owner\":\"c-ctrl\",\"slot\":1},\"to\":{\"handle\":\"c-dst\"}}"));
@@ -312,7 +313,7 @@ public class ContainerApiTest {
 
     @Test
     public void transferMapsGatewayErrorsAndRejectsInvalidParams() {
-        ContainerApi api = new ContainerApi(sampleGateway());
+        ContainerApi api = new ContainerApi(sampleGateway(), ItemLookup.empty());
         expectTransferRpc(
             ErrorCodes.UNKNOWN_HANDLE,
             api,

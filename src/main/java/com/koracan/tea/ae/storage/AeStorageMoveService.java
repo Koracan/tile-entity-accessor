@@ -17,6 +17,7 @@ import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ErrorCodes;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.Roles;
 import com.koracan.tea.model.SlotAccess;
@@ -32,12 +33,14 @@ public final class AeStorageMoveService {
 
     private final AeStorageAccess access;
     private final WorldGateway gateway;
+    private final ItemLookup lookup;
 
-    public AeStorageMoveService(AeStorageAccess access, WorldGateway gateway) {
+    public AeStorageMoveService(AeStorageAccess access, WorldGateway gateway, ItemLookup lookup) {
         if (access == null) throw new IllegalArgumentException("access must not be null");
         if (gateway == null) throw new IllegalArgumentException("gateway must not be null");
         this.access = access;
         this.gateway = gateway;
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
     // ---------------------------------------------------------------------
@@ -48,7 +51,7 @@ public final class AeStorageMoveService {
         JsonObject p = params == null ? new JsonObject() : params;
         String handle = JsonParams.requireNonEmptyString(p, "handle", "handle");
         JsonObject resourceObj = JsonParams.requireObject(p, "resource", "resource");
-        AeStorageKey key = AeStorageKey.fromNormalized(AeResourceViews.parseKey(resourceObj, "resource"));
+        AeStorageKey key = AeStorageKey.fromNormalized(AeResourceViews.parseKey(resourceObj, "resource", lookup));
         long count = parseCount(p);
         SelectSpec toSpec = parseSelect(p, "to");
         final SlotSelector itemTo;
@@ -237,7 +240,7 @@ public final class AeStorageMoveService {
         AeStorageKey key = null;
         if (JsonParams.has(p, "resource")) {
             JsonObject resourceObj = JsonParams.requireObject(p, "resource", "resource");
-            key = AeStorageKey.fromNormalized(AeResourceViews.parseKey(resourceObj, "resource"));
+            key = AeStorageKey.fromNormalized(AeResourceViews.parseKey(resourceObj, "resource", lookup));
         }
         long count = parseCount(p);
         boolean dryRun = JsonParams.optionalBoolean(p, "dryRun", "dryRun", false);

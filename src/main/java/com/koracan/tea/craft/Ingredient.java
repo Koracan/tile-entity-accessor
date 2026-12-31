@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 /** One recipe input: a number of items, each of which may be any of the listed patterns (ore dictionary). */
@@ -40,9 +41,9 @@ public final class Ingredient {
         return new Ingredient(list, count);
     }
 
-    public boolean matches(ItemStackData stack) {
+    public boolean matches(ItemStackData stack, ItemLookup lookup) {
         for (ItemPattern p : options) {
-            if (p.matches(stack)) return true;
+            if (p.matches(stack, lookup)) return true;
         }
         return false;
     }

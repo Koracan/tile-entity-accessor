@@ -2,6 +2,7 @@ package com.koracan.tea.ae;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 
@@ -46,9 +47,9 @@ public final class AeStoredResource {
         return "";
     }
 
-    public boolean matchesQuery(String query) {
+    public boolean matchesQuery(String query, ItemLookup lookup) {
         if (query == null || query.isEmpty()) return true;
-        if (isItem()) return AeResourceViews.matchesItemQuery(item, query);
+        if (isItem()) return AeResourceViews.matchesItemQuery(item, query, lookup);
         if (isFluid()) return AeResourceViews.matchesFluidQuery(fluid, query);
         return false;
     }
@@ -60,10 +61,10 @@ public final class AeStoredResource {
         return false;
     }
 
-    public JsonObject toJson(boolean includeNbt) {
+    public JsonObject toJson(boolean includeNbt, ItemLookup lookup) {
         JsonObject out;
         if (isItem()) {
-            out = AeResourceViews.itemToJson(item, count, includeNbt);
+            out = AeResourceViews.itemToJson(item, count, includeNbt, lookup);
         } else if (isFluid()) {
             out = AeResourceViews.fluidToJson(fluid, count);
         } else {

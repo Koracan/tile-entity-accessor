@@ -18,6 +18,12 @@ import com.koracan.tea.rpc.RpcException;
  */
 public class TeaBotCommand extends CommandBase {
 
+    private final TeaRuntime runtime;
+
+    public TeaBotCommand(TeaRuntime runtime) {
+        this.runtime = runtime;
+    }
+
     @Override
     public String getCommandName() {
         return "teabot";
@@ -61,7 +67,6 @@ public class TeaBotCommand extends CommandBase {
             sendError(sender, "Usage: " + getCommandUsage(sender));
             return;
         }
-        TeaRuntime runtime = TeaRuntime.get();
         if (runtime == null || runtime.chatService() == null) {
             sendError(sender, "Agent chat is not available (server runtime is not running)");
             return;

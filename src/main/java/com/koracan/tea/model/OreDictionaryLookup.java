@@ -11,11 +11,6 @@ import java.util.List;
  */
 public interface OreDictionaryLookup {
 
-    final class Holder {
-
-        static volatile OreDictionaryLookup current = NONE;
-    }
-
     OreDictionaryLookup NONE = new OreDictionaryLookup() {
 
         @Override
@@ -33,14 +28,6 @@ public interface OreDictionaryLookup {
             return Collections.emptyList();
         }
     };
-
-    static OreDictionaryLookup current() {
-        return Holder.current;
-    }
-
-    static void install(OreDictionaryLookup lookup) {
-        Holder.current = lookup == null ? NONE : lookup;
-    }
 
     /** Sorted unique ore dictionary names the exact item/meta belongs to; meta {@code -1} means any meta. */
     List<String> oreNames(String item, int meta);

@@ -14,6 +14,7 @@ import com.koracan.tea.model.ContainerAccess;
 import com.koracan.tea.model.ContainerRef;
 import com.koracan.tea.model.FluidPortAccess;
 import com.koracan.tea.model.FluidStackData;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemQuery;
 import com.koracan.tea.model.ItemStackData;
 import com.koracan.tea.model.MachineState;
@@ -38,9 +39,11 @@ public final class ContainerService {
     };
 
     private final WorldGateway gateway;
+    private final ItemLookup lookup;
 
-    public ContainerService(WorldGateway gateway) {
+    public ContainerService(WorldGateway gateway, ItemLookup lookup) {
         this.gateway = Objects.requireNonNull(gateway, "gateway");
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
     /**
@@ -91,7 +94,7 @@ public final class ContainerService {
         int total;
         int end;
         if (item != null) {
-            ItemQuery.Compiled itemQuery = ItemQuery.compile(item);
+            ItemQuery.Compiled itemQuery = lookup.compile(item);
             List<Hit> hits = new ArrayList<Hit>();
             for (ContainerRef ref : candidates) {
                 ContainerAccess access = openQuietly(ref.handle);
@@ -176,7 +179,7 @@ public final class ContainerService {
             sj.addProperty("canInsert", slot.canInsert());
             sj.addProperty("canExtract", slot.canExtract());
             ItemStackData stack = slot.get(includeNbt);
-            if (stack != null) sj.add("item", stack.toJson(includeNbt));
+            if (stack != null) sj.add("item", stack.toJson(includeNbt, lookup));
             slots.add(sj);
         }
         out.add("slots", slots);
@@ -203,7 +206,7 @@ public final class ContainerService {
             for (Match match : matches) {
                 resolved.add(materialize(match));
             }
-            o.add("matches", stacksJson(ItemStacks.aggregate(resolved)));
+            o.add("matches", stacksJson(ItemStacks.aggregate(resolved), lookup));
         }
         if (summary) {
             List<ItemStackData> all = new ArrayList<ItemStackData>();
@@ -214,7 +217,7 @@ public final class ContainerService {
                     if (stack != null && stack.count > 0) all.add(stack);
                 }
             }
-            o.add("items", stacksJson(ItemStacks.aggregate(all)));
+            o.add("items", stacksJson(ItemStacks.aggregate(all), lookup));
         }
         return o;
     }
@@ -289,10 +292,10 @@ public final class ContainerService {
         return o;
     }
 
-    private static JsonArray stacksJson(List<ItemStackData> stacks) {
+    private static JsonArray stacksJson(List<ItemStackData> stacks, ItemLookup lookup) {
         JsonArray array = new JsonArray();
         for (ItemStackData stack : stacks) {
-            array.add(stack.toJson(false));
+            array.add(stack.toJson(false, lookup));
         }
         return array;
     }

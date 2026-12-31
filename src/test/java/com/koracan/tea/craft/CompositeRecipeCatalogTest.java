@@ -10,13 +10,14 @@ import java.util.List;
 
 import org.junit.Test;
 
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 public class CompositeRecipeCatalogTest {
 
     @Test
     public void recipesAndKnownItemsRespectCatalogOrderAndDedupePrototypes() {
-        Fakes.TestCatalog a = new Fakes.TestCatalog().add(
+        Fakes.TestCatalog a = new Fakes.TestCatalog(ItemLookup.empty()).add(
             new RecipeDef(
                 "r1",
                 RecipeDef.KIND_VANILLA,
@@ -24,7 +25,7 @@ public class CompositeRecipeCatalogTest {
                 Collections.singletonList(new Ingredient(new ItemPattern("item:x", 0), 1)),
                 Collections.singletonList(stack("item:z", 0, 1)),
                 0));
-        Fakes.TestCatalog b = new Fakes.TestCatalog().add(
+        Fakes.TestCatalog b = new Fakes.TestCatalog(ItemLookup.empty()).add(
             new RecipeDef(
                 "r2",
                 RecipeDef.KIND_MACHINE,
@@ -65,7 +66,7 @@ public class CompositeRecipeCatalogTest {
 
     @Test
     public void recipeIndexMatchesWildcardTargetMetaAndCaches() {
-        RecipeIndex index = new RecipeIndex();
+        RecipeIndex index = new RecipeIndex(ItemLookup.empty());
         index.add(
             new RecipeDef(
                 "r0",

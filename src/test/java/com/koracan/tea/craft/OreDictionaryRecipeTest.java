@@ -11,31 +11,27 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
 import com.google.gson.JsonObject;
 import com.koracan.tea.model.FakeOreDictionary;
+import com.koracan.tea.model.ItemLookup;
+import com.koracan.tea.model.ItemNameIndex;
+import com.koracan.tea.model.ItemRegistryLookup;
 import com.koracan.tea.model.ItemStackData;
-import com.koracan.tea.model.OreDictionaryLookup;
 
 public class OreDictionaryRecipeTest {
 
-    private FakeOreDictionary oreDictionary;
+    private ItemLookup lookup;
 
     @Before
     public void setUp() {
-        oreDictionary = new FakeOreDictionary();
+        FakeOreDictionary oreDictionary = new FakeOreDictionary();
         oreDictionary.register("ingotIron", "minecraft:iron_ingot", 0);
         oreDictionary.register("ingotIron", "mod:iron_ingot_alt", 0);
         oreDictionary.register("plankWood", new ItemStackData("minecraft:planks", -1, 1, "", null, ""));
-        OreDictionaryLookup.install(oreDictionary);
-    }
-
-    @After
-    public void tearDown() {
-        OreDictionaryLookup.install(null);
+        lookup = new ItemLookup(ItemNameIndex.empty(), oreDictionary, ItemRegistryLookup.NONE);
     }
 
     private static RecipeDef recipe(String id, ItemPattern input, int inputCount, ItemStackData output) {
@@ -53,12 +49,12 @@ public class OreDictionaryRecipeTest {
         ItemPattern pattern = ItemPattern.ore("ingotIron");
         assertTrue(pattern.isOre());
         assertEquals("ore:ingotIron", pattern.key());
-        assertTrue(pattern.matches(stack("minecraft:iron_ingot", 0, 1)));
-        assertTrue(pattern.matches(stack("mod:iron_ingot_alt", 0, 1)));
-        assertFalse(pattern.matches(stack("minecraft:coal", 0, 1)));
+        assertTrue(pattern.matches(stack("minecraft:iron_ingot", 0, 1), lookup));
+        assertTrue(pattern.matches(stack("mod:iron_ingot_alt", 0, 1), lookup));
+        assertFalse(pattern.matches(stack("minecraft:coal", 0, 1), lookup));
         assertTrue(
             ItemPattern.ore("plankWood")
-                .matches(stack("minecraft:planks", 3, 1)));
+                .matches(stack("minecraft:planks", 3, 1), lookup));
 
         RecipeDef recipe = new RecipeDef(
             "gt:test:0",
@@ -67,9 +63,9 @@ public class OreDictionaryRecipeTest {
             Collections.singletonList(new Ingredient(pattern, 2, false)),
             Collections.singletonList(stack("item:plate", 0, 1)),
             20);
-        assertTrue(recipe.uses(stack("minecraft:iron_ingot", 0, 1)));
-        assertTrue(recipe.uses(stack("mod:iron_ingot_alt", 0, 1)));
-        assertFalse(recipe.uses(stack("minecraft:coal", 0, 1)));
+        assertTrue(recipe.uses(stack("minecraft:iron_ingot", 0, 1), lookup));
+        assertTrue(recipe.uses(stack("mod:iron_ingot_alt", 0, 1), lookup));
+        assertFalse(recipe.uses(stack("minecraft:coal", 0, 1), lookup));
         assertTrue(recipe.usesOre("ingotIron"));
         assertTrue(recipe.usesOre("INGOTIRON"));
         assertFalse(recipe.usesOre("ingotGold"));
@@ -77,7 +73,7 @@ public class OreDictionaryRecipeTest {
 
     @Test
     public void recipeIndexFindsRecipesUsingOreMembersAndOreNames() {
-        RecipeIndex index = new RecipeIndex();
+        RecipeIndex index = new RecipeIndex(lookup);
         RecipeDef recipe = recipe("r1", ItemPattern.ore("ingotIron"), 1, stack("item:gear", 0, 1));
         index.add(recipe);
 
@@ -107,9 +103,9 @@ public class OreDictionaryRecipeTest {
 
     @Test
     public void plannerConsumesMatchingOreMemberStock() {
-        Fakes.TestCatalog catalog = new Fakes.TestCatalog()
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog(lookup)
             .add(recipe("r1", ItemPattern.ore("ingotIron"), 2, stack("item:gear", 0, 1)));
-        CraftPlan plan = new CraftPlanner()
+        CraftPlan plan = new CraftPlanner(lookup)
             .plan(stack("item:gear", 0, 1), 1, StockSnapshot.of(stack("minecraft:iron_ingot", 0, 2)), catalog);
         assertTrue(plan.feasible);
         assertEquals(1, plan.steps.size());
@@ -121,10 +117,10 @@ public class OreDictionaryRecipeTest {
     @Test
     public void plannerCanCraftAnOreMemberWhenNoMemberStockExists() {
         ItemStackData rawIron = stack("minecraft:raw_iron", 0, 1);
-        Fakes.TestCatalog catalog = new Fakes.TestCatalog().add(
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog(lookup).add(
             recipe("vanilla:gear", ItemPattern.ore("ingotIron"), 1, stack("item:gear", 0, 1)),
             recipe("vanilla:iron", new ItemPattern("minecraft:raw_iron", 0), 1, stack("minecraft:iron_ingot", 0, 1)));
-        CraftPlan plan = new CraftPlanner().plan(stack("item:gear", 0, 1), 1, StockSnapshot.of(rawIron), catalog);
+        CraftPlan plan = new CraftPlanner(lookup).plan(stack("item:gear", 0, 1), 1, StockSnapshot.of(rawIron), catalog);
         assertTrue(plan.feasible);
         assertEquals(2, plan.steps.size());
         assertEquals("vanilla:iron", plan.steps.get(0).recipe.id);
@@ -135,16 +131,16 @@ public class OreDictionaryRecipeTest {
 
     @Test
     public void plannerReportsMissingOreDictionaryInsteadOfExpandedItems() {
-        Fakes.TestCatalog catalog = new Fakes.TestCatalog()
+        Fakes.TestCatalog catalog = new Fakes.TestCatalog(lookup)
             .add(recipe("r1", ItemPattern.ore("ingotIron"), 2, stack("item:gear", 0, 1)));
-        CraftPlan plan = new CraftPlanner().plan(stack("item:gear", 0, 1), 1, new StockSnapshot(), catalog);
+        CraftPlan plan = new CraftPlanner(lookup).plan(stack("item:gear", 0, 1), 1, new StockSnapshot(), catalog);
         assertFalse(plan.feasible);
         assertEquals(1, plan.missing.size());
         MissingItem missing = plan.missing.get(0);
         assertNull(missing.item);
         assertEquals("ingotIron", missing.ore);
         assertEquals(2, missing.count);
-        JsonObject json = plan.toJson();
+        JsonObject json = plan.toJson(lookup);
         JsonObject missingJson = json.getAsJsonArray("missing")
             .get(0)
             .getAsJsonObject();

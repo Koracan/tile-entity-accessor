@@ -13,6 +13,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import org.junit.Test;
 
 import com.google.gson.JsonObject;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemStackData;
 
 public class AeItemConverterTest {
@@ -43,7 +44,7 @@ public class AeItemConverterTest {
         assertEquals(AeNbtJson.digest(tag), data.nbtDigest);
         assertEquals(40, data.nbtDigest.length());
 
-        JsonObject compact = data.toJson(false);
+        JsonObject compact = data.toJson(false, ItemLookup.empty());
         assertEquals(
             "minecraft:coal",
             compact.get("item")
@@ -62,7 +63,7 @@ public class AeItemConverterTest {
             compact.get("nbtDigest")
                 .getAsString());
 
-        JsonObject full = data.toJson(true);
+        JsonObject full = data.toJson(true, ItemLookup.empty());
         assertTrue(full.has("nbt"));
         assertEquals(data.nbt, full.get("nbt"));
     }
@@ -72,7 +73,7 @@ public class AeItemConverterTest {
         ItemStackData data = AeItemConverter.fromFields("minecraft:stone", 0, 1, "Stone", null);
         assertNull(data.nbt);
         assertEquals("", data.nbtDigest);
-        JsonObject json = data.toJson(false);
+        JsonObject json = data.toJson(false, ItemLookup.empty());
         assertFalse(json.has("nbt"));
         assertFalse(json.has("nbtDigest"));
         assertFalse(json.has("meta"));

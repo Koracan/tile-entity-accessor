@@ -12,35 +12,25 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.koracan.tea.model.ErrorCodes;
-import com.koracan.tea.model.ItemAliases;
+import com.koracan.tea.model.ItemLookup;
 import com.koracan.tea.model.ItemNameIndex;
-import com.koracan.tea.model.ItemRegistryLookup;
 import com.koracan.tea.model.ItemStackData;
-import com.koracan.tea.model.OreDictionaryLookup;
 import com.koracan.tea.rpc.ApiModule;
 import com.koracan.tea.rpc.ApiRegistry;
 import com.koracan.tea.rpc.RpcContext;
 import com.koracan.tea.rpc.RpcException;
 import com.koracan.tea.rpc.RpcMethod;
 
-/**
- * JSON-RPC module exposing {@code items.resolve}, backed by the NEI item panel CSV index, a live item registry
- * fallback for exact registry names / {@code item@meta} missing from the CSV, and the live ore dictionary.
- */
 public final class ItemApi implements ApiModule {
 
     public static final int DEFAULT_LIMIT = 50;
     public static final int MAX_LIMIT = 200;
     public static final String MATCH_ORE = "ore";
 
-    private final ItemRegistryLookup registryLookup;
+    private final ItemLookup lookup;
 
-    public ItemApi() {
-        this(null);
-    }
-
-    public ItemApi(ItemRegistryLookup registryLookup) {
-        this.registryLookup = registryLookup == null ? ItemRegistryLookup.NONE : registryLookup;
+    public ItemApi(ItemLookup lookup) {
+        this.lookup = lookup == null ? ItemLookup.empty() : lookup;
     }
 
     @Override
@@ -57,11 +47,10 @@ public final class ItemApi implements ApiModule {
     public JsonObject resolve(JsonObject params) {
         JsonObject p = params == null ? new JsonObject() : params;
         String query = JsonParams.requireNonEmptyString(p, "query", "query");
-        ItemNameIndex index = ItemNameIndex.current();
-        if (!index.isLoaded()) {
+        if (!lookup.indexLoaded()) {
             throw new RpcException(
                 ErrorCodes.UNSUPPORTED,
-                "Item name index is not loaded; place the NEI itempanel.csv in the server config directory (see server-setup docs)");
+                "Item name index is not loaded; place the NEI itempanel.csv in the server config directory");
         }
         Integer limitParam = JsonParams.optionalInt(p, "limit", "limit");
         int limit = limitParam == null ? DEFAULT_LIMIT : limitParam.intValue();
@@ -70,10 +59,9 @@ public final class ItemApi implements ApiModule {
         String cursor = JsonParams.optionalString(p, "cursor", "cursor");
         int offset = cursor == null ? 0 : parseCursor(cursor);
 
-        String expandedQuery = ItemAliases.expandQuery(query);
-        List<ItemNameIndex.Match> matches = index.search(expandedQuery);
+        List<ItemNameIndex.Match> matches = lookup.search(query);
         JsonObject registryFallback = null;
-        if (!hasExactItemMatch(matches)) registryFallback = registryCandidate(expandedQuery);
+        if (!hasExactItemMatch(matches)) registryFallback = registryCandidate(query);
 
         List<JsonObject> all = new ArrayList<JsonObject>();
         Set<String> identities = new LinkedHashSet<String>();
@@ -89,12 +77,9 @@ public final class ItemApi implements ApiModule {
             identities.add(identityKey(item));
         }
 
-        String canonicalOre = OreDictionaryLookup.current()
-            .canonicalOreName(expandedQuery);
+        String canonicalOre = lookup.canonicalOreName(query);
         if (canonicalOre != null) {
-            List<ItemStackData> members = new ArrayList<ItemStackData>(
-                OreDictionaryLookup.current()
-                    .ores(canonicalOre));
+            List<ItemStackData> members = new ArrayList<ItemStackData>(lookup.ores(canonicalOre));
             Collections.sort(members, new Comparator<ItemStackData>() {
 
                 @Override
@@ -122,7 +107,7 @@ public final class ItemApi implements ApiModule {
         JsonArray candidates = new JsonArray();
         for (int i = start; i < end; i++) candidates.add(all.get(i));
         JsonObject out = new JsonObject();
-        out.addProperty("query", ItemAliases.abbreviateQuery(query));
+        out.addProperty("query", query);
         out.add("candidates", candidates);
         out.addProperty("total", total);
         if (end < total) out.addProperty("nextCursor", String.valueOf(end));
@@ -154,12 +139,12 @@ public final class ItemApi implements ApiModule {
                 return null;
             }
         }
-        String canonical = registryLookup.canonicalName(itemQuery);
+        String canonical = lookup.canonicalItemName(itemQuery);
         if (canonical == null) return null;
         JsonObject candidate = new JsonObject();
-        candidate.addProperty("item", ItemAliases.abbreviate(canonical));
+        candidate.addProperty("item", canonical);
         if (meta != 0) candidate.addProperty("meta", meta);
-        String display = registryLookup.displayName(canonical, meta);
+        String display = lookup.displayName(canonical, meta);
         if (display != null && !display.isEmpty()) candidate.addProperty("display", display);
         candidate.addProperty("match", ItemNameIndex.MATCH_ITEM);
         addOres(candidate, canonical, meta);
@@ -168,17 +153,16 @@ public final class ItemApi implements ApiModule {
 
     private JsonObject oreCandidate(ItemStackData member) {
         JsonObject candidate = new JsonObject();
-        candidate.addProperty("item", ItemAliases.abbreviate(member.item));
+        candidate.addProperty("item", member.item);
         if (member.meta != 0) candidate.addProperty("meta", member.meta);
         if (member.meta >= 0) {
-            String displayZh = ItemNameIndex.current()
-                .displayZhFor(member.item, member.meta, false);
+            String displayZh = lookup.displayZh(member.item, member.meta, false);
             if (!displayZh.isEmpty()) {
                 candidate.addProperty("displayZh", displayZh);
             } else {
                 String display = member.display;
                 if (display == null || display.isEmpty()) {
-                    display = registryLookup.displayName(member.item, member.meta);
+                    display = lookup.displayName(member.item, member.meta);
                 }
                 if (display != null && !display.isEmpty()) candidate.addProperty("display", display);
             }
@@ -190,10 +174,9 @@ public final class ItemApi implements ApiModule {
         return candidate;
     }
 
-    private static void addOres(JsonObject candidate, String item, int meta) {
+    private void addOres(JsonObject candidate, String item, int meta) {
         JsonArray ores = new JsonArray();
-        List<String> names = OreDictionaryLookup.current()
-            .oreNames(item, meta);
+        List<String> names = lookup.oreNames(item, meta);
         if (names != null) {
             for (String name : names) {
                 if (name != null && !name.isEmpty()) ores.add(new JsonPrimitive(name));
